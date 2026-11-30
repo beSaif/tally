@@ -1,12 +1,16 @@
 /**
- * App-wide state (signals): session, user, settings, categories and this device's Gemini key.
- * The key lives only in localStorage (spec §7.6); it is tagged with the account that saved it so a
- * second account on a shared device is not silently handed someone else's key.
+ * App-wide state (signals): session, user, settings, categories and this device's AI keys.
+ * Keys live only in localStorage (spec §7.6); they are tagged with the account that saved them so a
+ * second account on a shared device is not silently handed someone else's keys.
+ * The Gemini key keeps its original storage slot; OpenAI and Anthropic keys share a JSON slot.
+ * Which model runs each tier (fast / deep) is a per-device choice too, since it depends on the keys.
  */
 import { computed, effect, signal } from '@preact/signals';
 import type { Bootstrap, CategoriesInput, Category, CategoryPatch, Language, Settings, SettingsInput, User } from '@shared/api';
 import { DEFAULT_CURRENCY, DEFAULT_MODEL, GEMINI_KEY_STORAGE } from '@shared/constants';
 import { api, isApiError } from './api';
+import { DEFAULT_MODELS } from './ai/models';
+import { PROVIDERS, type ModelRef, type ProviderId, type ResolvedModel, type Tier } from './ai/types';
 import { lang, languagePref } from '../i18n';
 
 export type SessionState = 'loading' | 'anon' | 'authed';
@@ -15,7 +19,12 @@ export const sessionState = signal<SessionState>('loading');
 export const user = signal<User | null>(null);
 export const settings = signal<Settings | null>(null);
 export const categories = signal<Category[]>([]);
-export const geminiKey = signal<string | null>(null);
+/** This device's keys, per provider (only those saved). */
+export const aiKeys = signal<Partial<Record<ProviderId, string>>>({});
+export const geminiKey = computed(() => aiKeys.value.gemini ?? null);
+export const hasAiKey = computed(() => PROVIDERS.some((p) => Boolean(aiKeys.value[p])));
+/** The models picked for each tier on this device; unset = sensible default (see resolveModel). */
+export const modelPrefs = signal<Partial<Record<Tier, ModelRef>>>({});
 /** Language shown while it is being chosen in setup, before it is saved. */
 export const languagePreview = signal<Language | null>(null);
 
@@ -31,6 +40,8 @@ effect(() => {
 });
 
 const OWNER_KEY = 'tally.gemini.owner';
+const OTHER_KEYS = 'tally.ai.keys';
+const MODEL_PREFS = 'tally.ai.models';
 const BOOT_CACHE = 'tally.boot';
 
 /** localStorage can throw (private mode, blocked storage); every access goes through here. */
@@ -58,28 +69,106 @@ function safeRemove(key: string): void {
   }
 }
 
-function keyFor(userId: string): string | null {
+function readJson(key: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(store()?.getItem(key) ?? 'null');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function isProvider(value: unknown): value is ProviderId {
+  return typeof value === 'string' && (PROVIDERS as readonly string[]).includes(value);
+}
+
+function keysFor(userId: string): Partial<Record<ProviderId, string>> {
   const s = store();
-  const key = s?.getItem(GEMINI_KEY_STORAGE) ?? null;
-  if (!key) return null;
   const owner = s?.getItem(OWNER_KEY) ?? null;
-  if (owner && owner !== userId) return null;
-  if (!owner) safeSet(OWNER_KEY, userId);
-  return key;
+  if (owner && owner !== userId) return {};
+  const out: Partial<Record<ProviderId, string>> = {};
+  const gemini = s?.getItem(GEMINI_KEY_STORAGE) ?? null;
+  if (gemini) out.gemini = gemini;
+  for (const [p, k] of Object.entries(readJson(OTHER_KEYS))) if (p !== 'gemini' && isProvider(p) && typeof k === 'string' && k) out[p] = k;
+  if (!owner && Object.keys(out).length > 0) safeSet(OWNER_KEY, userId);
+  return out;
+}
+
+function readModelPrefs(): Partial<Record<Tier, ModelRef>> {
+  const out: Partial<Record<Tier, ModelRef>> = {};
+  for (const [tier, ref] of Object.entries(readJson(MODEL_PREFS))) {
+    if (tier !== 'fast' && tier !== 'deep') continue;
+    const r = ref as { provider?: unknown; model?: unknown } | null;
+    if (r && isProvider(r.provider) && typeof r.model === 'string' && r.model.trim()) out[tier] = { provider: r.provider, model: r.model.trim() };
+  }
+  return out;
+}
+
+function writeOtherKeys(keys: Partial<Record<ProviderId, string>>): void {
+  const others = Object.fromEntries(Object.entries(keys).filter(([p, k]) => p !== 'gemini' && k));
+  if (Object.keys(others).length) safeSet(OTHER_KEYS, JSON.stringify(others));
+  else safeRemove(OTHER_KEYS);
+}
+
+export function saveAiKey(provider: ProviderId, key: string): void {
+  const trimmed = key.trim();
+  if (!trimmed) return forgetAiKey(provider);
+  const next = { ...aiKeys.value, [provider]: trimmed };
+  if (provider === 'gemini') safeSet(GEMINI_KEY_STORAGE, trimmed);
+  else writeOtherKeys(next);
+  if (user.value) safeSet(OWNER_KEY, user.value.id);
+  aiKeys.value = next;
+}
+
+export function forgetAiKey(provider: ProviderId): void {
+  const next = { ...aiKeys.value };
+  delete next[provider];
+  if (provider === 'gemini') safeRemove(GEMINI_KEY_STORAGE);
+  else writeOtherKeys(next);
+  if (Object.keys(next).length === 0) safeRemove(OWNER_KEY);
+  aiKeys.value = next;
 }
 
 export function saveGeminiKey(key: string): void {
-  const trimmed = key.trim();
-  safeSet(GEMINI_KEY_STORAGE, trimmed);
-  if (user.value) safeSet(OWNER_KEY, user.value.id);
-  geminiKey.value = trimmed;
+  saveAiKey('gemini', key);
 }
 
 export function forgetGeminiKey(): void {
-  safeRemove(GEMINI_KEY_STORAGE);
-  safeRemove(OWNER_KEY);
-  geminiKey.value = null;
+  forgetAiKey('gemini');
 }
+
+/** Pick (or with null, reset to the default) the model a tier runs on, on this device. */
+export function setModelPref(tier: Tier, ref: ModelRef | null): void {
+  const next = { ...modelPrefs.value };
+  if (ref && ref.model.trim()) next[tier] = { provider: ref.provider, model: ref.model.trim() };
+  else delete next[tier];
+  if (Object.keys(next).length) safeSet(MODEL_PREFS, JSON.stringify(next));
+  else safeRemove(MODEL_PREFS);
+  modelPrefs.value = next;
+}
+
+/**
+ * The model a tier runs on, with its key; null when this device has no key at all.
+ * - The picked model, when its provider has a key here.
+ * - Else fast: Gemini with the account's model setting when there is a Gemini key, otherwise the
+ *   first provider with a key and its default fast model.
+ * - Else deep: the fast tier's provider and its default deep model.
+ */
+export function resolveModel(tier: Tier): ResolvedModel | null {
+  const keys = aiKeys.value;
+  const picked = modelPrefs.value[tier];
+  if (picked && keys[picked.provider]) return { ...picked, key: keys[picked.provider] as string };
+  if (tier === 'deep') {
+    const fast = resolveModel('fast');
+    return fast ? { provider: fast.provider, model: DEFAULT_MODELS[fast.provider].deep, key: fast.key } : null;
+  }
+  if (keys.gemini) return { provider: 'gemini', model: model.value, key: keys.gemini };
+  const provider = PROVIDERS.find((p) => keys[p]);
+  return provider ? { provider, model: DEFAULT_MODELS[provider].fast, key: keys[provider] as string } : null;
+}
+
+export const fastModel = computed(() => resolveModel('fast'));
+export const deepModel = computed(() => resolveModel('deep'));
 
 const byPosition = (list: Category[]) => [...list].sort((a, b) => a.position - b.position);
 
@@ -104,7 +193,8 @@ export function applyBootstrap(b: Bootstrap): void {
   user.value = b.user;
   settings.value = b.settings;
   categories.value = byPosition(b.categories);
-  geminiKey.value = keyFor(b.user.id);
+  aiKeys.value = keysFor(b.user.id);
+  modelPrefs.value = readModelPrefs();
   sessionState.value = 'authed';
   writeBootCache();
 }
@@ -113,7 +203,7 @@ export function signedOut(): void {
   user.value = null;
   settings.value = null;
   categories.value = [];
-  geminiKey.value = null;
+  aiKeys.value = {};
   languagePreview.value = null;
   safeRemove(BOOT_CACHE);
   sessionState.value = 'anon';

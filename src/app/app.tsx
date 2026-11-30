@@ -4,7 +4,7 @@ import { lang } from './i18n';
 import { isDesktop } from './lib/desktop';
 import { gate, isAppScreen, type Screen } from './lib/gate';
 import { resyncPush, shareLanguageWithWorker } from './lib/push';
-import { geminiKey, refreshBootstrap, sessionState, settings } from './lib/store';
+import { hasAiKey, refreshBootstrap, sessionState, settings } from './lib/store';
 import { onAppVisible } from './lib/visible';
 import { navigate, route } from './router';
 import Shell from './components/Shell';
@@ -45,7 +45,7 @@ function Routed() {
   const result = gate({
     path: r.path,
     authed,
-    hasKey: Boolean(geminiKey.value),
+    hasKey: hasAiKey.value,
     setupComplete: Boolean(settings.value?.setup_complete),
   });
 
@@ -63,7 +63,7 @@ function Routed() {
         <ScreenView screen={result.screen} />
       )}
       <ToastHost
-        withComposer={!desktop && (result.screen === 'home' || (result.screen === 'bills' && !r.query.get('id')) || (result.screen === 'overview' && Boolean(geminiKey.value)))}
+        withComposer={!desktop && (result.screen === 'home' || (result.screen === 'bills' && !r.query.get('id')) || (result.screen === 'overview' && hasAiKey.value))}
       />
     </>
   );
