@@ -5,6 +5,21 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const ai = vi.hoisted(() => ({
+  openChat: vi.fn(),
+  parseExpenses: vi.fn(),
+  acceptsAudio: vi.fn(),
+  canTranscribe: vi.fn(),
+  transcribe: vi.fn(),
+}));
+vi.mock('@app/lib/chat', () => ({ openChat: ai.openChat }));
+vi.mock('@app/lib/ai/client', () => ({ acceptsAudio: ai.acceptsAudio, canTranscribe: ai.canTranscribe, transcribe: ai.transcribe }));
+vi.mock('@app/lib/gemini', async (original) => ({
+  ...(await original<typeof import('@app/lib/gemini')>()),
+  parseExpenses: ai.parseExpenses,
+  audioPart: async () => ({ kind: 'audio', mimeType: 'audio/wav', data: 'V0FW' }),
+}));
+
 class FakeTrack {
   stopped = false;
   stop(): void {
@@ -89,6 +104,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const micDevice = () => FakeMediaRecorder.instances[0];
 
 beforeEach(() => {
+  for (const fn of Object.values(ai)) fn.mockReset();
   now = 0;
   stream = new FakeStream();
   mic = deferred<FakeStream>();
@@ -170,5 +186,114 @@ describe('a voice note', () => {
     await settle();
     expect(capture.value).toEqual({ kind: 'idle' });
     expect(stream.track.stopped).toBe(true);
+  });
+});
+
+describe('routing what is typed or said', () => {
+  const logged = { transcript: 'Coffee 4', entries: [], reply: null, intent: 'log' as const, depth: 'quick' as const };
+  const oneEntry = {
+    amount_cents: 400,
+    currency: 'CHF',
+    description: 'Coffee',
+    category: null,
+    occurred_at: '2026-10-05T14:30',
+    note: null,
+    confidence: 0.9,
+    repeat: null,
+  };
+
+  async function withKeys(keys: Record<string, string>, fast?: { provider: 'gemini' | 'openai' | 'anthropic'; model: string }) {
+    const cap = await load();
+    const store = await import('@app/lib/store');
+    store.aiKeys.value = keys;
+    if (fast) store.modelPrefs.value = { fast };
+    return cap;
+  }
+
+  it('a /deep prefix goes to the chat without calling the model', async () => {
+    const { capture, composerText, submitText } = await withKeys({ gemini: 'g' });
+    composerText.value = '/deep why is food up?';
+    submitText('/deep why is food up?');
+    await settle();
+    expect(ai.parseExpenses).not.toHaveBeenCalled();
+    expect(ai.openChat).toHaveBeenCalledWith('why is food up?', 'deep');
+    expect(capture.value).toEqual({ kind: 'idle' });
+    expect(composerText.value).toBe('');
+  });
+
+  it('an ask: prefix is a quick chat question, even without any key', async () => {
+    const { capture, submitText } = await withKeys({});
+    submitText('ask: coffee total?');
+    await settle();
+    expect(ai.openChat).toHaveBeenCalledWith('coffee total?', 'quick');
+    expect(capture.value).toEqual({ kind: 'idle' });
+  });
+
+  it('a model-detected question goes to the chat with the depth it picked', async () => {
+    const { capture, composerText, submitText } = await withKeys({ gemini: 'g' });
+    ai.parseExpenses.mockResolvedValueOnce({ ...logged, transcript: 'where can I save?', intent: 'ask', depth: 'deep' });
+    composerText.value = 'where can I save?';
+    submitText('where can I save?');
+    await settle();
+    expect(ai.parseExpenses.mock.calls[0]?.[0]).toMatchObject({ provider: 'gemini', key: 'g' });
+    expect(ai.openChat).toHaveBeenCalledWith('where can I save?', 'deep');
+    expect(capture.value).toEqual({ kind: 'idle' });
+    expect(composerText.value).toBe('');
+  });
+
+  it('an expense shows the result as before and does not open the chat', async () => {
+    const { capture, submitText } = await withKeys({ gemini: 'g' });
+    ai.parseExpenses.mockResolvedValueOnce({ ...logged, entries: [oneEntry] });
+    submitText('Coffee 4');
+    await settle();
+    expect(capture.value).toMatchObject({ kind: 'result' });
+    expect(ai.openChat).not.toHaveBeenCalled();
+  });
+
+  it('voice with only an Anthropic key cannot be heard', async () => {
+    const { capture, finishRecording, startRecording } = await withKeys({ anthropic: 'a' });
+    ai.acceptsAudio.mockReturnValue(false);
+    ai.canTranscribe.mockImplementation((p: string) => p !== 'anthropic');
+    void startRecording();
+    mic.resolve(stream);
+    await settle();
+    now = 5000;
+    void finishRecording(true);
+    await settle();
+    expect(capture.value).toMatchObject({ kind: 'error', code: 'audio_unsupported' });
+    expect(ai.parseExpenses).not.toHaveBeenCalled();
+  });
+
+  it('voice with an Anthropic fast model and an OpenAI key transcribes first, then parses the text', async () => {
+    const { capture, finishRecording, startRecording } = await withKeys({ anthropic: 'a', openai: 'o' }, { provider: 'anthropic', model: 'claude-haiku-4-5' });
+    ai.acceptsAudio.mockReturnValue(false);
+    ai.canTranscribe.mockImplementation((p: string) => p !== 'anthropic');
+    ai.transcribe.mockResolvedValueOnce(' coffee four francs ');
+    ai.parseExpenses.mockResolvedValueOnce({ ...logged, transcript: 'coffee four francs', entries: [oneEntry] });
+    void startRecording();
+    mic.resolve(stream);
+    await settle();
+    now = 5000;
+    void finishRecording(true);
+    await settle();
+    expect(ai.transcribe).toHaveBeenCalledWith('openai', 'o', 'V0FW', expect.objectContaining({ language: expect.any(String) }));
+    expect(ai.parseExpenses.mock.calls[0]?.[0]).toMatchObject({ provider: 'anthropic', key: 'a' });
+    expect(ai.parseExpenses.mock.calls[0]?.[1]).toEqual({ kind: 'text', text: 'coffee four francs' });
+    expect(capture.value).toMatchObject({ kind: 'result', transcript: 'coffee four francs', input: { mode: 'voice' } });
+  });
+
+  it('a spoken question goes to the chat using the transcript', async () => {
+    const { capture, finishRecording, startRecording } = await withKeys({ gemini: 'g' });
+    ai.acceptsAudio.mockReturnValue(true);
+    ai.parseExpenses.mockResolvedValueOnce({ ...logged, transcript: 'how much on coffee?', intent: 'ask', depth: 'quick' });
+    void startRecording();
+    mic.resolve(stream);
+    await settle();
+    now = 5000;
+    void finishRecording(true);
+    await settle();
+    expect(ai.transcribe).not.toHaveBeenCalled();
+    expect(ai.openChat).toHaveBeenCalledWith('how much on coffee?', 'quick');
+    expect(capture.value).toEqual({ kind: 'idle' });
   });
 });

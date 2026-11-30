@@ -5,6 +5,7 @@ import './styles/native.css';
 import './styles/desktop.css';
 import './styles/dashboard.css';
 import './styles/desktop-screens.css';
+import './styles/chat.css';
 import App from './app';
 import { t } from './i18n';
 import { setApiHandlers } from './lib/api';

@@ -11,6 +11,7 @@ import Shell from './components/Shell';
 import ToastHost from './components/ToastHost';
 import AuthScreen from './screens/Auth';
 import Bills from './screens/Bills';
+import Chat from './screens/Chat';
 import Dashboard from './screens/Dashboard';
 import Home from './screens/Home';
 import Overview from './screens/Overview';
@@ -87,6 +88,8 @@ function ScreenView({ screen }: { screen: Screen }) {
       return <Settings />;
     case 'bills':
       return <Bills />;
+    case 'chat':
+      return <Chat />;
     default:
       return isDesktop.value ? <Dashboard /> : <Home />;
   }

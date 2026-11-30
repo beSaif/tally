@@ -8,7 +8,7 @@ const REPO = 'https://github.com/beSaif/tally';
 const SECTIONS: ReadonlyArray<readonly [TKey, TKey]> = [
   ['privacy.account', 'privacy.accountText'],
   ['privacy.entries', 'privacy.entriesText'],
-  ['privacy.gemini', 'privacy.geminiText'],
+  ['privacy.ai', 'privacy.aiText'],
   ['privacy.cookies', 'privacy.cookiesText'],
   ['privacy.push', 'privacy.pushText'],
   ['privacy.yours', 'privacy.yoursText'],

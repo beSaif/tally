@@ -1,5 +1,5 @@
 /**
- * Setup (design 00.1 / 00.2, spec §3.2). Step 1 only when this device has no Gemini key, step 2
+ * Setup (design 00.1 / 00.2, spec §3.2). Step 1 only when this device has no AI key, step 2
  * only when the account's setup is unfinished.
  */
 import { useEffect, useState } from 'preact/hooks';
@@ -8,14 +8,16 @@ import { DEFAULT_CATEGORIES } from '@shared/constants';
 import { formatAmount, parseAmount } from '@shared/money';
 import { resolveLanguage, t, type TKey } from '../i18n';
 import { defaultCurrency } from '../lib/region';
-import { categories, geminiKey, languagePreview, model, replaceCategories, saveGeminiKey, settings, updateSettings } from '../lib/store';
+import { categories, hasAiKey, languagePreview, model, replaceCategories, saveAiKey, settings, updateSettings } from '../lib/store';
 import { navigate } from '../router';
 import AddChip from '../components/AddChip';
 import { Lines } from '../components/Controls';
 import DefaultsFields from '../components/DefaultsFields';
 import KeyField, { KeyStatusLine, useKeyCheck } from '../components/KeyField';
+import { PROVIDER_LABELS } from '../lib/ai/models';
+import { PROVIDERS, type ProviderId } from '../lib/ai/types';
+import { checkModelFor, KEY_LINKS } from '../lib/ai-settings';
 
-const AI_STUDIO = 'https://aistudio.google.com/app/apikey';
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
 function Steps({ current, total }: { current: number; total: number }) {
@@ -33,7 +35,7 @@ function Steps({ current, total }: { current: number; total: number }) {
 
 export default function Setup() {
   // Decided once: finishing step 1 must not renumber the steps under the person's feet.
-  const [needsKey] = useState(() => !geminiKey.value);
+  const [needsKey] = useState(() => !hasAiKey.value);
   const [needsDefaults] = useState(() => !settings.value?.setup_complete);
   const [step, setStep] = useState<1 | 2>(needsKey ? 1 : 2);
   const total = needsKey && needsDefaults ? 2 : 1;
@@ -53,7 +55,7 @@ export default function Setup() {
 }
 
 function KeyStep({ total, onDone }: { total: number; onDone: () => void }) {
-  const { key, setKey, status } = useKeyCheck(model.value);
+  const [provider, setProvider] = useState<ProviderId>('gemini');
   return (
     <main class="screen setup">
       <Steps current={1} total={total} />
@@ -61,13 +63,33 @@ function KeyStep({ total, onDone }: { total: number; onDone: () => void }) {
         <Lines text={t('setup.keyTitle')} />
       </h1>
       <p class="lead">{t('setup.keyLead')}</p>
-      <div class="lbl field-lbl" id="key-label">
-        {t('setup.keyLabel')}
+      <div class="seg2 three" role="radiogroup" aria-label={t('settings.ai.provider')}>
+        {PROVIDERS.map((p) => (
+          <button key={p} type="button" role="radio" aria-checked={provider === p} class={provider === p ? 'on' : ''} onClick={() => setProvider(p)}>
+            {PROVIDER_LABELS[p]}
+          </button>
+        ))}
       </div>
-      <KeyField value={key} status={status} onChange={setKey} label={t('setup.keyLabel')} />
-      <KeyStatusLine status={status} model={model.value} />
-      <a class="link get-key" href={AI_STUDIO} target="_blank" rel="noopener noreferrer">
-        {t('setup.getKey')}
+      {provider === 'gemini' ? <p class="note provider-note">{t('setup.geminiFree')}</p> : null}
+      {provider === 'anthropic' ? <p class="note provider-note">{t('settings.ai.voiceNote')}</p> : null}
+      <KeyForm key={provider} provider={provider} onDone={onDone} />
+    </main>
+  );
+}
+
+function KeyForm({ provider, onDone }: { provider: ProviderId; onDone: () => void }) {
+  const checkModel = checkModelFor(provider, model.value);
+  const { key, setKey, status } = useKeyCheck(provider, checkModel);
+  const label = t('settings.ai.keyLabel', { provider: PROVIDER_LABELS[provider] });
+  return (
+    <>
+      <div class="lbl field-lbl" id="key-label">
+        {label}
+      </div>
+      <KeyField provider={provider} value={key} status={status} onChange={setKey} label={label} />
+      <KeyStatusLine status={status} model={checkModel} />
+      <a class="link get-key" href={KEY_LINKS[provider]} target="_blank" rel="noopener noreferrer">
+        {t('settings.ai.getKey')}
       </a>
       <div class="bottom">
         <p class="note">{t('setup.keyNote')}</p>
@@ -76,14 +98,14 @@ function KeyStep({ total, onDone }: { total: number; onDone: () => void }) {
           class="btn primary"
           disabled={status.kind !== 'ok'}
           onClick={() => {
-            saveGeminiKey(key);
+            saveAiKey(provider, key);
             onDone();
           }}
         >
           {t('setup.continue')}
         </button>
       </div>
-    </main>
+    </>
   );
 }
 

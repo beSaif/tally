@@ -1,6 +1,16 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GenerateRequest, ResolvedModel } from '@app/lib/ai/types';
+
+const generateMock = vi.fn<(model: ResolvedModel, req: GenerateRequest, opts?: unknown) => Promise<{ text: string; toolCalls: [] }>>();
+const checkKeyMock = vi.fn();
+vi.mock('@app/lib/ai/client', () => ({
+  generate: (model: ResolvedModel, req: GenerateRequest, opts?: unknown) => generateMock(model, req, opts),
+  checkKey: (...args: unknown[]) => checkKeyMock(...args),
+}));
+
 import {
   GeminiError,
+  PARSE_RESPONSE_SCHEMA,
   blobToBase64,
   buildParseSystemInstruction,
   checkKey,
@@ -8,14 +18,14 @@ import {
   normalizeOccurredAt,
   parseExpenses,
   parseResponseText,
-  type GenerateContentRequest,
   type ParseContext,
 } from '@app/lib/gemini';
+import { AiError } from '@app/lib/ai/types';
 import { downscaleToJpeg } from '@app/lib/image';
 import { encodeWav } from '@app/lib/audio';
 
-const KEY = 'AIzaSyTEST_key-0123456789abcdefghijklm';
-const CFG = { apiKey: KEY, model: 'gemini-2.5-flash' };
+const MODEL: ResolvedModel = { provider: 'openai', model: 'gpt-5-mini', key: 'sk-test' };
+
 // Local wall-clock time, so the expectations hold in any TZ the tests run in. 5 Oct 2026 is a Monday.
 const NOW = new Date(2026, 9, 5, 14, 30, 45);
 const CTX: ParseContext = {
@@ -25,21 +35,6 @@ const CTX: ParseContext = {
   language: 'en',
   categories: ['Groceries', 'Dining', 'Transport', 'Santé'],
 };
-const GENERATE_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
-const MODEL_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash';
-
-// Copied verbatim from docs/SPEC.md §7.4.
-const SPEC_RESPONSE_SCHEMA: unknown = JSON.parse(`{"type":"object","properties":{
-  "transcript":{"type":"string"},
-  "entries":{"type":"array","items":{"type":"object","properties":{
-    "amount":{"type":"number"},"currency":{"type":"string"},"description":{"type":"string"},
-    "category":{"type":"string"},"occurred_at":{"type":"string"},
-    "note":{"type":"string","nullable":true},"confidence":{"type":"number"},
-    "repeat":{"type":"string","enum":["none","weekly","monthly","quarterly","yearly"]}},
-    "required":["amount","currency","description","category","occurred_at","confidence"],
-    "propertyOrdering":["amount","currency","description","category","occurred_at","note","confidence","repeat"]}},
-  "reply":{"type":"string","nullable":true}},
- "required":["transcript","entries"],"propertyOrdering":["transcript","entries","reply"]}`);
 
 const EXPECTED_INSTRUCTION = [
   'You turn what a person typed, said, or photographed into expense entries.',
@@ -57,6 +52,8 @@ const EXPECTED_INSTRUCTION = [
   '- repeat: "weekly", "monthly", "quarterly" or "yearly" when the person says it comes back on that beat ("every month", "each year", "every 3 months", rent, a subscription they name as monthly); otherwise "none".',
   '- For a repeating bill, occurred_at is the day it is due next: "Netflix 18.90 every month on the 15th" said before the 15th is due on the 15th of this month, after it on the 15th of next month. Without a day, now.',
   '- transcript: the verbatim words for audio; the input text for text; "" for images.',
+  '- intent: "log" for an expense to record (the usual case). "ask" when the person is asking about their money (a question, a request for analysis or advice) rather than logging an expense; then entries is [] and reply is empty. Photos are always "log".',
+  '- depth (only matters for "ask"; otherwise "quick"): "deep" when answering needs analysis: why, comparing periods, trends, patterns, advice, where to save, budgeting, forecasting, anything beyond a single total or lookup. "quick" for a single number or a simple lookup.',
   "- If nothing is an expense, return entries: [] and a one-sentence reply in the person's language saying what was missing.",
 ].join('\n');
 
@@ -66,49 +63,6 @@ const ONE_ENTRY = {
   reply: null,
 };
 
-type Reply = Response | Error | (() => Response);
-
-function jsonResponse(data: unknown, status = 200): Response {
-  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
-}
-
-function geminiText(text: string): Response {
-  return jsonResponse({ candidates: [{ content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP' }] });
-}
-
-function geminiJson(payload: unknown): Response {
-  return geminiText(JSON.stringify(payload));
-}
-
-function apiError(status: number, message: string, reason?: string): Response {
-  const details = reason ? [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason, domain: 'googleapis.com' }] : undefined;
-  return jsonResponse({ error: { code: status, message, status: 'INVALID_ARGUMENT', details } }, status);
-}
-
-function mockFetch(...replies: Reply[]) {
-  const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit): Promise<Response> => {
-    const next = replies.shift();
-    if (next === undefined) throw new Error('unexpected fetch call');
-    if (next instanceof Error) throw next;
-    return typeof next === 'function' ? next() : next;
-  });
-  vi.stubGlobal('fetch', fetchMock);
-  return fetchMock;
-}
-
-type FetchMock = ReturnType<typeof mockFetch>;
-
-function requestOf(fetchMock: FetchMock, index = 0) {
-  const args = fetchMock.mock.calls[index];
-  if (!args) throw new Error(`fetch call #${index} did not happen`);
-  const [input, init = {}] = args;
-  return { url: String(input), init, headers: new Headers(init.headers) };
-}
-
-function bodyOf(fetchMock: FetchMock, index = 0): GenerateContentRequest {
-  return JSON.parse(String(requestOf(fetchMock, index).init.body)) as GenerateContentRequest;
-}
-
 /** Independent base64 reference (byte by byte), to check the chunked encoder against. */
 function refBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -116,15 +70,34 @@ function refBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-async function failure(promise: Promise<unknown>): Promise<GeminiError> {
+
+/** What the model call received, as parseExpenses built it. */
+function sentRequest(index = 0): GenerateRequest {
+  const call = generateMock.mock.calls[index];
+  if (!call) throw new Error(`generate call #${index} did not happen`);
+  return call[1];
+}
+
+/** The media part (first part of the user turn). */
+function firstPart(): unknown {
+  const turn = sentRequest().messages[0];
+  return turn?.role === 'user' ? turn.parts[0] : undefined;
+}
+
+function modelSays(payload: unknown): void {
+  generateMock.mockResolvedValueOnce({ text: typeof payload === 'string' ? payload : JSON.stringify(payload), toolCalls: [] });
+}
+
+async function failure(promise: Promise<unknown>): Promise<AiError> {
   try {
     await promise;
   } catch (err) {
-    if (err instanceof GeminiError) return err;
+    if (err instanceof AiError) return err;
     throw err;
   }
-  throw new Error('expected a GeminiError');
+  throw new Error('expected an AiError');
 }
+
 
 class FakeContext2D {
   fillStyle = '';
@@ -192,33 +165,39 @@ function stubDecoder(channels: number[][], sampleRate: number) {
   return contexts;
 }
 
+
+beforeEach(() => {
+  generateMock.mockReset();
+  checkKeyMock.mockReset();
+});
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 describe('parseExpenses: request', () => {
-  it('posts text with the exact §7 body, headers and signal', async () => {
-    const fetchMock = mockFetch(geminiJson(ONE_ENTRY));
+  it('builds a provider-neutral request: system text, one user text part, json schema, thinking off', async () => {
+    modelSays(ONE_ENTRY);
     const controller = new AbortController();
-    await parseExpenses(CFG, { kind: 'text', text: 'Coffee 4.50 and the train 22.80' }, CTX, { signal: controller.signal });
+    await parseExpenses(MODEL, { kind: 'text', text: 'Coffee 4.50 and the train 22.80' }, CTX, { signal: controller.signal });
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const { url, init, headers } = requestOf(fetchMock);
-    expect(url).toBe(GENERATE_URL);
-    expect(init.method).toBe('POST');
-    expect(headers.get('x-goog-api-key')).toBe(KEY);
-    expect(headers.get('content-type')).toBe('application/json');
-    expect(init.signal).toBe(controller.signal);
-    expect(bodyOf(fetchMock)).toEqual({
-      systemInstruction: { parts: [{ text: EXPECTED_INSTRUCTION }] },
-      contents: [{ role: 'user', parts: [{ text: 'Coffee 4.50 and the train 22.80' }] }],
-      generationConfig: {
-        temperature: 0.2,
-        responseMimeType: 'application/json',
-        responseSchema: SPEC_RESPONSE_SCHEMA,
-        thinkingConfig: { thinkingBudget: 0 },
-      },
+    expect(generateMock).toHaveBeenCalledTimes(1);
+    expect(generateMock.mock.calls[0]?.[0]).toBe(MODEL);
+    expect(generateMock.mock.calls[0]?.[2]).toEqual({ signal: controller.signal });
+    expect(sentRequest()).toEqual({
+      system: EXPECTED_INSTRUCTION,
+      messages: [{ role: 'user', parts: [{ kind: 'text', text: 'Coffee 4.50 and the train 22.80' }] }],
+      temperature: 0.2,
+      json: { schema: PARSE_RESPONSE_SCHEMA },
+      thinking: 'off',
     });
+  });
+
+  it('asks for intent and depth in the same schema, after the entries', () => {
+    expect(PARSE_RESPONSE_SCHEMA.properties?.intent).toEqual({ type: 'string', enum: ['log', 'ask'] });
+    expect(PARSE_RESPONSE_SCHEMA.properties?.depth).toEqual({ type: 'string', enum: ['quick', 'deep'] });
+    expect(PARSE_RESPONSE_SCHEMA.required).toEqual(['transcript', 'entries']);
+    expect(PARSE_RESPONSE_SCHEMA.propertyOrdering).toEqual(['transcript', 'entries', 'reply', 'intent', 'depth']);
   });
 
   it('fills the instruction from the context (language, currency, weekday, categories)', () => {
@@ -235,25 +214,25 @@ describe('parseExpenses: request', () => {
     expect(lines[5]).toContain('amount is the number the person pays, in EUR, as a decimal number.');
   });
 
-  it('sends a WAV recording inline as audio/wav, with the transcription prompt', async () => {
+  it('sends a WAV recording as an audio part, with the transcription prompt', async () => {
     const wav = new Uint8Array(encodeWav(Float32Array.from([0, 0.25, -0.25, 1]), 16_000));
-    const fetchMock = mockFetch(geminiJson(ONE_ENTRY));
-    await parseExpenses(CFG, { kind: 'audio', blob: new Blob([wav], { type: 'audio/wav' }) }, CTX);
-    expect(bodyOf(fetchMock).contents).toEqual([
+    modelSays(ONE_ENTRY);
+    await parseExpenses(MODEL, { kind: 'audio', blob: new Blob([wav], { type: 'audio/wav' }) }, CTX);
+    expect(sentRequest().messages).toEqual([
       {
         role: 'user',
-        parts: [{ inlineData: { mimeType: 'audio/wav', data: refBase64(wav) } }, { text: 'Transcribe and extract the expenses.' }],
+        parts: [{ kind: 'audio', mimeType: 'audio/wav', data: refBase64(wav) }, { kind: 'text', text: 'Transcribe and extract the expenses.' }],
       },
     ]);
   });
 
   it('converts other recordings to 16 kHz mono WAV first', async () => {
     const contexts = stubDecoder([[0.5, -0.5, 0.25]], 16_000);
-    const fetchMock = mockFetch(geminiJson(ONE_ENTRY));
+    modelSays(ONE_ENTRY);
     const webm = new Blob([new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3])], { type: 'audio/webm;codecs=opus' });
-    await parseExpenses(CFG, { kind: 'audio', blob: webm }, CTX);
+    await parseExpenses(MODEL, { kind: 'audio', blob: webm }, CTX);
     const expected = new Uint8Array(encodeWav(Float32Array.from([0.5, -0.5, 0.25]), 16_000));
-    expect(bodyOf(fetchMock).contents[0]?.parts[0]).toEqual({ inlineData: { mimeType: 'audio/wav', data: refBase64(expected) } });
+    expect(firstPart()).toEqual({ kind: 'audio', mimeType: 'audio/wav', data: refBase64(expected) });
     expect(contexts).toHaveLength(1);
     expect(contexts[0]?.closed).toBe(true);
   });
@@ -261,249 +240,119 @@ describe('parseExpenses: request', () => {
   it('sends the original recording when this environment cannot decode it (§7.3)', async () => {
     // Node has no AudioContext, so blobToWav16k fails like an old browser would.
     const bytes = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 9, 8, 7, 6]);
-    const fetchMock = mockFetch(geminiJson(ONE_ENTRY));
-    await parseExpenses(CFG, { kind: 'audio', blob: new Blob([bytes], { type: 'audio/webm;codecs=opus' }) }, CTX);
-    expect(bodyOf(fetchMock).contents[0]?.parts).toEqual([
-      { inlineData: { mimeType: 'audio/webm', data: refBase64(bytes) } },
-      { text: 'Transcribe and extract the expenses.' },
-    ]);
+    modelSays(ONE_ENTRY);
+    await parseExpenses(MODEL, { kind: 'audio', blob: new Blob([bytes], { type: 'audio/webm;codecs=opus' }) }, CTX);
+    expect(sentRequest().messages[0]).toMatchObject({
+      parts: [{ kind: 'audio', mimeType: 'audio/webm', data: refBase64(bytes) }, { kind: 'text', text: 'Transcribe and extract the expenses.' }],
+    });
   });
 
   it('downscales a photo to a 1600 px JPEG at 0.85 and sends it with the receipt prompt', async () => {
     const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0xff, 0xd9]);
     const { canvases, bitmap } = stubImagePipeline(3200, 2400, jpeg);
-    const fetchMock = mockFetch(geminiJson(ONE_ENTRY));
-    await parseExpenses(CFG, { kind: 'image', blob: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/heic' }) }, CTX);
+    modelSays(ONE_ENTRY);
+    await parseExpenses(MODEL, { kind: 'image', blob: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/heic' }) }, CTX);
     expect(canvases).toHaveLength(1);
     expect(canvases[0]).toMatchObject({ width: 1600, height: 1200, options: { type: 'image/jpeg', quality: 0.85 } });
     expect(bitmap.close).toHaveBeenCalled();
-    expect(bodyOf(fetchMock).contents[0]?.parts).toEqual([
-      { inlineData: { mimeType: 'image/jpeg', data: refBase64(jpeg) } },
-      { text: 'This is a receipt. Extract the expense(s).' },
-    ]);
+    expect(sentRequest().messages[0]).toMatchObject({
+      parts: [{ kind: 'image', mimeType: 'image/jpeg', data: refBase64(jpeg) }, { kind: 'text', text: 'This is a receipt. Extract the expense(s).' }],
+    });
   });
 
   it('does not re-encode a photo that downscaleToJpeg already prepared', async () => {
     const jpeg = new Uint8Array([0xff, 0xd8, 42, 0xff, 0xd9]);
     const { createImageBitmap } = stubImagePipeline(800, 600, jpeg);
     const prepared = await downscaleToJpeg(new Blob([new Uint8Array([7])], { type: 'image/png' }), 1600, 0.85);
-    const fetchMock = mockFetch(geminiJson(ONE_ENTRY));
-    await parseExpenses(CFG, { kind: 'image', blob: prepared }, CTX);
+    modelSays(ONE_ENTRY);
+    await parseExpenses(MODEL, { kind: 'image', blob: prepared }, CTX);
     expect(createImageBitmap).toHaveBeenCalledTimes(1);
-    expect(bodyOf(fetchMock).contents[0]?.parts[0]).toEqual({ inlineData: { mimeType: 'image/jpeg', data: refBase64(jpeg) } });
+    expect(firstPart()).toEqual({ kind: 'image', mimeType: 'image/jpeg', data: refBase64(jpeg) });
   });
 
   it('sends the original photo when this environment cannot decode it', async () => {
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xdb, 1, 2, 3, 0xff, 0xd9]);
-    const fetchMock = mockFetch(geminiJson(ONE_ENTRY));
-    await parseExpenses(CFG, { kind: 'image', blob: new Blob([bytes], { type: 'image/jpeg' }) }, CTX);
-    expect(bodyOf(fetchMock).contents[0]?.parts[0]).toEqual({ inlineData: { mimeType: 'image/jpeg', data: refBase64(bytes) } });
-  });
-
-  it('accepts "models/…" names and falls back to the default model', async () => {
-    const fetchMock = mockFetch(geminiJson(ONE_ENTRY), geminiJson(ONE_ENTRY));
-    await parseExpenses({ apiKey: KEY, model: ' models/gemini-2.5-pro ' }, { kind: 'text', text: 'x' }, CTX);
-    await parseExpenses({ apiKey: `  ${KEY}\n`, model: '' }, { kind: 'text', text: 'x' }, CTX);
-    expect(requestOf(fetchMock, 0).url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent');
-    expect(requestOf(fetchMock, 1).url).toBe(GENERATE_URL);
-    expect(requestOf(fetchMock, 1).headers.get('x-goog-api-key')).toBe(KEY);
-  });
-
-  it.each(['', '   ', 'AIza key with spaces'])('refuses the unusable key %j without calling Google', async (apiKey) => {
-    const fetchMock = mockFetch();
-    const err = await failure(parseExpenses({ apiKey, model: 'gemini-2.5-flash' }, { kind: 'text', text: 'x' }, CTX));
-    expect(err.code).toBe('invalid_key');
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-});
-
-describe('parseExpenses: thinking retry', () => {
-  it('retries once without thinkingConfig when the model refuses it', async () => {
-    const fetchMock = mockFetch(
-      apiError(400, 'Unable to submit request because thinking_budget is only supported when thinking is enabled.'),
-      geminiJson(ONE_ENTRY),
-    );
-    const result = await parseExpenses(CFG, { kind: 'text', text: 'Coffee 4.50' }, CTX);
-    expect(result.entries).toHaveLength(1);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    const first = bodyOf(fetchMock, 0);
-    const second = bodyOf(fetchMock, 1);
-    expect(first.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
-    expect(second).toEqual({
-      ...first,
-      generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: SPEC_RESPONSE_SCHEMA },
-    });
-    expect(requestOf(fetchMock, 1).url).toBe(GENERATE_URL);
-  });
-
-  it('matches "thinking" case-insensitively (e.g. an unknown thinkingConfig field)', async () => {
-    const fetchMock = mockFetch(
-      apiError(400, 'Invalid JSON payload received. Unknown name "thinkingConfig" at \'generation_config\': Cannot find field.'),
-      geminiJson(ONE_ENTRY),
-    );
-    await parseExpenses(CFG, { kind: 'text', text: 'x' }, CTX);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-
-  it('retries only once', async () => {
-    const fetchMock = mockFetch(
-      apiError(400, 'Budget 0 is invalid. This model only works in thinking mode.'),
-      apiError(400, 'Budget 0 is invalid. This model only works in thinking mode.'),
-    );
-    const err = await failure(parseExpenses(CFG, { kind: 'text', text: 'x' }, CTX));
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(err).toMatchObject({ code: 'unknown', status: 400 });
-  });
-
-  it('does not retry other 400s', async () => {
-    const fetchMock = mockFetch(apiError(400, 'Request contains an invalid argument.'));
-    const err = await failure(parseExpenses(CFG, { kind: 'text', text: 'x' }, CTX));
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(err).toMatchObject({ code: 'unknown', status: 400, message: 'Request contains an invalid argument.' });
+    modelSays(ONE_ENTRY);
+    await parseExpenses(MODEL, { kind: 'image', blob: new Blob([bytes], { type: 'image/jpeg' }) }, CTX);
+    expect(firstPart()).toEqual({ kind: 'image', mimeType: 'image/jpeg', data: refBase64(bytes) });
   });
 });
 
 describe('parseExpenses: errors', () => {
-  it.each([
-    {
-      name: '400 API_KEY_INVALID',
-      reply: () => apiError(400, 'API key not valid. Please pass a valid API key.', 'API_KEY_INVALID'),
-      code: 'invalid_key',
-      status: 400,
-      message: 'API key not valid. Please pass a valid API key.',
-    },
-    {
-      name: '400 mentioning the API key',
-      reply: () => apiError(400, 'API key expired. Please renew the API key.'),
-      code: 'invalid_key',
-      status: 400,
-      message: 'API key expired. Please renew the API key.',
-    },
-    { name: '401', reply: () => apiError(401, 'Request had invalid authentication credentials.'), code: 'invalid_key', status: 401 },
-    { name: '403', reply: () => apiError(403, 'Requests from referer <empty> are blocked.'), code: 'invalid_key', status: 403 },
-    {
-      name: '404',
-      reply: () => apiError(404, 'models/gemini-9 is not found for API version v1beta, or is not supported for generateContent.'),
-      code: 'model_not_found',
-      status: 404,
-      message: 'models/gemini-9 is not found for API version v1beta, or is not supported for generateContent.',
-    },
-    { name: '429', reply: () => apiError(429, 'Resource has been exhausted (e.g. check quota).'), code: 'quota', status: 429 },
-    {
-      name: '500',
-      reply: () => apiError(500, 'An internal error has occurred.'),
-      code: 'unknown',
-      status: 500,
-      message: 'An internal error has occurred.',
-    },
-    {
-      name: '503 without a JSON body',
-      reply: () => new Response('<html>Service Unavailable</html>', { status: 503 }),
-      code: 'unknown',
-      status: 503,
-      message: 'Gemini request failed (HTTP 503).',
-    },
-    {
-      name: '404 without a body',
-      reply: () => new Response(null, { status: 404 }),
-      code: 'model_not_found',
-      status: 404,
-      message: 'Model not found: gemini-2.5-flash.',
-    },
-  ])('maps $name to $code', async ({ reply, code, status, message }) => {
-    mockFetch(reply);
-    const err = await failure(parseExpenses(CFG, { kind: 'text', text: 'Coffee 4.50' }, CTX));
-    expect(err).toBeInstanceOf(GeminiError);
-    expect(err.code).toBe(code);
-    expect(err.status).toBe(status);
-    expect(err.message.length).toBeGreaterThan(0);
-    if (message) expect(err.message).toBe(message);
-    expect(err.message).not.toContain(KEY);
+  it('passes AiErrors through untouched', async () => {
+    const original = new AiError('quota', 'slow down', 429, 'openai');
+    generateMock.mockRejectedValueOnce(original);
+    expect(await failure(parseExpenses(MODEL, { kind: 'text', text: 'x' }, CTX))).toBe(original);
   });
 
-  it('maps a fetch TypeError to network', async () => {
-    mockFetch(new TypeError('Failed to fetch'));
-    const err = await failure(parseExpenses(CFG, { kind: 'text', text: 'x' }, CTX));
-    expect(err.code).toBe('network');
-    expect(err.status).toBeUndefined();
+  it('wraps anything else as unknown, and an abort as aborted', async () => {
+    generateMock.mockRejectedValueOnce(new Error('boom'));
+    expect(await failure(parseExpenses(MODEL, { kind: 'text', text: 'x' }, CTX))).toMatchObject({ code: 'unknown', message: 'boom' });
+    generateMock.mockRejectedValueOnce(new DOMException('The operation was aborted.', 'AbortError'));
+    expect((await failure(parseExpenses(MODEL, { kind: 'text', text: 'x' }, CTX))).code).toBe('aborted');
   });
 
-  it('maps an AbortError to aborted', async () => {
-    mockFetch(new DOMException('The operation was aborted.', 'AbortError'));
-    const err = await failure(parseExpenses(CFG, { kind: 'text', text: 'x' }, CTX));
-    expect(err.code).toBe('aborted');
-  });
-
-  it('does not call Google when the signal is already aborted', async () => {
-    const fetchMock = mockFetch();
+  it('does not call the model when already aborted', async () => {
     const controller = new AbortController();
     controller.abort();
-    const err = await failure(parseExpenses(CFG, { kind: 'text', text: 'x' }, CTX, { signal: controller.signal }));
-    expect(err.code).toBe('aborted');
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect((await failure(parseExpenses(MODEL, { kind: 'text', text: 'x' }, CTX, { signal: controller.signal }))).code).toBe('aborted');
+    expect(generateMock).not.toHaveBeenCalled();
   });
 
-  it('reports aborted when the signal fires mid-request', async () => {
-    const controller = new AbortController();
-    const fetchMock = vi.fn(
-      (_input: RequestInfo | URL, init?: RequestInit) =>
-        new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener('abort', () => reject(new DOMException('The operation was aborted.', 'AbortError')));
-        }),
-    );
-    vi.stubGlobal('fetch', fetchMock);
-    const pending = parseExpenses(CFG, { kind: 'text', text: 'x' }, CTX, { signal: controller.signal });
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    controller.abort();
-    expect((await failure(pending)).code).toBe('aborted');
+  it('an answer that is not JSON, or has the wrong shape, is bad_response', async () => {
+    modelSays('sorry, no');
+    expect((await failure(parseExpenses(MODEL, { kind: 'text', text: 'x' }, CTX))).code).toBe('bad_response');
+    modelSays({ entries: 'nope' });
+    expect((await failure(parseExpenses(MODEL, { kind: 'text', text: 'x' }, CTX))).code).toBe('bad_response');
   });
 
-  it('never puts the key in a message, even when the API echoes it', async () => {
-    mockFetch(apiError(400, `API key not valid: ${KEY}`, 'API_KEY_INVALID'));
-    const err = await failure(parseExpenses(CFG, { kind: 'text', text: 'x' }, CTX));
-    expect(err.code).toBe('invalid_key');
-    expect(err.message).not.toContain(KEY);
-    expect(err.message).toBe('API key not valid: [key]');
-  });
-
-  it.each([
-    { name: 'a body that is not JSON', reply: () => new Response('<html>captive portal</html>', { status: 200 }) },
-    { name: 'no candidates (blocked prompt)', reply: () => jsonResponse({ promptFeedback: { blockReason: 'SAFETY' } }), detail: 'SAFETY' },
-    { name: 'a candidate without content', reply: () => jsonResponse({ candidates: [{ finishReason: 'SAFETY' }] }), detail: 'SAFETY' },
-    { name: 'an empty candidate text', reply: () => geminiText('   ') },
-    { name: 'text that is not JSON', reply: () => geminiText('Sure! Coffee was 4.50.') },
-    { name: 'truncated JSON', reply: () => geminiText('{"transcript":"x","entries":[{"amount":4.5,') },
-    { name: 'a negative amount', reply: () => geminiJson({ transcript: '', entries: [{ amount: -3 }] }), detail: 'entries.0.amount' },
-    { name: 'a non-numeric amount', reply: () => geminiJson({ transcript: '', entries: [{ amount: 'abc' }] }) },
-    { name: 'a missing amount', reply: () => geminiJson({ transcript: '', entries: [{ description: 'Coffee' }] }) },
-    { name: 'entries that are not a list', reply: () => geminiJson({ transcript: '', entries: 'none' }) },
-    { name: 'a top-level array', reply: () => geminiJson([{ amount: 3 }]) },
-  ])('maps $name to bad_response', async ({ reply, detail }) => {
-    mockFetch(reply);
-    const err = await failure(parseExpenses(CFG, { kind: 'text', text: 'x' }, CTX));
-    expect(err.code).toBe('bad_response');
-    if (detail) expect(err.message).toContain(detail);
+  it('GeminiError is the same class as AiError', () => {
+    expect(GeminiError).toBe(AiError);
   });
 });
 
+describe('intent and depth', () => {
+  it('defaults to a quick log', () => {
+    expect(parseResponseText('{"transcript":"x","entries":[]}', CTX)).toMatchObject({ intent: 'log', depth: 'quick' });
+  });
+
+  it('reads an ask with its depth', async () => {
+    modelSays({ transcript: 'why is my food spending up?', entries: [], reply: null, intent: 'ask', depth: 'deep' });
+    expect(await parseExpenses(MODEL, { kind: 'text', text: 'why is my food spending up?' }, CTX)).toMatchObject({
+      intent: 'ask',
+      depth: 'deep',
+      entries: [],
+    });
+    expect(parseResponseText('{"transcript":"coffee total?","entries":[],"intent":"ask","depth":"quick"}', CTX)).toMatchObject({ intent: 'ask', depth: 'quick' });
+  });
+
+  it('falls back to the defaults for unknown values', () => {
+    expect(parseResponseText('{"transcript":"","entries":[],"intent":"chat","depth":"medium"}', CTX)).toMatchObject({ intent: 'log', depth: 'quick' });
+    expect(parseResponseText('{"transcript":"","entries":[],"intent":null,"depth":3}', CTX)).toMatchObject({ intent: 'log', depth: 'quick' });
+    expect(parseResponseText('{"transcript":"","entries":[],"intent":"ASK"}', CTX)).toMatchObject({ intent: 'log' });
+  });
+});
+
+describe('checkKey (deprecated wrapper)', () => {
+  it('delegates to the client for gemini', async () => {
+    checkKeyMock.mockResolvedValueOnce({ ok: true, model: 'gemini-2.5-flash' });
+    const opts = { signal: new AbortController().signal };
+    await expect(checkKey({ apiKey: 'k', model: 'gemini-2.5-flash' }, opts)).resolves.toEqual({ ok: true, model: 'gemini-2.5-flash' });
+    expect(checkKeyMock).toHaveBeenCalledWith('gemini', 'k', 'gemini-2.5-flash', opts);
+  });
+});
+
+
 describe('parseExpenses: response parsing', () => {
-  it('reads fenced JSON split over several parts and skips thought parts', async () => {
-    const json = JSON.stringify(ONE_ENTRY);
-    mockFetch(
-      jsonResponse({
-        candidates: [
-          {
-            content: { parts: [{ text: 'Let me think.', thought: true }, { text: `\`\`\`json\n${json.slice(0, 25)}` }, { text: `${json.slice(25)}\n\`\`\`` }] },
-            finishReason: 'STOP',
-          },
-        ],
-      }),
-    );
-    const result = await parseExpenses(CFG, { kind: 'text', text: 'Coffee 4.50' }, CTX);
+  it('reads fenced JSON out of the model text', async () => {
+    modelSays(`\`\`\`json\n${JSON.stringify(ONE_ENTRY)}\n\`\`\``);
+    const result = await parseExpenses(MODEL, { kind: 'text', text: 'Coffee 4.50' }, CTX);
     expect(result).toEqual({
       transcript: 'Coffee 4.50',
       entries: [{ amount_cents: 450, currency: 'CHF', description: 'Coffee', category: 'Dining', occurred_at: '2026-10-05T14:30', note: null, confidence: 0.9, repeat: null }],
       reply: null,
+      intent: 'log',
+      depth: 'quick',
     });
   });
 
@@ -534,6 +383,8 @@ describe('parseExpenses: response parsing', () => {
         { amount_cents: 700, currency: 'CHF', description: 'Expense', category: null, occurred_at: '2026-10-05T14:30', note: null, confidence: 0.5, repeat: null },
       ],
       reply: null,
+      intent: 'log',
+      depth: 'quick',
     });
   });
 
@@ -565,8 +416,10 @@ describe('parseExpenses: response parsing', () => {
       transcript: 'hello',
       entries: [],
       reply: 'I could not find an amount in that.',
+      intent: 'log',
+      depth: 'quick',
     });
-    expect(parseResponseText('{}', CTX)).toEqual({ transcript: '', entries: [], reply: null });
+    expect(parseResponseText('{}', CTX)).toEqual({ transcript: '', entries: [], reply: null, intent: 'log', depth: 'quick' });
   });
 
   it('clips descriptions and notes to what the server accepts', () => {
@@ -600,57 +453,6 @@ describe('normalisation helpers', () => {
   });
 });
 
-describe('checkKey', () => {
-  it('GETs the model with the key header and reports success', async () => {
-    const fetchMock = mockFetch(jsonResponse({ name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent', 'countTokens'] }));
-    await expect(checkKey(CFG)).resolves.toEqual({ ok: true, model: 'gemini-2.5-flash' });
-    const { url, init, headers } = requestOf(fetchMock);
-    expect(url).toBe(MODEL_URL);
-    expect(init.method).toBe('GET');
-    expect(init.body).toBeUndefined();
-    expect(headers.get('x-goog-api-key')).toBe(KEY);
-  });
-
-  it.each([
-    { name: '400', reply: () => apiError(400, 'API key not valid. Please pass a valid API key.', 'API_KEY_INVALID'), code: 'invalid_key' },
-    { name: '400 without a key reason', reply: () => apiError(400, 'Request contains an invalid argument.'), code: 'invalid_key' },
-    { name: '403', reply: () => apiError(403, 'Permission denied.'), code: 'invalid_key' },
-    { name: '404', reply: () => apiError(404, 'models/nope is not found for API version v1beta.'), code: 'model_not_found' },
-    { name: '429', reply: () => apiError(429, 'Quota exceeded.'), code: 'quota' },
-    { name: '500', reply: () => apiError(500, 'Internal error.'), code: 'unknown' },
-    { name: 'a fetch TypeError', reply: new TypeError('Failed to fetch'), code: 'network' },
-    {
-      name: 'a model that cannot generate content',
-      reply: () => jsonResponse({ name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] }),
-      code: 'model_not_found',
-    },
-  ])('returns $code for $name without throwing', async ({ reply, code }) => {
-    mockFetch(reply);
-    const result = await checkKey(CFG);
-    expect(result).toMatchObject({ ok: false, code });
-    if (!result.ok) {
-      expect(result.message.length).toBeGreaterThan(0);
-      expect(result.message).not.toContain(KEY);
-    }
-  });
-
-  it('refuses an empty key without calling Google', async () => {
-    const fetchMock = mockFetch();
-    await expect(checkKey({ apiKey: ' ', model: 'gemini-2.5-flash' })).resolves.toMatchObject({ ok: false, code: 'invalid_key' });
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('throws only when aborted', async () => {
-    const controller = new AbortController();
-    controller.abort();
-    mockFetch();
-    const err = await failure(checkKey(CFG, { signal: controller.signal }));
-    expect(err.code).toBe('aborted');
-    mockFetch(new DOMException('The operation was aborted.', 'AbortError'));
-    expect((await failure(checkKey(CFG))).code).toBe('aborted');
-  });
-});
-
 describe('blobToBase64', () => {
   it('encodes small blobs', async () => {
     expect(await blobToBase64(new Blob(['Man']))).toBe('TWFu');
@@ -664,3 +466,4 @@ describe('blobToBase64', () => {
     expect(await blobToBase64(new Blob([bytes]))).toBe(refBase64(bytes));
   });
 });
+

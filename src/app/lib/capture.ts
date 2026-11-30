@@ -6,7 +6,11 @@ import { signal } from '@preact/signals';
 import type { BillMode, Cadence, EntrySource, NewEntry } from '@shared/api';
 import { isValidMinute } from '@shared/dates';
 import { parseAmount } from '@shared/money';
-import { GeminiError, parseExpenses, type GeminiErrorCode, type ParseInput, type ParsedEntry } from './gemini';
+import { AiError, type AiErrorCode, type ProviderId } from './ai/types';
+import { acceptsAudio, canTranscribe, transcribe } from './ai/client';
+import { audioPart, parseExpenses, type Depth, type ParseInput, type ParsedEntry } from './gemini';
+import { openChat } from './chat';
+import { routeText } from './route';
 import { Recorder } from './audio';
 import { api } from './api';
 import { BAR_COUNT, LevelMeter, loudness, voiceprint } from './bars';
@@ -14,7 +18,7 @@ import { createBill, nextLabel } from './bills';
 import { amountInputValue, todayLocal } from './format';
 import { addEntries } from './ledger';
 import { showToast } from './toast';
-import { categoryIdFor, categoryNames, currency, geminiKey, model } from './store';
+import { aiKeys, categoryIdFor, categoryNames, currency, resolveModel } from './store';
 import { lang, t, type TKey } from '../i18n';
 
 export const MAX_RECORDING_MS = 60_000;
@@ -45,7 +49,7 @@ export interface Draft {
   mode: BillMode;
 }
 
-export type CaptureErrorCode = GeminiErrorCode | 'mic' | 'micDenied' | 'tooShort';
+export type CaptureErrorCode = AiErrorCode | 'mic' | 'micDenied' | 'tooShort';
 
 export interface ResultState {
   kind: 'result';
@@ -184,7 +188,7 @@ export function submitPhoto(file: Blob): void {
   void run({ mode: 'photo', blob: file, thumbUrl: URL.createObjectURL(file) });
 }
 
-// ---------------------------------------------------------------- Gemini
+// ---------------------------------------------------------------- AI
 
 /** The raw recording or picked file: parseExpenses converts it (16 kHz WAV, downscaled JPEG) itself. */
 function toParseInput(input: CaptureInput): ParseInput {
@@ -211,21 +215,56 @@ function toDraft(p: ParsedEntry): Draft {
   };
 }
 
+/** Who can turn speech into text when the fast model cannot hear: its own provider first, then Gemini, then OpenAI. */
+function pickTranscriber(fastProvider: ProviderId): { provider: ProviderId; key: string } | null {
+  for (const provider of [fastProvider, 'gemini', 'openai'] as const) {
+    const key = aiKeys.value[provider];
+    if (key && canTranscribe(provider)) return { provider, key };
+  }
+  return null;
+}
+
+/** A question rather than an expense: leave the sheet and continue in the chat. */
+function handOffToChat(question: string, depth: Depth): void {
+  restoreText = null;
+  composerText.value = '';
+  capture.value = { kind: 'idle' };
+  openChat(question, depth);
+}
+
 async function run(input: CaptureInput): Promise<void> {
-  const apiKey = geminiKey.value;
   inflight?.abort();
+  inflight = null;
+  // An explicit "/deep …" or "ask: …" never reaches the logging model.
+  if (input.mode === 'text') {
+    const routed = routeText(input.text);
+    if (routed) {
+      handOffToChat(routed.question, routed.depth);
+      return;
+    }
+  }
+  const fast = resolveModel('fast');
   const ctrl = new AbortController();
   inflight = ctrl;
   capture.value = { kind: 'thinking', input };
-  if (!apiKey) {
+  if (!fast) {
     inflight = null;
     capture.value = { kind: 'error', input, code: 'invalid_key' };
     return;
   }
   try {
+    let parseInput = toParseInput(input);
+    if (input.mode === 'voice' && !acceptsAudio(fast)) {
+      const transcriber = pickTranscriber(fast.provider);
+      if (!transcriber) throw new AiError('audio_unsupported', 'No key on this device can transcribe audio.');
+      const wav = await audioPart(input.blob);
+      if (wav.kind !== 'audio') throw new AiError('unknown', 'Could not prepare the recording.');
+      const text = (await transcribe(transcriber.provider, transcriber.key, wav.data, { language: lang.value, signal: ctrl.signal })).trim();
+      parseInput = { kind: 'text', text };
+    }
     const result = await parseExpenses(
-      { apiKey, model: model.value },
-      toParseInput(input),
+      fast,
+      parseInput,
       {
         now: new Date(),
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -238,6 +277,11 @@ async function run(input: CaptureInput): Promise<void> {
     );
     if (inflight !== ctrl) return;
     inflight = null;
+    const question = input.mode === 'voice' ? result.transcript : input.mode === 'text' ? input.text : '';
+    if (result.intent === 'ask' && question) {
+      handOffToChat(question, result.depth);
+      return;
+    }
     if (result.entries.length === 0) {
       capture.value = { kind: 'empty', input, transcript: result.transcript, reply: result.reply };
       return;
@@ -259,7 +303,7 @@ async function run(input: CaptureInput): Promise<void> {
   } catch (err) {
     if (inflight !== ctrl) return;
     inflight = null;
-    const code: GeminiErrorCode = err instanceof GeminiError ? err.code : 'unknown';
+    const code: AiErrorCode = err instanceof AiError ? err.code : 'unknown';
     // "aborted" is a cancel the person asked for: the sheet is already closed.
     if (code === 'aborted') return;
     capture.value = { kind: 'error', input, code };

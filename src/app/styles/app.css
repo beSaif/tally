@@ -1576,3 +1576,34 @@ body.has-sheet .toast {
   min-height: 44px;
   color: var(--err);
 }
+
+/* ---------- AI settings ---------- */
+.seg2.three {
+  grid-template-columns: repeat(3, 1fr);
+}
+.provider-note {
+  margin-top: 8px;
+}
+.ai-keys .c.mono {
+  font-size: 13px;
+}
+.ai-keys .row-text .c + .c {
+  margin-top: 4px;
+}
+.model-picker {
+  margin-top: 22px;
+}
+.model-picker .kv {
+  margin-top: 6px;
+}
+.picker-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.picker-foot .note {
+  margin: 0;
+  min-width: 0;
+}

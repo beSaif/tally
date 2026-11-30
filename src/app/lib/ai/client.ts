@@ -4,9 +4,15 @@
  */
 import type { CallOptions, GenerateRequest, GenerateResult, KeyCheck, ModelRef, ProviderAdapter, ProviderId, ResolvedModel } from './types';
 import { AiError } from './types';
+import { anthropicAdapter } from './providers/anthropic';
+import { geminiAdapter } from './providers/gemini';
+import { openaiAdapter } from './providers/openai';
 
-/** Filled in by the providers worker. */
-const ADAPTERS: Partial<Record<ProviderId, ProviderAdapter>> = {};
+const ADAPTERS: Partial<Record<ProviderId, ProviderAdapter>> = {
+  gemini: geminiAdapter,
+  openai: openaiAdapter,
+  anthropic: anthropicAdapter,
+};
 
 export function adapterFor(provider: ProviderId): ProviderAdapter {
   const adapter = ADAPTERS[provider];

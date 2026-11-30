@@ -32,9 +32,16 @@ describe('gate', () => {
     expect(gate({ path: '/report', ...ready })).toEqual({ screen: 'report' });
     expect(gate({ path: '/settings', ...ready })).toEqual({ screen: 'settings' });
     expect(gate({ path: '/bills', ...ready })).toEqual({ screen: 'bills' });
+    expect(gate({ path: '/chat', ...ready })).toEqual({ screen: 'chat' });
+    expect(gate({ path: '/chat', ...stranger })).toEqual({ screen: 'login', redirect: '/login' });
+    expect(gate({ path: '/chat', authed: true, hasKey: false, setupComplete: true })).toEqual({ screen: 'setup', redirect: '/setup' });
     expect(gate({ path: '/login', ...ready })).toEqual({ screen: 'home', redirect: '/' });
     expect(gate({ path: '/setup', ...ready })).toEqual({ screen: 'home', redirect: '/' });
     expect(gate({ path: '/nope', ...ready })).toEqual({ screen: 'home', redirect: '/' });
+  });
+
+  it('shows /chat inside the desktop shell', () => {
+    expect(isAppScreen('chat')).toBe(true);
   });
 
   it('routes /transactions to its own screen, and flags which screens get the desktop shell', () => {

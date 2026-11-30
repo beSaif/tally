@@ -1,5 +1,5 @@
 /** The auth gate (spec §3): which screen a path shows, and where to redirect. Pure for testing. */
-export type Screen = 'login' | 'privacy' | 'setup' | 'home' | 'transactions' | 'overview' | 'report' | 'settings' | 'bills';
+export type Screen = 'login' | 'privacy' | 'setup' | 'home' | 'transactions' | 'overview' | 'report' | 'settings' | 'bills' | 'chat';
 
 /** Screens that live inside the desktop sidebar shell (everything but login, setup and privacy). */
 export function isAppScreen(screen: Screen): boolean {
@@ -19,7 +19,7 @@ export interface GateResult {
   redirect?: string;
 }
 
-const APP_SCREENS: Record<string, Screen> = { '/': 'home', '/transactions': 'transactions', '/overview': 'overview', '/report': 'report', '/settings': 'settings', '/bills': 'bills' };
+const APP_SCREENS: Record<string, Screen> = { '/': 'home', '/transactions': 'transactions', '/overview': 'overview', '/report': 'report', '/settings': 'settings', '/bills': 'bills', '/chat': 'chat' };
 
 export function gate({ path, authed, hasKey, setupComplete }: GateInput): GateResult {
   const p = path.length > 1 ? path.replace(/\/+$/, '') : path;

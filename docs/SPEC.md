@@ -18,7 +18,7 @@ background; thin rules; mono numbers; orange only for something *live*
 | Extras | **Batch parsing** (C.2: one sentence → several entries), **Ask your data** (C.3: natural-language question over your entries), **French UI** (EN + FR, "Auto" follows the device) |
 | Push | **Push notifications, first-class**: daily reminder, budget alerts, weekly summary, monthly report, test notification, actions, per-device management |
 | Hosting | Cloudflare Workers (static assets + API) + D1, on a `workers.dev` subdomain |
-| Gemini | `gemini-2.5-flash` by default (model string editable in settings). Called **from the browser** with the user's own Google AI Studio key. The key is stored in `localStorage` on the device only and is never sent to our Worker. |
+| AI | Bring your own key for **Google Gemini, OpenAI or Anthropic** (any one is enough; Gemini stays the default for its free tier). Called **from the browser**; keys are stored in `localStorage` on the device only and never sent to our Worker. Two tiers, **fast** (logging, quick answers) and **deep** (analysis), each a provider + model picked per device (§7.7). |
 
 ## 1. Repository layout, toolchain, commands
 
@@ -496,6 +496,29 @@ export function downscaleToJpeg(file: Blob, maxSide: number, quality: number): P
 
 Key storage: `localStorage['tally.gemini.key']`; model comes from server settings. Never log the key; never send it to `/api`.
 
+> **Superseded by §7.7** for transport: `parseExpenses` and `askData` now take a `ResolvedModel` (provider, model, key) instead of `GeminiConfig`, `GeminiError` is an alias of `AiError`, and the HTTP calls live in `lib/ai/providers/*`. Prompt building, media preparation and parsing stay in `lib/gemini.ts`.
+
+### 7.7 Providers, model routing and chat
+
+**Providers.** `src/app/lib/ai/` holds a provider-neutral contract (`types.ts`), one entry point (`client.ts`: `generate`, `checkKey`, `listModels`, `transcribe`) and an adapter per provider:
+
+| | Endpoint (from the browser) | Auth | Audio in | Notes |
+| --- | --- | --- | --- | --- |
+| Gemini | `generativelanguage.googleapis.com/v1beta` | `x-goog-api-key` | yes | native JSON schema; thinking off by `thinkingBudget: 0` |
+| OpenAI | `api.openai.com/v1/chat/completions` | `Authorization: Bearer` | `*-audio*` models only; others transcribe via `/v1/audio/transcriptions` | `response_format: json_object` |
+| Anthropic | `api.anthropic.com/v1/messages` | `x-api-key` + `anthropic-dangerous-direct-browser-access: true` | no | schema described in the system prompt |
+
+Errors map to the same codes on every provider (plus `audio_unsupported`); keys are redacted from every message.
+
+**Keys and models (per device).** Gemini keeps `tally.gemini.key`; OpenAI/Anthropic keys share `tally.ai.keys` (JSON), all tagged with the owning account. `tally.ai.models` holds the picked `{fast, deep}` provider + model. `resolveModel(tier)`: the pick if its provider has a key; else fast = Gemini with the account's `model` setting, or the first provider with a key and its default fast model; deep = the fast provider's default deep model. Defaults live in `lib/ai/models.ts`; Settings offers each provider's live model list.
+
+**Routing.** Logging never pays for a big model:
+1. A typed message starting with `deep:` / `/deep` (or `ask:` / `/ask`) skips the model and goes straight to the chat as a deep (quick) question.
+2. Everything else goes to the **fast** model's single parse call, whose JSON now also carries `intent: log|ask` and `depth: quick|deep` (§7.4 schema). `log` → the confirm sheet as before. `ask` → the chat, on the fast model for `quick` and the deep model for `deep`.
+3. Voice with a fast model that cannot take audio is first transcribed by a provider that can (the fast one, else Gemini, else OpenAI); with none, `audio_unsupported`.
+
+**Chat (`/chat`, `lib/chat.ts`).** A conversation with follow-ups. The system prompt carries now, currency, language, categories and the month-to-date summary; the model fetches anything else with tools backed by the existing API: `get_summary`, `list_entries`, `get_monthly_totals`, `list_bills` (at most 8 tool rounds). Quick: fast model, thinking off, ≤3 sentences. Deep: deep model, thinking on, a direct answer, the key numbers and 2–4 suggestions grounded in the data. The composer has a Deep toggle; each answer shows "Quick · model" or "Deep · model".
+
 ## 8. Push notifications (first-class)
 
 ### 8.1 Client (`lib/push.ts`, Settings §3.8, `sw.ts`)
@@ -557,7 +580,7 @@ Dedup: insert into `notification_log` **before** sending (`INSERT OR IGNORE`; if
 - No passwords, so nothing to throttle or reset; sign-ups closed by `SIGNUPS_ENABLED="false"`.
 - Same-origin check for mutating requests; `SameSite=Lax`; JSON content-type required; CSV via GET with cookie only.
 - Headers on HTML responses are set by Cloudflare assets; the API adds `Cache-Control: no-store`.
-- The Gemini key never reaches the Worker. Push payloads are end-to-end encrypted. No analytics, no third-party scripts, fonts self-hosted.
+- AI keys (Gemini, OpenAI, Anthropic) never reach the Worker; requests go from the device straight to the chosen provider. Push payloads are end-to-end encrypted. No analytics, no third-party scripts, fonts self-hosted.
 - Known v1 limitation (documented in README): no offline queueing.
 
 ## 12. Deployment

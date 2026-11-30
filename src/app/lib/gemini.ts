@@ -1,23 +1,28 @@
 /**
- * Gemini client, browser side (docs/SPEC.md §7; the exported interface is frozen by §7.6).
+ * Prompts, media prep and response parsing for expense capture and "Ask your data" (docs/SPEC.md §7),
+ * provider-neutral: requests are built as a GenerateRequest and sent with `generate` from ./ai/client,
+ * so Gemini, OpenAI and Anthropic all work. (The file keeps its name from the Gemini-only days.)
  *
- * - The API key only ever travels to Google, in the `x-goog-api-key` header. It is never logged and
- *   is scrubbed from every error message, because messages end up on screen and in bug reports.
  * - parseExpenses prepares media itself (audio → 16 kHz mono WAV, photo → JPEG ≤ 1600 px), so the
  *   caller may pass the raw recording or the picked file; blobs that are already prepared are sent as is.
- * - Every failure surfaces as a GeminiError: the UI localises `code`; `message` is a short English
- *   explanation (the API's own wording when it gave one).
+ * - The same fast logging call also classifies the text: intent "log" or "ask" (a question about
+ *   their money, which the caller hands to the chat) and, for questions, a depth hint. No extra request.
+ * - Every failure surfaces as an AiError (also exported as GeminiError): the UI localises `code`.
  */
 import type { Cadence } from '@shared/api';
 import { CADENCES } from '@shared/bills';
-import { DEFAULT_MODEL } from '@shared/constants';
 import { isValidMinute, toLocalMinute, weekdayOf } from '@shared/dates';
 import { formatAmount } from '@shared/money';
 import { geminiParseSchema, type GeminiParseRaw } from '@shared/schemas';
 import { blobToWav16k } from './audio';
 import { downscaleToJpeg, isDownscaledJpeg } from './image';
+import { checkKey as checkProviderKey, generate } from './ai/client';
+import { AiError, type AiErrorCode, type GenerateRequest, type JsonSchema, type KeyCheck, type Part, type ResolvedModel } from './ai/types';
 
-export type GeminiConfig = { apiKey: string; model: string };
+/** @deprecated kept for older imports; use AiError / AiErrorCode from ./ai/types. */
+export { AiError as GeminiError } from './ai/types';
+export type GeminiErrorCode = AiErrorCode;
+
 export type Lang = 'en' | 'fr';
 export type ParseContext = {
   now: Date;
@@ -39,7 +44,16 @@ export type ParsedEntry = {
   /** A bill that comes back on this beat; null for a one-off expense. */
   repeat: Cadence | null;
 };
-export type ParseResult = { transcript: string; entries: ParsedEntry[]; reply: string | null };
+export type Depth = 'quick' | 'deep';
+export type ParseResult = {
+  transcript: string;
+  entries: ParsedEntry[];
+  reply: string | null;
+  /** "ask": the person is asking about their money, not logging (entries is then empty). */
+  intent: 'log' | 'ask';
+  /** For an "ask": whether answering needs analysis. */
+  depth: Depth;
+};
 export type ParseInput = { kind: 'text'; text: string } | { kind: 'audio'; blob: Blob } | { kind: 'image'; blob: Blob };
 export type AskContext = ParseContext & {
   periodLabel: string;
@@ -58,21 +72,6 @@ export type AskContext = ParseContext & {
     note: string | null;
   }>;
 };
-export type GeminiErrorCode = 'invalid_key' | 'model_not_found' | 'quota' | 'network' | 'bad_response' | 'unknown' | 'aborted';
-export type KeyCheck = { ok: true; model: string } | { ok: false; code: GeminiErrorCode; message: string };
-
-export class GeminiError extends Error {
-  readonly code: GeminiErrorCode;
-  readonly status?: number;
-  constructor(code: GeminiErrorCode, message?: string, status?: number) {
-    super(message ?? code);
-    this.name = 'GeminiError';
-    this.code = code;
-    if (status !== undefined) this.status = status;
-  }
-}
-
-export const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 /** §7.3: receipts go out as JPEG, longest side 1600 px, quality 0.85. */
 export const PHOTO_MAX_SIDE = 1600;
 export const PHOTO_QUALITY = 0.85;
@@ -81,7 +80,6 @@ export const ASK_MAX_ENTRIES = 400;
 
 const AUDIO_PROMPT = 'Transcribe and extract the expenses.';
 const PHOTO_PROMPT = 'This is a receipt. Extract the expense(s).';
-const MAX_MESSAGE_LENGTH = 300;
 // Server limits (newEntrySchema): anything longer would only fail later, when the person taps Save.
 const MAX_DESCRIPTION_LENGTH = 200;
 const MAX_NOTE_LENGTH = 500;
@@ -90,8 +88,8 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 const LANGUAGE_NAMES: Record<Lang, string> = { en: 'English', fr: 'French' };
 const WAV_TYPES = new Set(['audio/wav', 'audio/x-wav', 'audio/wave', 'audio/vnd.wave']);
 
-/** §7.4 response schema (OpenAPI subset), verbatim. */
-export const PARSE_RESPONSE_SCHEMA = {
+/** §7.4 response schema (OpenAPI subset) plus intent/depth, shared by all providers. */
+export const PARSE_RESPONSE_SCHEMA: JsonSchema = {
   type: 'object',
   properties: {
     transcript: { type: 'string' },
@@ -114,36 +112,14 @@ export const PARSE_RESPONSE_SCHEMA = {
       },
     },
     reply: { type: 'string', nullable: true },
+    intent: { type: 'string', enum: ['log', 'ask'] },
+    depth: { type: 'string', enum: ['quick', 'deep'] },
   },
   required: ['transcript', 'entries'],
   // Transcript first: with thinking off, writing the words down before extracting helps audio accuracy.
-  propertyOrdering: ['transcript', 'entries', 'reply'],
-} as const;
-
-export type GeminiPart = { text: string } | { inlineData: { mimeType: string; data: string } };
-export type GenerateContentRequest = {
-  systemInstruction: { parts: Array<{ text: string }> };
-  contents: Array<{ role: 'user'; parts: GeminiPart[] }>;
-  generationConfig: {
-    temperature: number;
-    responseMimeType: 'application/json' | 'text/plain';
-    responseSchema?: typeof PARSE_RESPONSE_SCHEMA;
-    thinkingConfig?: { thinkingBudget: number };
-  };
+  propertyOrdering: ['transcript', 'entries', 'reply', 'intent', 'depth'],
 };
 
-const DEFAULT_MESSAGES: Record<GeminiErrorCode, string> = {
-  invalid_key: 'Gemini rejected the API key.',
-  model_not_found: 'Model not found.',
-  quota: 'Gemini is out of requests for now. Try again in a minute.',
-  network: 'Could not reach Gemini. Check the connection.',
-  bad_response: 'Gemini answered something that could not be read.',
-  unknown: 'Gemini request failed.',
-  aborted: 'Request cancelled.',
-};
-
-type Auth = { key: string; model: string };
-type Media = { blob: Blob; mimeType: string };
 
 // ---------------------------------------------------------------- small helpers
 
@@ -168,6 +144,17 @@ function clip(text: string, max: number): string {
   return `${text.slice(0, cut).trimEnd()}…`;
 }
 
+function throwIfAborted(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) throw new AiError('aborted', 'Request cancelled.');
+}
+
+/** Anything that is not an AiError (an unreadable blob, a bug) still reaches the UI as one. */
+function toAiError(err: unknown, signal: AbortSignal | undefined): AiError {
+  if (err instanceof AiError) return err;
+  if (signal?.aborted || isAbortError(err)) return new AiError('aborted', 'Request cancelled.');
+  return new AiError('unknown', oneLine(err instanceof Error && err.message ? err.message : 'AI request failed.').slice(0, 300));
+}
+
 function emptyToNull(text: string | null): string | null {
   const trimmed = (text ?? '').trim();
   return trimmed ? trimmed : null;
@@ -182,164 +169,6 @@ function languageName(lang: Lang): string {
   return LANGUAGE_NAMES[lang] ?? LANGUAGE_NAMES.en;
 }
 
-/** Settings may hold "models/gemini-2.5-flash" (the API's resource name); the URL wants the bare id. */
-function normalizeModel(model: string): string {
-  const id = (model ?? '').trim().replace(/^models\//, '');
-  return id || DEFAULT_MODEL;
-}
-
-function keyOf(cfg: GeminiConfig): string {
-  return (cfg.apiKey ?? '').trim();
-}
-
-function requireKey(cfg: GeminiConfig): string {
-  const key = keyOf(cfg);
-  if (!key) throw new GeminiError('invalid_key', 'No Gemini API key on this device.');
-  // A header value with spaces or control characters makes fetch throw a TypeError, which would
-  // otherwise be reported as "no network".
-  if (/[^\x21-\x7e]/.test(key)) throw new GeminiError('invalid_key', 'The API key contains characters a key cannot have.');
-  return key;
-}
-
-/** Short, single-line message that can never carry the key. */
-function redact(message: string, key: string): string {
-  let out = message;
-  if (key.length >= 8) out = out.split(key).join('[key]');
-  out = out.replace(/AIza[0-9A-Za-z_-]{30,}/g, '[key]');
-  return clip(oneLine(out), MAX_MESSAGE_LENGTH);
-}
-
-function throwIfAborted(signal: AbortSignal | undefined): void {
-  if (signal?.aborted) throw new GeminiError('aborted', DEFAULT_MESSAGES.aborted);
-}
-
-/** fetch (or a body read) rejected: cancelled by the caller, or no answer from the network. */
-function transportError(err: unknown, signal: AbortSignal | undefined): GeminiError {
-  if (err instanceof GeminiError) return err;
-  if (signal?.aborted || isAbortError(err)) return new GeminiError('aborted', DEFAULT_MESSAGES.aborted);
-  return new GeminiError('network', DEFAULT_MESSAGES.network);
-}
-
-/** Anything else that escaped (an unreadable blob, a bug) still reaches the UI as a GeminiError. */
-function toGeminiError(err: unknown, signal: AbortSignal | undefined, key: string): GeminiError {
-  if (err instanceof GeminiError) return err;
-  if (signal?.aborted || isAbortError(err)) return new GeminiError('aborted', DEFAULT_MESSAGES.aborted);
-  const message = err instanceof Error && err.message ? err.message : DEFAULT_MESSAGES.unknown;
-  return new GeminiError('unknown', redact(message, key));
-}
-
-// ---------------------------------------------------------------- transport
-
-async function send(url: string, init: RequestInit, signal: AbortSignal | undefined): Promise<Response> {
-  try {
-    return await fetch(url, signal ? { ...init, signal } : init);
-  } catch (err) {
-    throw transportError(err, signal);
-  }
-}
-
-async function readBody(res: Response, signal: AbortSignal | undefined): Promise<string> {
-  try {
-    return await res.text();
-  } catch (err) {
-    const error = transportError(err, signal);
-    // For an error status, the status alone still says what went wrong.
-    if (error.code === 'aborted' || res.ok) throw error;
-    return '';
-  }
-}
-
-/** `error.message` of a Google API error body ('' when there is none). */
-function apiMessageOf(body: string): string {
-  try {
-    const parsed: unknown = JSON.parse(body);
-    const envelope: unknown = Array.isArray(parsed) ? parsed[0] : parsed;
-    if (isRecord(envelope) && isRecord(envelope.error) && typeof envelope.error.message === 'string') return envelope.error.message;
-  } catch {
-    // Not JSON (proxy pages, empty bodies): no API message.
-  }
-  return '';
-}
-
-function mentionsKeyProblem(body: string): boolean {
-  return /API_KEY_INVALID|API key/i.test(body);
-}
-
-/** HTTP status (+ body) → error code (§7.1; for the key check §7.2 maps every 400 to invalid_key). */
-function codeForStatus(status: number, body: string, purpose: 'check' | 'generate'): GeminiErrorCode {
-  if (status === 400) return purpose === 'check' || mentionsKeyProblem(body) ? 'invalid_key' : 'unknown';
-  if (status === 401 || status === 403) return 'invalid_key';
-  if (status === 404) return 'model_not_found';
-  if (status === 429) return 'quota';
-  return 'unknown';
-}
-
-function httpError(status: number, body: string, auth: Auth, purpose: 'check' | 'generate'): GeminiError {
-  const code = codeForStatus(status, body, purpose);
-  const fallback =
-    code === 'model_not_found' ? `Model not found: ${auth.model}.` : code === 'unknown' ? `Gemini request failed (HTTP ${status}).` : DEFAULT_MESSAGES[code];
-  return new GeminiError(code, redact(apiMessageOf(body) || fallback, auth.key), status);
-}
-
-function parseEnvelope(body: string): unknown {
-  try {
-    return JSON.parse(body) as unknown;
-  } catch {
-    throw new GeminiError('bad_response', 'Gemini sent a response that is not JSON.');
-  }
-}
-
-/** Joined text of the first candidate (thought parts skipped). No candidate or no text → bad_response. */
-export function extractResponseText(data: unknown): string {
-  const candidates: unknown[] = isRecord(data) && Array.isArray(data.candidates) ? data.candidates : [];
-  const first = candidates[0];
-  if (!isRecord(first)) {
-    const feedback = isRecord(data) && isRecord(data.promptFeedback) ? data.promptFeedback : {};
-    const reason = typeof feedback.blockReason === 'string' ? feedback.blockReason : '';
-    throw new GeminiError('bad_response', reason ? `Gemini blocked the request (${reason}).` : 'Gemini returned no answer.');
-  }
-  const parts: unknown[] = isRecord(first.content) && Array.isArray(first.content.parts) ? first.content.parts : [];
-  let text = '';
-  for (const part of parts) {
-    if (isRecord(part) && part.thought !== true && typeof part.text === 'string') text += part.text;
-  }
-  if (!text.trim()) {
-    const finish = typeof first.finishReason === 'string' && first.finishReason !== 'STOP' ? first.finishReason : '';
-    throw new GeminiError('bad_response', finish ? `Gemini returned no text (${finish}).` : 'Gemini returned an empty answer.');
-  }
-  return text;
-}
-
-function withoutThinking(request: GenerateContentRequest): GenerateContentRequest {
-  const generationConfig = { ...request.generationConfig };
-  delete generationConfig.thinkingConfig;
-  return { ...request, generationConfig };
-}
-
-/** POST :generateContent and return the answer text, retrying once without thinkingConfig when the model refuses it. */
-async function generate(auth: Auth, request: GenerateContentRequest, signal: AbortSignal | undefined): Promise<string> {
-  const url = `${GEMINI_API_BASE}/models/${encodeURIComponent(auth.model)}:generateContent`;
-  let body = request;
-  for (let attempt = 1; ; attempt++) {
-    throwIfAborted(signal);
-    const res = await send(
-      url,
-      { method: 'POST', headers: { 'x-goog-api-key': auth.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
-      signal,
-    );
-    const text = await readBody(res, signal);
-    if (res.ok) return extractResponseText(parseEnvelope(text));
-    const thinkingRefused =
-      res.status === 400 && body.generationConfig.thinkingConfig !== undefined && !mentionsKeyProblem(text) && /thinking/i.test(apiMessageOf(text) || text);
-    // Models that cannot turn thinking off, or that predate it, reject the field (§7.1).
-    if (attempt === 1 && thinkingRefused) {
-      body = withoutThinking(body);
-      continue;
-    }
-    throw httpError(res.status, text, auth, 'generate');
-  }
-}
-
 // ---------------------------------------------------------------- request building
 
 export async function blobToBase64(blob: Blob): Promise<string> {
@@ -349,6 +178,8 @@ export async function blobToBase64(blob: Blob): Promise<string> {
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(binary);
 }
+
+type Media = { blob: Blob; mimeType: string };
 
 async function prepareAudio(blob: Blob): Promise<Media> {
   if (WAV_TYPES.has(bareMime(blob.type))) return { blob, mimeType: 'audio/wav' };
@@ -370,18 +201,23 @@ async function prepareImage(blob: Blob): Promise<Media> {
   }
 }
 
-async function inlinePart(media: Media): Promise<GeminiPart> {
-  return { inlineData: { mimeType: media.mimeType, data: await blobToBase64(media.blob) } };
+async function mediaPart(kind: 'audio' | 'image', media: Media): Promise<Part> {
+  return { kind, mimeType: media.mimeType, data: await blobToBase64(media.blob) };
 }
 
-async function userParts(input: ParseInput): Promise<GeminiPart[]> {
+/** The recording as a 16 kHz WAV part (also what a separate transcriber is given). */
+export async function audioPart(blob: Blob): Promise<Part> {
+  return mediaPart('audio', await prepareAudio(blob));
+}
+
+async function userParts(input: ParseInput): Promise<Part[]> {
   switch (input.kind) {
     case 'text':
-      return [{ text: input.text }];
+      return [{ kind: 'text', text: input.text }];
     case 'audio':
-      return [await inlinePart(await prepareAudio(input.blob)), { text: AUDIO_PROMPT }];
+      return [await audioPart(input.blob), { kind: 'text', text: AUDIO_PROMPT }];
     case 'image':
-      return [await inlinePart(await prepareImage(input.blob)), { text: PHOTO_PROMPT }];
+      return [await mediaPart('image', await prepareImage(input.blob)), { kind: 'text', text: PHOTO_PROMPT }];
   }
 }
 
@@ -410,6 +246,8 @@ export function buildParseSystemInstruction(ctx: ParseContext): string {
     '- repeat: "weekly", "monthly", "quarterly" or "yearly" when the person says it comes back on that beat ("every month", "each year", "every 3 months", rent, a subscription they name as monthly); otherwise "none".',
     '- For a repeating bill, occurred_at is the day it is due next: "Netflix 18.90 every month on the 15th" said before the 15th is due on the 15th of this month, after it on the 15th of next month. Without a day, now.',
     '- transcript: the verbatim words for audio; the input text for text; "" for images.',
+    '- intent: "log" for an expense to record (the usual case). "ask" when the person is asking about their money (a question, a request for analysis or advice) rather than logging an expense; then entries is [] and reply is empty. Photos are always "log".',
+    '- depth (only matters for "ask"; otherwise "quick"): "deep" when answering needs analysis: why, comparing periods, trends, patterns, advice, where to save, budgeting, forecasting, anything beyond a single total or lookup. "quick" for a single number or a simple lookup.',
     "- If nothing is an expense, return entries: [] and a one-sentence reply in the person's language saying what was missing.",
     ...(ctx.billDay
       ? [
@@ -419,17 +257,14 @@ export function buildParseSystemInstruction(ctx: ParseContext): string {
   ].join('\n');
 }
 
-/** Full generateContent body for a parse (§7.1/§7.3/§7.4); converts audio/photos as §7.3 describes. */
-export async function buildParseRequest(input: ParseInput, ctx: ParseContext): Promise<GenerateContentRequest> {
+/** Provider-neutral request for a parse (§7.3/§7.4): fast and cheap, so thinking stays off. */
+export async function buildParseRequest(input: ParseInput, ctx: ParseContext): Promise<GenerateRequest> {
   return {
-    systemInstruction: { parts: [{ text: buildParseSystemInstruction(ctx) }] },
-    contents: [{ role: 'user', parts: await userParts(input) }],
-    generationConfig: {
-      temperature: 0.2,
-      responseMimeType: 'application/json',
-      responseSchema: PARSE_RESPONSE_SCHEMA,
-      thinkingConfig: { thinkingBudget: 0 },
-    },
+    system: buildParseSystemInstruction(ctx),
+    messages: [{ role: 'user', parts: await userParts(input) }],
+    temperature: 0.2,
+    json: { schema: PARSE_RESPONSE_SCHEMA },
+    thinking: 'off',
   };
 }
 
@@ -469,12 +304,13 @@ export function buildAskSystemInstruction(ctx: AskContext): string {
   return lines.join('\n');
 }
 
-/** Full generateContent body for "Ask your data" (§7.5): plain text out, temperature 0.3, thinking off. */
-export function buildAskRequest(question: string, ctx: AskContext): GenerateContentRequest {
+/** Request for "Ask your data" (§7.5): plain text out, temperature 0.3, thinking off. */
+export function buildAskRequest(question: string, ctx: AskContext): GenerateRequest {
   return {
-    systemInstruction: { parts: [{ text: buildAskSystemInstruction(ctx) }] },
-    contents: [{ role: 'user', parts: [{ text: question.trim() }] }],
-    generationConfig: { temperature: 0.3, responseMimeType: 'text/plain', thinkingConfig: { thinkingBudget: 0 } },
+    system: buildAskSystemInstruction(ctx),
+    messages: [{ role: 'user', parts: [{ kind: 'text', text: question.trim() }] }],
+    temperature: 0.3,
+    thinking: 'off',
   };
 }
 
@@ -496,7 +332,7 @@ export function parseModelJson(text: string): unknown {
       // Try the next reading.
     }
   }
-  throw new GeminiError('bad_response', 'Gemini answered something that is not valid JSON.');
+  throw new AiError('bad_response', 'The AI answered something that is not valid JSON.');
 }
 
 function toConfidence(value: unknown): number | undefined {
@@ -512,6 +348,9 @@ function relaxModelJson(json: unknown): unknown {
   if (!isRecord(json)) return json;
   const out: Record<string, unknown> = { ...json };
   if (out.transcript === null) delete out.transcript;
+  // Unknown intent/depth values fall back to the defaults (log, quick) instead of failing the answer.
+  if (out.intent !== 'log' && out.intent !== 'ask') delete out.intent;
+  if (out.depth !== 'quick' && out.depth !== 'deep') delete out.depth;
   if (Array.isArray(out.entries)) {
     out.entries = out.entries.map((entry: unknown) => {
       if (!isRecord(entry)) return entry;
@@ -590,6 +429,8 @@ export function normalizeParsed(raw: GeminiParseRaw, ctx: ParseContext): ParseRe
     transcript: raw.transcript.trim(),
     entries: raw.entries.map((entry) => normalizeEntry(entry, ctx)),
     reply: emptyToNull(raw.reply),
+    intent: raw.intent,
+    depth: raw.depth,
   };
 }
 
@@ -599,69 +440,37 @@ export function parseResponseText(text: string, ctx: ParseContext): ParseResult 
   if (!result.success) {
     const issue = result.error.issues[0];
     const where = issue && issue.path.length > 0 ? issue.path.map(String).join('.') : 'answer';
-    throw new GeminiError('bad_response', `Gemini's answer has an unexpected shape (${where}: ${issue?.message ?? 'invalid'}).`);
+    throw new AiError('bad_response', `The AI's answer has an unexpected shape (${where}: ${issue?.message ?? 'invalid'}).`);
   }
   return normalizeParsed(result.data, ctx);
 }
 
 // ---------------------------------------------------------------- public API (§7.6)
 
-/** §7.2: GET the model with the key. Never throws, except GeminiError('aborted') when the signal fires. */
-export async function checkKey(cfg: GeminiConfig, opts: { signal?: AbortSignal } = {}): Promise<KeyCheck> {
-  const { signal } = opts;
-  const model = normalizeModel(cfg.model);
-  try {
-    throwIfAborted(signal);
-    const auth: Auth = { key: requireKey(cfg), model };
-    const res = await send(`${GEMINI_API_BASE}/models/${encodeURIComponent(model)}`, { method: 'GET', headers: { 'x-goog-api-key': auth.key } }, signal);
-    const body = await readBody(res, signal);
-    if (!res.ok) throw httpError(res.status, body, auth, 'check');
-    if (!supportsGenerateContent(body)) return { ok: false, code: 'model_not_found', message: `${model} cannot generate content.` };
-    return { ok: true, model };
-  } catch (err) {
-    const error = toGeminiError(err, signal, keyOf(cfg));
-    if (error.code === 'aborted') throw error;
-    return { ok: false, code: error.code, message: error.message };
-  }
+/** @deprecated use `checkKey(provider, key, model)` from ./ai/client. Kept until KeyField switches. */
+export async function checkKey(cfg: { apiKey: string; model: string }, opts: { signal?: AbortSignal } = {}): Promise<KeyCheck> {
+  return checkProviderKey('gemini', cfg.apiKey, cfg.model, opts);
 }
 
-// An embedding-only model passes the GET but would fail every parse; say so at setup time instead.
-function supportsGenerateContent(body: string): boolean {
-  try {
-    const parsed: unknown = JSON.parse(body);
-    if (isRecord(parsed) && Array.isArray(parsed.supportedGenerationMethods)) return parsed.supportedGenerationMethods.includes('generateContent');
-  } catch {
-    // Unreadable body: the 200 alone says the key and the model are fine.
-  }
-  return true;
-}
-
-/** Text, voice or receipt → entries (§7.1–§7.4). Throws GeminiError. */
-export async function parseExpenses(
-  cfg: GeminiConfig,
-  input: ParseInput,
-  ctx: ParseContext,
-  opts: { signal?: AbortSignal } = {},
-): Promise<ParseResult> {
+/** Text, voice or receipt → entries, plus intent/depth (§7.1–§7.4). Throws AiError. */
+export async function parseExpenses(model: ResolvedModel, input: ParseInput, ctx: ParseContext, opts: { signal?: AbortSignal } = {}): Promise<ParseResult> {
   const { signal } = opts;
   try {
     throwIfAborted(signal);
-    const auth: Auth = { key: requireKey(cfg), model: normalizeModel(cfg.model) };
-    const request = await buildParseRequest(input, ctx);
-    return parseResponseText(await generate(auth, request, signal), ctx);
+    const result = await generate(model, await buildParseRequest(input, ctx), opts);
+    return parseResponseText(result.text, ctx);
   } catch (err) {
-    throw toGeminiError(err, signal, keyOf(cfg));
+    throw toAiError(err, signal);
   }
 }
 
-/** "Ask your data" (§7.5): the trimmed plain-text answer. Throws GeminiError. */
-export async function askData(cfg: GeminiConfig, question: string, ctx: AskContext, opts: { signal?: AbortSignal } = {}): Promise<string> {
+/** "Ask your data" (§7.5): the trimmed plain-text answer. Throws AiError. */
+export async function askData(model: ResolvedModel, question: string, ctx: AskContext, opts: { signal?: AbortSignal } = {}): Promise<string> {
   const { signal } = opts;
   try {
     throwIfAborted(signal);
-    const auth: Auth = { key: requireKey(cfg), model: normalizeModel(cfg.model) };
-    return (await generate(auth, buildAskRequest(question, ctx), signal)).trim();
+    return (await generate(model, buildAskRequest(question, ctx), opts)).text.trim();
   } catch (err) {
-    throw toGeminiError(err, signal, keyOf(cfg));
+    throw toAiError(err, signal);
   }
 }

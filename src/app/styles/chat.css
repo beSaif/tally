@@ -1,0 +1,193 @@
+/* Chat about your money: conversation, suggestion chips and the docked composer (Chat.tsx). */
+.chat {
+  padding-bottom: calc(var(--composer-h) + 16px + var(--safe-b));
+}
+.chat-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0 10px;
+  border-bottom: 1px solid var(--line);
+  min-height: 35px;
+}
+.chat-title {
+  margin: 0;
+  flex: 1;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.chat-new {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mute);
+  padding: 6px 0;
+}
+.chat-new:disabled {
+  opacity: 0.4;
+}
+.chat-nokey {
+  margin-top: 24px;
+  font-size: 14px;
+  color: var(--mute);
+}
+.chat-nokey .link {
+  color: var(--mute);
+}
+
+.chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 0 8px;
+  min-width: 0;
+}
+.chat-end {
+  scroll-margin-bottom: calc(var(--composer-h) + 24px + var(--safe-b));
+}
+.chat-row {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.chat-row.me {
+  align-items: flex-end;
+}
+.chat-bubble {
+  margin: 0;
+  max-width: 85%;
+  padding: 9px 13px;
+  border-radius: var(--r-box) var(--r-box) 4px var(--r-box);
+  background: var(--ink);
+  color: #fff;
+  font-size: 14.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.chat-row.bot {
+  align-items: flex-start;
+}
+.chat-answer {
+  margin: 0;
+  max-width: 92%;
+  white-space: pre-wrap; /* keeps the model's line breaks and "- " bullets */
+  overflow-wrap: anywhere;
+}
+.chat-meta {
+  margin-top: 6px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--mute);
+}
+.chat-err {
+  margin: 0;
+}
+.chat-row.bot .thinking-dots {
+  margin: 4px 0;
+}
+
+.chat-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding-top: 24px;
+  color: var(--mute);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.chat-empty p {
+  margin: 0;
+}
+.chat-empty-icon svg {
+  width: 26px;
+  height: 26px;
+  color: var(--ink);
+}
+.chat-sugg {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 100%;
+}
+.chat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  text-align: left;
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 14px;
+}
+.chat-chip:hover {
+  border-color: var(--ink);
+}
+.chat-chip-tag {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--acc);
+}
+
+.chat-box {
+  border-color: var(--line);
+}
+.chat-box:focus-within {
+  border-color: var(--ink);
+  box-shadow: none;
+}
+.chat-deep {
+  flex: none;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--mute);
+  background: #fff;
+}
+.chat-deep[aria-pressed='true'] {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: #fff;
+}
+
+@media (min-width: 1024px) {
+  .shell .chat {
+    padding-bottom: 0;
+    max-width: 760px;
+  }
+  /* the sidebar replaces the back button */
+  .shell .chat-back {
+    display: none;
+  }
+  .shell .chat-head {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .shell .chat-title {
+    font-size: 28px;
+    letter-spacing: -0.03em;
+  }
+  .shell .chat-log {
+    flex: 1;
+  }
+  .shell .chat-end {
+    scroll-margin-bottom: 120px;
+  }
+  .shell .chat-bubble {
+    max-width: 70%;
+  }
+}

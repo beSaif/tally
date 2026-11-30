@@ -1,5 +1,5 @@
 /**
- * "Ask your data" (design C.3, spec §3.6): a question about the visible period goes to Gemini with
+ * "Ask your data" (design C.3, spec §3.6): a question about the visible period goes to the fast model with
  * that period's entries; the latest answer renders at the end of the page with amounts in mono and
  * the first category mentioned in the accent colour. The box itself is docked at the bottom, like
  * the ledger's composer. ERROR_KEYS also serves the report's summary.
@@ -10,9 +10,10 @@ import type { DayRange } from '@shared/dates';
 import { lang, t } from '../i18n';
 import { answerSegments } from '../lib/answer';
 import { api, isAbortError } from '../lib/api';
-import { askData, GeminiError, type GeminiErrorCode } from '../lib/gemini';
+import { askData } from '../lib/gemini';
+import { AiError, type AiErrorCode } from '../lib/ai/types';
 import { sumCents, totalsByCategory } from '../lib/format';
-import { categoryNames, currency, geminiKey, model } from '../lib/store';
+import { categoryNames, currency, hasAiKey, resolveModel } from '../lib/store';
 import { linkTo } from '../router';
 import { IconSend } from './Icons';
 
@@ -20,7 +21,7 @@ type AskState =
   | { kind: 'idle' }
   | { kind: 'thinking'; question: string }
   | { kind: 'answer'; question: string; text: string }
-  | { kind: 'error'; question: string; code: GeminiErrorCode | 'offline' };
+  | { kind: 'error'; question: string; code: AiErrorCode | 'offline' };
 
 export const ERROR_KEYS = {
   invalid_key: 'gemini.invalid_key',
@@ -29,6 +30,7 @@ export const ERROR_KEYS = {
   network: 'gemini.network',
   bad_response: 'gemini.bad_response',
   unknown: 'gemini.unknown',
+  audio_unsupported: 'gemini.audio_unsupported',
   aborted: 'gemini.unknown',
   offline: 'toast.offline',
 } as const;
@@ -46,8 +48,8 @@ export default function AskBox({ periodLabel, range, summary }: { periodLabel: s
     if (state.kind !== 'idle') answerRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [state.kind]);
 
-  const apiKey = geminiKey.value;
-  if (!apiKey) {
+  const fast = resolveModel('fast');
+  if (!hasAiKey.value || !fast) {
     return (
       <p class="ask-nokey">
         <a class="link" href="/settings" onClick={linkTo('/settings')}>
@@ -67,7 +69,7 @@ export default function AskBox({ periodLabel, range, summary }: { periodLabel: s
     try {
       const { entries } = await api.listEntries(range.from, range.to, { signal: ctrl.signal });
       const text = await askData(
-        { apiKey, model: model.value },
+        fast,
         q,
         {
           now: new Date(),
@@ -103,7 +105,7 @@ export default function AskBox({ periodLabel, range, summary }: { periodLabel: s
     } catch (err) {
       if (inflight.current !== ctrl || isAbortError(err)) return;
       inflight.current = null;
-      const code = err instanceof GeminiError ? err.code : (err as { code?: string } | null)?.code === 'offline' ? 'offline' : 'unknown';
+      const code = err instanceof AiError ? err.code : (err as { code?: string } | null)?.code === 'offline' ? 'offline' : 'unknown';
       if (code === 'aborted') return;
       setState({ kind: 'error', question: q, code });
     }
@@ -130,7 +132,7 @@ export default function AskBox({ periodLabel, range, summary }: { periodLabel: s
               )}
             </p>
           ) : null}
-          {state.kind === 'error' ? <p class="err line">{t(ERROR_KEYS[state.code], { model: model.value })}</p> : null}
+          {state.kind === 'error' ? <p class="err line">{t(ERROR_KEYS[state.code], { model: fast.model })}</p> : null}
         </div>
       ) : null}
       <div class="composer">

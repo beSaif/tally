@@ -1,5 +1,5 @@
 /**
- * The report's written summary: on request, Gemini (with this device's key) sums up the month in
+ * The report's written summary: on request, the AI model (with this device's key) sums up the month in
  * two sentences from the same data "Ask your data" uses, plus the totals it is compared with.
  * Kept per month in this browser until the month's numbers change.
  */
@@ -8,11 +8,12 @@ import type { Entry, Summary } from '@shared/api';
 import { lang, t } from '../i18n';
 import { summaryQuestion } from '../lib/analytics';
 import { answerSegments } from '../lib/answer';
-import { askData, GeminiError, type GeminiErrorCode } from '../lib/gemini';
-import { categoryNames, currency, geminiKey, model } from '../lib/store';
+import { askData } from '../lib/gemini';
+import { AiError, type AiErrorCode } from '../lib/ai/types';
+import { categoryNames, currency, hasAiKey, resolveModel } from '../lib/store';
 import { ERROR_KEYS } from './AskBox';
 
-type State = { kind: 'idle' } | { kind: 'thinking' } | { kind: 'done'; text: string } | { kind: 'error'; code: GeminiErrorCode | 'offline' };
+type State = { kind: 'idle' } | { kind: 'thinking' } | { kind: 'done'; text: string } | { kind: 'error'; code: AiErrorCode | 'offline' };
 
 interface Props {
   title: string;
@@ -49,17 +50,17 @@ export default function ReportSummary({ title, comparedWith, summary, entries }:
   const inflight = useRef<AbortController | null>(null);
   useEffect(() => () => inflight.current?.abort(), []);
 
-  const apiKey = geminiKey.value;
-  if (!apiKey && state.kind !== 'done') return null;
+  const fast = resolveModel('fast');
+  if ((!hasAiKey.value || !fast) && state.kind !== 'done') return null;
 
   const write = async () => {
-    if (!apiKey) return;
+    if (!fast) return;
     const ctrl = new AbortController();
     inflight.current = ctrl;
     setState({ kind: 'thinking' });
     try {
       const text = await askData(
-        { apiKey, model: model.value },
+        fast,
         summaryQuestion(title, comparedWith, summary, t('common.other')),
         {
           now: new Date(),
@@ -89,7 +90,7 @@ export default function ReportSummary({ title, comparedWith, summary, entries }:
       setState({ kind: 'done', text });
     } catch (err) {
       if (inflight.current !== ctrl) return;
-      const code = err instanceof GeminiError ? err.code : 'offline';
+      const code = err instanceof AiError ? err.code : 'offline';
       if (code !== 'aborted') setState({ kind: 'error', code });
     }
   };
@@ -119,7 +120,7 @@ export default function ReportSummary({ title, comparedWith, summary, entries }:
           ✦ {t('report.summarize')}
         </button>
       ) : null}
-      {state.kind === 'error' ? <p class="err line">{t(ERROR_KEYS[state.code], { model: model.value })}</p> : null}
+      {state.kind === 'error' ? <p class="err line">{t(ERROR_KEYS[state.code], { model: fast?.model ?? '' })}</p> : null}
     </section>
   );
 }

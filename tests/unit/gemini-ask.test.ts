@@ -1,10 +1,16 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GeminiError, askData, buildAskSystemInstruction, type AskContext, type GenerateContentRequest } from '@app/lib/gemini';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GenerateRequest, ResolvedModel } from '@app/lib/ai/types';
+
+const generateMock = vi.fn<(model: ResolvedModel, req: GenerateRequest, opts?: unknown) => Promise<{ text: string; toolCalls: [] }>>();
+vi.mock('@app/lib/ai/client', () => ({
+  generate: (model: ResolvedModel, req: GenerateRequest, opts?: unknown) => generateMock(model, req, opts),
+}));
+
+import { askData, buildAskSystemInstruction, type AskContext } from '@app/lib/gemini';
+import { AiError } from '@app/lib/ai/types';
 import { NNBSP } from '@shared/money';
 
-const KEY = 'AIzaSyTEST_key-0123456789abcdefghijklm';
-const CFG = { apiKey: KEY, model: 'gemini-2.5-flash' };
-const GENERATE_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+const MODEL: ResolvedModel = { provider: 'anthropic', model: 'claude-haiku-4-5', key: 'sk-ant-test' };
 
 const CTX: AskContext = {
   now: new Date(2026, 9, 5, 14, 30), // local time; a Monday
@@ -43,38 +49,18 @@ const EXPECTED_INSTRUCTION = [
   '2026-10-03 09:15 · 412.30 CHF · Groceries · Migros',
 ].join('\n');
 
-function jsonResponse(data: unknown, status = 200): Response {
-  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+function modelSays(text: string): void {
+  generateMock.mockResolvedValueOnce({ text, toolCalls: [] });
 }
 
-function geminiText(text: string): Response {
-  return jsonResponse({ candidates: [{ content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP' }] });
-}
-
-function mockFetch(...replies: Array<Response | Error>) {
-  const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit): Promise<Response> => {
-    const next = replies.shift();
-    if (next === undefined) throw new Error('unexpected fetch call');
-    if (next instanceof Error) throw next;
-    return next;
-  });
-  vi.stubGlobal('fetch', fetchMock);
-  return fetchMock;
-}
-
-function bodyOf(fetchMock: ReturnType<typeof mockFetch>, index = 0): GenerateContentRequest {
-  const init = fetchMock.mock.calls[index]?.[1];
-  return JSON.parse(String(init?.body)) as GenerateContentRequest;
-}
-
-async function failure(promise: Promise<unknown>): Promise<GeminiError> {
+async function failure(promise: Promise<unknown>): Promise<AiError> {
   try {
     await promise;
   } catch (err) {
-    if (err instanceof GeminiError) return err;
+    if (err instanceof AiError) return err;
     throw err;
   }
-  throw new Error('expected a GeminiError');
+  throw new Error('expected an AiError');
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -96,51 +82,45 @@ function entryLines(instruction: string): string[] {
   return lines.slice(lines.indexOf('Entries (date time amount category description | note):') + 1);
 }
 
+beforeEach(() => {
+  generateMock.mockReset();
+});
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 describe('askData', () => {
-  it('posts the §7.5 body and returns the trimmed answer', async () => {
-    const fetchMock = mockFetch(geminiText(`  You spent 21.00 CHF on dining this month.\n`));
-    const answer = await askData(CFG, '  How much on dining? ', CTX);
+  it('sends the §7.5 request (text only, no schema, thinking off) and returns the trimmed answer', async () => {
+    modelSays(`  You spent 21.00 CHF on dining this month.\n`);
+    const controller = new AbortController();
+    const answer = await askData(MODEL, '  How much on dining? ', CTX, { signal: controller.signal });
     expect(answer).toBe('You spent 21.00 CHF on dining this month.');
 
-    const [input, init] = fetchMock.mock.calls[0] ?? [];
-    expect(String(input)).toBe(GENERATE_URL);
-    expect(init?.method).toBe('POST');
-    const headers = new Headers(init?.headers);
-    expect(headers.get('x-goog-api-key')).toBe(KEY);
-    expect(headers.get('content-type')).toBe('application/json');
-    expect(bodyOf(fetchMock)).toEqual({
-      systemInstruction: { parts: [{ text: EXPECTED_INSTRUCTION }] },
-      contents: [{ role: 'user', parts: [{ text: 'How much on dining?' }] }],
-      generationConfig: { temperature: 0.3, responseMimeType: 'text/plain', thinkingConfig: { thinkingBudget: 0 } },
+    expect(generateMock.mock.calls[0]?.[0]).toBe(MODEL);
+    expect(generateMock.mock.calls[0]?.[1]).toEqual({
+      system: EXPECTED_INSTRUCTION,
+      messages: [{ role: 'user', parts: [{ kind: 'text', text: 'How much on dining?' }] }],
+      temperature: 0.3,
+      thinking: 'off',
     });
+    expect(generateMock.mock.calls[0]?.[2]).toEqual({ signal: controller.signal });
   });
 
-  it('retries once without thinkingConfig when the model refuses it', async () => {
-    const fetchMock = mockFetch(
-      jsonResponse({ error: { code: 400, message: 'Thinking is not supported by this model.', status: 'INVALID_ARGUMENT' } }, 400),
-      geminiText('About 21.00 CHF.'),
-    );
-    await expect(askData(CFG, 'Dining?', CTX)).resolves.toBe('About 21.00 CHF.');
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(bodyOf(fetchMock, 1).generationConfig).toEqual({ temperature: 0.3, responseMimeType: 'text/plain' });
+  it('passes AiErrors through and wraps anything else', async () => {
+    generateMock.mockRejectedValueOnce(new AiError('quota', 'Quota exceeded.', 429));
+    expect(await failure(askData(MODEL, 'Dining?', CTX))).toMatchObject({ code: 'quota', status: 429 });
+    generateMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    expect((await failure(askData(MODEL, 'Dining?', CTX))).code).toBe('unknown');
+    generateMock.mockRejectedValueOnce(new DOMException('aborted', 'AbortError'));
+    expect((await failure(askData(MODEL, 'Dining?', CTX))).code).toBe('aborted');
   });
 
-  it('maps errors like parseExpenses', async () => {
-    mockFetch(jsonResponse({ error: { code: 429, message: 'Quota exceeded.' } }, 429));
-    expect(await failure(askData(CFG, 'Dining?', CTX))).toMatchObject({ code: 'quota', status: 429 });
-    mockFetch(geminiText('   '));
-    expect((await failure(askData(CFG, 'Dining?', CTX))).code).toBe('bad_response');
-    mockFetch(new TypeError('Failed to fetch'));
-    expect((await failure(askData(CFG, 'Dining?', CTX))).code).toBe('network');
+  it('does not call the model when already aborted', async () => {
     const controller = new AbortController();
     controller.abort();
-    const fetchMock = mockFetch();
-    expect((await failure(askData(CFG, 'Dining?', CTX, { signal: controller.signal }))).code).toBe('aborted');
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect((await failure(askData(MODEL, 'Dining?', CTX, { signal: controller.signal }))).code).toBe('aborted');
+    expect(generateMock).not.toHaveBeenCalled();
   });
 });
 

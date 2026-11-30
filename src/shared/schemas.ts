@@ -124,5 +124,8 @@ export const geminiParseSchema = z.object({
     )
     .default([]),
   reply: z.string().nullable().default(null),
+  // Lenient: anything else falls back to a plain log / quick answer.
+  intent: z.enum(['log', 'ask']).catch('log'),
+  depth: z.enum(['quick', 'deep']).catch('quick'),
 });
 export type GeminiParseRaw = z.infer<typeof geminiParseSchema>;

@@ -1,10 +1,15 @@
 /**
- * Gemini key input with the live check (design 00.1): checks 600ms after typing stops and at once on
- * paste; once valid it shows the key masked as `AIza••••••••••••••Qx4`.
+ * API key input for any provider, with the live check (design 00.1): checks 600ms after typing
+ * stops and at once on paste; once valid it shows the key masked as `AIza••••••••••••••Qx4`.
+ * `KeyEntry` wraps it with the status line, "Get a key" link and Save for Settings and Setup.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { t } from '../i18n';
-import { checkKey, type GeminiErrorCode } from '../lib/gemini';
+import { checkKey } from '../lib/ai/client';
+import { PROVIDER_LABELS } from '../lib/ai/models';
+import type { AiErrorCode as GeminiErrorCode, ProviderId } from '../lib/ai/types';
+import { checkModelFor, KEY_LINKS, KEY_PLACEHOLDERS } from '../lib/ai-settings';
+import { model as accountModel, saveAiKey } from '../lib/store';
 
 export type KeyStatus =
   | { kind: 'idle' }
@@ -18,14 +23,14 @@ export function maskKey(key: string, bullets = 14): string {
   return `${key.slice(0, 4)}${'•'.repeat(bullets)}${key.slice(-3)}`;
 }
 
-/** Typing pauses this long before a check, so Google is asked once per edit, not per keystroke. */
+/** Typing pauses this long before a check, so the provider is asked once per edit, not per keystroke. */
 const CHECK_DELAY_MS = 600;
 
 /**
  * Key text + check status. A key given at mount is checked at once; after that the check re-runs
  * when the key or the model changes, once typing pauses.
  */
-export function useKeyCheck(model: string, initial = '') {
+export function useKeyCheck(provider: ProviderId, model: string, initial = '') {
   const [key, setKeyState] = useState(initial);
   const [status, setStatus] = useState<KeyStatus>({ kind: 'idle' });
   const timer = useRef<ReturnType<typeof setTimeout>>();
@@ -45,7 +50,7 @@ export function useKeyCheck(model: string, initial = '') {
     setStatus({ kind: 'checking' });
     let result: Awaited<ReturnType<typeof checkKey>>;
     try {
-      result = await checkKey({ apiKey: trimmed, model }, { signal: ctrl.signal });
+      result = await checkKey(provider, trimmed, model, { signal: ctrl.signal });
     } catch (err) {
       const code = (err as { code?: GeminiErrorCode } | null)?.code ?? 'unknown';
       result = { ok: false, code, message: String(err) };
@@ -80,7 +85,7 @@ export function useKeyCheck(model: string, initial = '') {
     }
     // The model is being typed (Settings): wait for a pause, as for the key itself.
     if (key.trim()) setKey(key);
-  }, [model]);
+  }, [model, provider]);
 
   useEffect(
     () => () => {
@@ -125,12 +130,14 @@ export function KeyStatusLine({ status, model }: { status: KeyStatus; model: str
 }
 
 export default function KeyField({
+  provider,
   value,
   status,
   onChange,
   label,
   autoFocus,
 }: {
+  provider: ProviderId;
   value: string;
   status: KeyStatus;
   onChange: (value: string, opts?: { now?: boolean }) => void;
@@ -178,7 +185,7 @@ export default function KeyField({
             spellcheck={false}
             data-1p-ignore
             data-lpignore="true"
-            placeholder={t('setup.keyPlaceholder')}
+            placeholder={KEY_PLACEHOLDERS[provider]}
             value={value}
             autoFocus={autoFocus}
             onInput={(e) => onChange(e.currentTarget.value)}
@@ -195,6 +202,52 @@ export default function KeyField({
         )}
         <button type="button" class="pill" onClick={() => void paste()}>
           {t('common.paste')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Key field + check + "Get a key" + Save for one provider. Saves via the store once the key works. */
+export function KeyEntry({
+  provider,
+  onSaved,
+  onCancel,
+  autoFocus,
+  saveLabel,
+}: {
+  provider: ProviderId;
+  onSaved: () => void;
+  onCancel?: () => void;
+  autoFocus?: boolean;
+  saveLabel?: string;
+}) {
+  const checkModel = checkModelFor(provider, accountModel.value);
+  const { key, setKey, status } = useKeyCheck(provider, checkModel);
+  const label = t('settings.ai.keyLabel', { provider: PROVIDER_LABELS[provider] });
+  return (
+    <div class="key-change">
+      <KeyField provider={provider} value={key} status={status} onChange={setKey} label={label} autoFocus={autoFocus} />
+      <KeyStatusLine status={status} model={checkModel} />
+      <a class="link sub-link" href={KEY_LINKS[provider]} target="_blank" rel="noopener noreferrer">
+        {t('settings.ai.getKey')}
+      </a>
+      <div class="btns">
+        {onCancel ? (
+          <button type="button" class="btn" onClick={onCancel}>
+            {t('common.cancel')}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          class="btn primary"
+          disabled={status.kind !== 'ok'}
+          onClick={() => {
+            saveAiKey(provider, key);
+            onSaved();
+          }}
+        >
+          {saveLabel ?? t('settings.saveKey')}
         </button>
       </div>
     </div>

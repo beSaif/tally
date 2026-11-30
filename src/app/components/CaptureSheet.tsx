@@ -26,7 +26,7 @@ import {
 } from '../lib/capture';
 import { frozenWave, noteWave } from '../lib/bars';
 import { formatDuration, todayLocal } from '../lib/format';
-import { categories, currency, model } from '../lib/store';
+import { categories, currency, resolveModel } from '../lib/store';
 import { navigate } from '../router';
 import { cadenceName, ModeSwitch, RepeatMark } from './BillBits';
 import { CompactFields, EntryFields, EntryReadout } from './EntryFields';
@@ -210,7 +210,7 @@ function Batch({ state }: { state: ResultState }) {
         <span class="lbl">{t('capture.found', { count: state.drafts.length })}</span>
         <span class="pill">
           <span class="dot" />
-          {t('capture.gemini')}
+          {t('capture.ai')}
         </span>
       </div>
       <ul class="feed">
@@ -328,8 +328,10 @@ function errorText(code: CaptureErrorCode): string {
       return t('gemini.network');
     case 'bad_response':
       return t('gemini.bad_response');
+    case 'audio_unsupported':
+      return t('gemini.audio_unsupported');
     case 'model_not_found':
-      return t('gemini.model_not_found', { model: model.value });
+      return t('gemini.model_not_found', { model: resolveModel('fast')?.model ?? '' });
     default:
       return t('gemini.unknown');
   }

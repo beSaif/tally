@@ -1,15 +1,18 @@
-/** Settings (spec §3.8): Gemini, defaults, categories, notifications, account, install, about. */
+/** Settings (spec §3.8): AI keys and models, defaults, categories, notifications, account, install, about. */
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Category, NotificationPrefs, PushSubscriptionRow } from '@shared/api';
 import { toLocalDay } from '@shared/dates';
 import { formatAmount, parseAmount } from '@shared/money';
 import { version } from '../../../package.json';
 import { lang, t, type TKey } from '../i18n';
+import { PROVIDER_LABELS } from '../lib/ai/models';
+import { PROVIDERS, type ProviderId } from '../lib/ai/types';
+import { maskKeyTail } from '../lib/ai-settings';
 import { api } from '../lib/api';
 import { dayShortMonth } from '../lib/format';
 import { installed, installPrompt, promptInstall } from '../lib/install';
 import { currentSubscription, disablePush, enablePush, isIOS, permission, PushError, pushSupport, unsubscribeLocally } from '../lib/push';
-import { categories, forgetGeminiKey, geminiKey, model, replaceCategories, saveGeminiKey, settings, signedOut, updateSettings, user } from '../lib/store';
+import { aiKeys, categories, forgetAiKey, replaceCategories, settings, signedOut, updateSettings, user } from '../lib/store';
 import { showToast } from '../lib/toast';
 import { describeUserAgent } from '../lib/ua';
 import { back, linkTo, navigate } from '../router';
@@ -17,9 +20,9 @@ import AddChip from '../components/AddChip';
 import { Section, Toggle } from '../components/Controls';
 import DefaultsFields from '../components/DefaultsFields';
 import { IconTrash } from '../components/Icons';
-import KeyField, { KeyStatusLine, maskKey, useKeyCheck } from '../components/KeyField';
+import { KeyEntry } from '../components/KeyField';
+import ModelPicker from '../components/ModelPicker';
 
-const AI_STUDIO = 'https://aistudio.google.com/app/apikey';
 const REPO = 'https://github.com/beSaif/tally';
 
 function saveFailed(): void {
@@ -38,7 +41,7 @@ export default function Settings() {
         </button>
         <h1 class="topline-title">{t('settings.title')}</h1>
       </header>
-      <GeminiSection />
+      <AiSection />
       <DefaultsSection />
       <CategoriesSection />
       <NotificationsSection />
@@ -57,102 +60,56 @@ export default function Settings() {
   );
 }
 
-// ------------------------------------------------------------------ Gemini
+// ------------------------------------------------------------------ AI
 
-function GeminiSection() {
-  const key = geminiKey.value;
-  const [changing, setChanging] = useState(false);
-  const [modelDraft, setModelDraft] = useState(model.value);
-  const next = useKeyCheck(modelDraft.trim() || model.value);
-
-  useEffect(() => setModelDraft(model.value), [model.value]);
-
-  const saveModel = async () => {
-    const value = modelDraft.trim();
-    if (!value || value === model.value) {
-      setModelDraft(model.value);
-      return;
-    }
-    try {
-      await updateSettings({ model: value.slice(0, 80) });
-    } catch {
-      setModelDraft(model.value);
-      saveFailed();
-    }
-  };
-
+function AiSection() {
+  const keys = aiKeys.value;
+  // Which provider's key form is open ("Add key" / "Change").
+  const [editing, setEditing] = useState<ProviderId | null>(null);
   return (
-    <Section title={t('settings.gemini')} id="set-gemini">
-      <div class="kv">
-        <div>{t('settings.apiKey')}</div>
-        <div class="row">
-          <span class="mono key-value">{key ? maskKey(key, 6) : t('settings.noKey')}</span>
-          <span class="pills">
-            <button type="button" class="pill" aria-expanded={changing} onClick={() => setChanging(!changing)}>
-              {t('common.change')}
-            </button>
-            {key ? (
-              <button type="button" class="pill" onClick={forgetGeminiKey}>
-                {t('common.remove')}
-              </button>
-            ) : null}
-          </span>
-        </div>
-        <label for="set-model">{t('settings.model')}</label>
-        <div>
-          <input
-            id="set-model"
-            class="mono bare"
-            type="text"
-            autocomplete="off"
-            autocapitalize="off"
-            spellcheck={false}
-            maxLength={80}
-            value={modelDraft}
-            onInput={(e) => setModelDraft(e.currentTarget.value)}
-            onBlur={() => void saveModel()}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur();
-            }}
-          />
-        </div>
-      </div>
-      {!changing && key ? <CurrentKeyStatus key={`${key}:${model.value}`} apiKey={key} /> : null}
-      {changing ? (
-        <div class="key-change">
-          <KeyField value={next.key} status={next.status} onChange={next.setKey} label={t('setup.keyLabel')} autoFocus />
-          <KeyStatusLine status={next.status} model={modelDraft.trim() || model.value} />
-          <div class="btns">
-            <button type="button" class="btn" onClick={() => setChanging(false)}>
-              {t('common.cancel')}
-            </button>
-            <button
-              type="button"
-              class="btn primary"
-              disabled={next.status.kind !== 'ok'}
-              onClick={() => {
-                saveGeminiKey(next.key);
-                setChanging(false);
-                showToast({ text: t('settings.saved') });
-              }}
-            >
-              {t('settings.saveKey')}
-            </button>
-          </div>
-        </div>
+    <Section title={t('settings.ai')} id="set-ai">
+      <ul class="rows ai-keys">
+        {PROVIDERS.map((p) => {
+          const key = keys[p];
+          return (
+            <li key={p}>
+              <span class="row-text">
+                <span class="n">{PROVIDER_LABELS[p]}</span>
+                <span class="c mono">{key ? maskKeyTail(key) : t('settings.noKey')}</span>
+                {p === 'anthropic' ? <span class="c">{t('settings.ai.voiceNote')}</span> : null}
+              </span>
+              <span class="pills">
+                <button type="button" class="pill" aria-expanded={editing === p} onClick={() => setEditing(editing === p ? null : p)}>
+                  {key ? t('common.change') : t('settings.ai.addKey')}
+                </button>
+                {key ? (
+                  <button type="button" class="pill" onClick={() => forgetAiKey(p)}>
+                    {t('common.remove')}
+                  </button>
+                ) : null}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {editing ? (
+        <KeyEntry
+          key={editing}
+          provider={editing}
+          autoFocus
+          onCancel={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            showToast({ text: t('settings.saved') });
+          }}
+        />
       ) : null}
-      <a class="link sub-link" href={AI_STUDIO} target="_blank" rel="noopener noreferrer">
-        {t('setup.getKey')}
-      </a>
       <p class="note">{t('settings.keyStored')}</p>
+      <ModelPicker tier="fast" />
+      <ModelPicker tier="deep" />
+      <p class="note">{t('settings.ai.routing')}</p>
     </Section>
   );
-}
-
-/** Live check of the saved key against the saved model (re-mounted when either changes). */
-function CurrentKeyStatus({ apiKey }: { apiKey: string }) {
-  const { status } = useKeyCheck(model.value, apiKey);
-  return <KeyStatusLine status={status} model={model.value} />;
 }
 
 // ------------------------------------------------------------------ defaults
@@ -475,7 +432,7 @@ function AccountSection() {
       return;
     }
     await atMost(unsubscribeLocally(), 2500);
-    forgetGeminiKey();
+    for (const p of PROVIDERS) forgetAiKey(p);
     signedOut();
     navigate('/login', { replace: true });
   };
