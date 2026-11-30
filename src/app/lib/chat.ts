@@ -11,9 +11,10 @@ import { lang } from '../i18n';
 import { navigate } from '../router';
 import { generate } from './ai/client';
 import { modelLabel } from './ai/models';
-import { AiError, type AiErrorCode, type ChatMessage, type ResolvedModel } from './ai/types';
+import { AiError, type AiErrorCode, type ChatMessage, type ResolvedModel, type ToolDef } from './ai/types';
 import { api } from './api';
 import { CHAT_TOOLS, runTool, summaryText } from './chat-tools';
+import { routeText } from './route';
 import { categories, currency, modelCandidates } from './store';
 
 export type Depth = 'quick' | 'deep';
@@ -78,7 +79,7 @@ function patch(id: string, change: Partial<Extract<ChatTurn, { role: 'assistant'
 
 const categoryLine = (c: Category) => `${c.name}${c.fixed ? ' (fixed cost)' : ''}${c.budget_cents != null ? ` (monthly budget ${formatAmount(c.budget_cents)})` : ''}`;
 
-export function buildSystemPrompt(depth: Depth, now: Date, preload: string | null): string {
+export function buildSystemPrompt(depth: Depth, now: Date, preload: string | null, canEscalate = false): string {
   const minute = toLocalMinute(now);
   const cur = currency.value;
   const language = lang.value === 'fr' ? 'French' : 'English';
@@ -94,6 +95,11 @@ export function buildSystemPrompt(depth: Depth, now: Date, preload: string | nul
     depth === 'deep'
       ? '- Answer shortly and directly first, then give the key numbers, then 2 to 4 concrete, specific suggestions grounded in their data (name the category, merchant or habit and what to change).'
       : '- Keep it to 3 short sentences at most.',
+    ...(canEscalate
+      ? [
+          `- If answering needs judgement or several steps (why, comparing periods, trends or patterns, advice, where to save or cut, budgeting, forecasting), call ${ESCALATE} right away instead of answering. For a fact you can read from the data (a total, a count, the biggest, a list), just answer.`,
+        ]
+      : []),
     ...(preload ? ['', 'Spending this month so far (use it before calling tools):', preload] : []),
   ].join('\n');
 }
@@ -132,15 +138,27 @@ export function clearModelCooldowns(): void {
   coolingUntil.clear();
 }
 
-/** One model's turn: generate, run the tools it asks for, repeat. The answer, or null when a newer question took over. */
-async function answerWith(m: ResolvedModel, system: string, depth: Depth, ctrl: AbortController): Promise<string | null> {
+/** Offered to the fast model in auto mode: calling it hands the question to the deep model. */
+const ESCALATE = 'escalate_to_deep';
+const ESCALATE_TOOL: ToolDef = {
+  name: ESCALATE,
+  description: 'Hand this question to a stronger model because it needs analysis, comparison or advice rather than a single fact.',
+  parameters: { type: 'object', properties: { reason: { type: 'string', description: 'A few words on why.' } } },
+};
+
+type Outcome = { kind: 'answer'; text: string } | { kind: 'escalate' } | { kind: 'superseded' };
+
+/** One model's turn: generate, run the tools it asks for, repeat. */
+async function answerWith(m: ResolvedModel, system: string, depth: Depth, ctrl: AbortController, canEscalate: boolean): Promise<Outcome> {
+  const tools = canEscalate ? [...CHAT_TOOLS, ESCALATE_TOOL] : CHAT_TOOLS;
   for (let round = 0; ; round++) {
     const res = await generate(
       m,
-      { system, messages: [...history], tools: CHAT_TOOLS, temperature: 0.3, thinking: depth === 'deep' ? 'on' : 'off', maxTokens: depth === 'deep' ? 1500 : 600 },
+      { system, messages: [...history], tools, temperature: 0.3, thinking: depth === 'deep' ? 'on' : 'off', maxTokens: depth === 'deep' ? 1500 : 600 },
       { signal: ctrl.signal },
     );
-    if (inflight !== ctrl) return null;
+    if (inflight !== ctrl) return { kind: 'superseded' };
+    if (canEscalate && res.toolCalls.some((call) => call.name === ESCALATE)) return { kind: 'escalate' };
     if (res.toolCalls.length && round < MAX_TOOL_ROUNDS) {
       history.push({ role: 'assistant', text: res.text, toolCalls: res.toolCalls, ...(res.native ? { native: res.native } : {}) });
       const results = await Promise.all(res.toolCalls.map(async (call) => ({ id: call.id, name: call.name, content: await runTool(call) })));
@@ -152,14 +170,21 @@ async function answerWith(m: ResolvedModel, system: string, depth: Depth, ctrl: 
     // Out of tool rounds with calls still pending: replaying that native turn would send calls with no results.
     const native = res.native && !res.toolCalls.length ? { native: res.native } : {};
     history.push({ role: 'assistant', text: answer, toolCalls: [], ...native });
-    return answer;
+    return { kind: 'answer', text: answer };
   }
 }
 
-/** Ask a question in the chat (keeps the conversation). Resolves when the answer is in. */
-export async function sendChat(question: string, depth: Depth): Promise<void> {
-  const q = question.trim();
+/**
+ * Ask a question in the chat (keeps the conversation). Resolves when the answer is in.
+ * 'auto' starts on the fast model, which hands the question to the deep model when it needs
+ * analysis (escalate_to_deep). A leading "deep:" / "/deep" (or "ask:" / "/ask") forces the tier.
+ */
+export async function sendChat(question: string, ask: Depth | 'auto'): Promise<void> {
+  const routed = routeText(question);
+  const q = (routed ? routed.question : question).trim();
   if (!q) return;
+  let depth: Depth = (routed?.depth ?? ask) === 'deep' ? 'deep' : 'quick';
+  let canEscalate = !routed && ask === 'auto';
   inflight?.abort();
   rollback?.();
   const ctrl = new AbortController();
@@ -180,8 +205,7 @@ export async function sendChat(question: string, depth: Depth): Promise<void> {
     { id: turnId, role: 'assistant', text: '', depth, status: 'thinking', modelLabel: null },
   ];
 
-  const candidates = usableModels(modelCandidates(depth === 'deep' ? 'deep' : 'fast'));
-  if (!candidates.length) {
+  if (!modelCandidates('fast').length) {
     patch(turnId, { status: 'error', errorKey: 'chat.noKey' });
     persist();
     return;
@@ -189,23 +213,35 @@ export async function sendChat(question: string, depth: Depth): Promise<void> {
 
   history.push({ role: 'user', parts: [{ kind: 'text', text: q }] });
   const asked = history.length;
-  let m = candidates[0] as ResolvedModel;
+  let m: ResolvedModel | null = null;
   try {
     const now = new Date();
-    const system = buildSystemPrompt(depth, now, await monthPreload(now, ctrl.signal));
-    for (let i = 0; ; i++) {
-      m = candidates[i] as ResolvedModel;
-      // A model that failed part-way leaves tool turns behind: the next one starts from the question.
-      history.length = asked;
-      try {
-        const answer = await answerWith(m, system, depth, ctrl);
-        if (answer === null) return;
-        patch(turnId, { text: answer, status: 'done', modelLabel: modelLabel(m.model) });
-        break;
-      } catch (e) {
-        if (!(e instanceof AiError) || !FALL_THROUGH.has(e.code) || i === candidates.length - 1) throw e;
-        coolDown(m, e.code);
+    const preload = await monthPreload(now, ctrl.signal);
+    answering: for (;;) {
+      const candidates = usableModels(modelCandidates(depth === 'deep' ? 'deep' : 'fast'));
+      const system = buildSystemPrompt(depth, now, preload, canEscalate);
+      for (let i = 0; i < candidates.length; i++) {
+        m = candidates[i] as ResolvedModel;
+        // A model that failed part-way leaves tool turns behind: the next one starts from the question.
+        history.length = asked;
+        try {
+          const outcome = await answerWith(m, system, depth, ctrl, canEscalate);
+          if (outcome.kind === 'superseded') return;
+          if (outcome.kind === 'escalate') {
+            depth = 'deep';
+            canEscalate = false;
+            history.length = asked;
+            chat.value = chat.value.map((x) => (x.id === userId || x.id === turnId ? { ...x, depth: 'deep' } : x));
+            continue answering;
+          }
+          patch(turnId, { text: outcome.text, status: 'done', modelLabel: modelLabel(m.model) });
+          break answering;
+        } catch (e) {
+          if (!(e instanceof AiError) || !FALL_THROUGH.has(e.code) || i === candidates.length - 1) throw e;
+          coolDown(m, e.code);
+        }
       }
+      throw new AiError('unknown', 'No model could answer.');
     }
   } catch (e) {
     if (inflight !== ctrl) return;
@@ -213,7 +249,7 @@ export async function sendChat(question: string, depth: Depth): Promise<void> {
     if (code === 'aborted') dropExchange();
     else {
       history.length = base;
-      patch(turnId, { status: 'error', errorKey: ERROR_KEYS[code], modelLabel: modelLabel(m.model) });
+      patch(turnId, { status: 'error', errorKey: ERROR_KEYS[code], modelLabel: m ? modelLabel(m.model) : null });
     }
   } finally {
     if (inflight === ctrl) {
@@ -225,7 +261,7 @@ export async function sendChat(question: string, depth: Depth): Promise<void> {
 }
 
 /** Start or continue the chat with this question and show the chat screen. */
-export function openChat(question: string, depth: Depth): void {
+export function openChat(question: string, depth: Depth | 'auto'): void {
   navigate('/chat');
   void sendChat(question, depth);
 }

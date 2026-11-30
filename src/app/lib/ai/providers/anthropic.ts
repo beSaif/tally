@@ -119,6 +119,9 @@ function refusesTemperature(status: number, body: string): boolean {
 
 // ---------------------------------------------------------------- adapter
 
+/** Models that refused `temperature` once (newer reasoning models do): later calls leave it out instead of paying for a failed request. */
+const noTemperature = new Set<string>();
+
 export const anthropicAdapter: ProviderAdapter = {
   id: PROVIDER,
 
@@ -130,9 +133,12 @@ export const anthropicAdapter: ProviderAdapter = {
       throwIfAborted(signal, PROVIDER);
       const key = requireKey(apiKey, PROVIDER);
       const init = (withTemperature: boolean): RequestInit => ({ method: 'POST', headers: headersFor(key), body: JSON.stringify(buildBody(model, req, withTemperature)) });
-      const retry = (status: number, body: string): RequestInit | undefined =>
-        req.temperature !== undefined && refusesTemperature(status, body) ? init(false) : undefined;
-      return readAnswer(await requestJson(`${ANTHROPIC_API_BASE}/messages`, init(true), ctxFor(key, model, signal), retry));
+      const retry = (status: number, body: string): RequestInit | undefined => {
+        if (req.temperature === undefined || noTemperature.has(model) || !refusesTemperature(status, body)) return undefined;
+        noTemperature.add(model);
+        return init(false);
+      };
+      return readAnswer(await requestJson(`${ANTHROPIC_API_BASE}/messages`, init(!noTemperature.has(model)), ctxFor(key, model, signal), retry));
     } catch (err) {
       throw toAiError(err, signal, apiKey, PROVIDER);
     }

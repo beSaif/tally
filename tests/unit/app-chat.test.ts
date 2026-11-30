@@ -32,6 +32,49 @@ beforeEach(() => {
   clearModelCooldowns();
 });
 
+describe('automatic routing in the chat', () => {
+  it('auto: a simple question is answered by the fast model, which was offered the escalation tool', async () => {
+    generate.mockResolvedValueOnce({ text: 'You spent 500.00 CHF on Dining.', toolCalls: [] });
+    await sendChat('how much on dining?', 'auto');
+    expect(generate).toHaveBeenCalledTimes(1);
+    const [model, req] = generate.mock.calls[0]!;
+    expect(model.model).toBe('gemini-fast');
+    expect(req.tools.map((t: { name: string }) => t.name)).toContain('escalate_to_deep');
+    expect(req.system).toContain('escalate_to_deep');
+    expect(chat.value[1]).toMatchObject({ status: 'done', depth: 'quick', modelLabel: 'gemini-fast' });
+  });
+
+  it('auto: the fast model escalates and the deep model answers, without the escalation tool or its turn', async () => {
+    generate
+      .mockResolvedValueOnce({ text: '', toolCalls: [{ id: 'e1', name: 'escalate_to_deep', args: { reason: 'advice' } }] })
+      .mockResolvedValueOnce({ text: 'Cook more.', toolCalls: [] });
+    await sendChat('where can I save money?', 'auto');
+    const [model, req] = generate.mock.calls[1]!;
+    expect(model.model).toBe('claude-deep');
+    expect(req.thinking).toBe('on');
+    expect(req.tools.map((t: { name: string }) => t.name)).not.toContain('escalate_to_deep');
+    expect(req.messages.map((m: { role: string }) => m.role)).toEqual(['user']);
+    expect(chat.value[0]).toMatchObject({ depth: 'deep' });
+    expect(chat.value[1]).toMatchObject({ status: 'done', depth: 'deep', text: 'Cook more.', modelLabel: 'claude-deep' });
+  });
+
+  it('a "deep:" prefix typed in the chat forces the deep model and is stripped', async () => {
+    generate.mockResolvedValueOnce({ text: 'About 180.00 CHF.', toolCalls: [] });
+    await sendChat('deep: what should my dining budget be?', 'auto');
+    const [model, req] = generate.mock.calls[0]!;
+    expect(model.model).toBe('claude-deep');
+    expect(req.messages[0].parts[0].text).toBe('what should my dining budget be?');
+    expect(req.tools.map((t: { name: string }) => t.name)).not.toContain('escalate_to_deep');
+    expect(chat.value[0]).toMatchObject({ text: 'what should my dining budget be?', depth: 'deep' });
+  });
+
+  it('forced quick never offers escalation', async () => {
+    generate.mockResolvedValueOnce({ text: 'ok', toolCalls: [] });
+    await sendChat('how much?', 'quick');
+    expect(generate.mock.calls[0]![1].tools.map((t: { name: string }) => t.name)).not.toContain('escalate_to_deep');
+  });
+});
+
 describe('model fallback', () => {
   it('moves to the next deep candidate on quota and labels the answer with the model that replied', async () => {
     generate.mockRejectedValueOnce(new AiError('quota', 'limit')).mockResolvedValueOnce({ text: 'Cut Dining.', toolCalls: [] });

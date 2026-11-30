@@ -86,11 +86,15 @@ function buildBody(model: string, req: GenerateRequest, withTemperature: boolean
   if (req.json) body.response_format = { type: 'json_object' };
   if (req.tools?.length) {
     body.tools = req.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: toPlainSchema(t.parameters) } }));
+    // With parallel calls on, models occasionally write the multi_tool_use wrapper into the answer text instead of calling.
+    body.parallel_tool_calls = false;
   }
   return body;
 }
 
 // ---------------------------------------------------------------- response parsing
+
+const LEAKED_TOOL_SYNTAX = /to=(?:functions\.|multi_tool_use)|"recipient_name"\s*:\s*"functions\./;
 
 function readAnswer(data: unknown): GenerateResult {
   const choices: unknown[] = isRecord(data) && Array.isArray(data.choices) ? data.choices : [];
@@ -107,6 +111,8 @@ function readAnswer(data: unknown): GenerateResult {
     const refusal = typeof message.refusal === 'string' && message.refusal ? ` (${message.refusal})` : '';
     throw new AiError('bad_response', finish ? `OpenAI returned no text (${finish}).` : `OpenAI returned an empty answer${refusal}.`, undefined, PROVIDER);
   }
+  // A known glitch: the model writes its tool-call wrapper as the answer. Never show that; let the caller try again or fall back.
+  if (!toolCalls.length && LEAKED_TOOL_SYNTAX.test(text)) throw new AiError('bad_response', 'OpenAI returned a garbled tool call.', undefined, PROVIDER);
   return { text, toolCalls };
 }
 
@@ -132,6 +138,9 @@ export function selectModels(data: unknown): string[] {
 
 // ---------------------------------------------------------------- adapter
 
+/** Models that refused `temperature` once (newer reasoning models do): later calls leave it out instead of paying for a failed request. */
+const noTemperature = new Set<string>();
+
 export const openaiAdapter: ProviderAdapter = {
   id: PROVIDER,
 
@@ -147,9 +156,12 @@ export const openaiAdapter: ProviderAdapter = {
         headers: { ...authHeaders(key), 'Content-Type': 'application/json' },
         body: JSON.stringify(buildBody(model, req, withTemperature)),
       });
-      const retry = (status: number, body: string): RequestInit | undefined =>
-        req.temperature !== undefined && refusesTemperature(status, body) ? init(false) : undefined;
-      return readAnswer(await requestJson(`${OPENAI_API_BASE}/chat/completions`, init(true), ctxFor(key, model, signal), retry));
+      const retry = (status: number, body: string): RequestInit | undefined => {
+        if (req.temperature === undefined || noTemperature.has(model) || !refusesTemperature(status, body)) return undefined;
+        noTemperature.add(model);
+        return init(false);
+      };
+      return readAnswer(await requestJson(`${OPENAI_API_BASE}/chat/completions`, init(!noTemperature.has(model)), ctxFor(key, model, signal), retry));
     } catch (err) {
       throw toAiError(err, signal, apiKey, PROVIDER);
     }

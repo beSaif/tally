@@ -372,9 +372,22 @@ describe('openai', () => {
     expect((await openaiAdapter.generate('o4-mini', O_KEY, { ...REQ, temperature: 0.2 })).text).toBe('ok');
     expect(body(calls[0]).temperature).toBe(0.2);
     expect(body(calls[1]).temperature).toBeUndefined();
+    // Remembered: the next call to that model leaves temperature out from the start.
+    const later = stubFetch(reply({ content: 'ok' }));
+    await openaiAdapter.generate('o4-mini', O_KEY, { ...REQ, temperature: 0.2 });
+    expect(later).toHaveLength(1);
+    expect(body(later[0]).temperature).toBeUndefined();
     const again = stubFetch(jsonResponse({ error: { message: 'Unsupported parameter: temperature' } }, 400));
-    expect((await failure(openaiAdapter.generate('o4-mini', O_KEY, { ...REQ, temperature: 0.2 }))).code).toBe('unknown');
+    expect((await failure(openaiAdapter.generate('o3-mini', O_KEY, { ...REQ, temperature: 0.2 }))).code).toBe('unknown');
     expect(again).toHaveLength(2);
+  });
+
+  it('asks for one tool call at a time and rejects tool-call syntax leaked into the text', async () => {
+    const calls = stubFetch(reply({ content: 'ok' }));
+    await openaiAdapter.generate('gpt-5.4', O_KEY, { ...REQ, tools: [{ name: 'list_bills', description: 'd', parameters: { type: 'object', properties: {} } }] });
+    expect(body(calls[0]).parallel_tool_calls).toBe(false);
+    stubFetch(reply({ content: 'to=multi_tool_use.parallel  json {"tool_uses":[{"recipient_name":"functions.list_entries"}]}' }));
+    expect((await failure(openaiAdapter.generate('gpt-5.4', O_KEY, REQ))).code).toBe('bad_response');
   });
 
   it('maps model_not_found error codes and reports empty answers', async () => {

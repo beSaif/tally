@@ -247,7 +247,7 @@ export function buildParseSystemInstruction(ctx: ParseContext): string {
     '- For a repeating bill, occurred_at is the day it is due next: "Netflix 18.90 every month on the 15th" said before the 15th is due on the 15th of this month, after it on the 15th of next month. Without a day, now.',
     '- transcript: the verbatim words for audio; the input text for text; "" for images.',
     '- intent: "log" for an expense to record (the usual case). "ask" when the person is asking about their money (a question, a request for analysis or advice) rather than logging an expense; then entries is [] and reply is empty. Photos are always "log".',
-    '- depth (only matters for "ask"; otherwise "quick"): "deep" when answering needs analysis: why, comparing periods, trends, patterns, advice, where to save, budgeting, forecasting, anything beyond a single total or lookup. "quick" for a single number or a simple lookup.',
+    '- depth (only matters for "ask"; otherwise "quick"): "quick" when the answer is a fact read from the data: a total, a count, a biggest/smallest, a list, one category or one period ("how much on dining this month?", "what did I spend yesterday?", "where do I spend the most?", "biggest expense in October?"). "deep" only when it needs judgement or several steps: why, comparing periods, trends or patterns, advice, where to save or cut, budgeting, forecasting ("where can I save money?", "why was October higher?", "how can I spend less on food?"). When unsure, "quick".',
     "- If nothing is an expense, return entries: [] and a one-sentence reply in the person's language saying what was missing.",
     ...(ctx.billDay
       ? [

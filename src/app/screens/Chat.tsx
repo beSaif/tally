@@ -12,9 +12,9 @@ import { categoryNames, hasAiKey } from '../lib/store';
 import { back, linkTo } from '../router';
 import { IconBack, IconChat, IconSend } from '../components/Icons';
 
-const SUGGESTIONS: Array<{ key: string; depth: Depth }> = [
-  { key: 'chat.suggest.top', depth: 'quick' },
-  { key: 'chat.suggest.compare', depth: 'quick' },
+const SUGGESTIONS: Array<{ key: string; depth: Depth | 'auto' }> = [
+  { key: 'chat.suggest.top', depth: 'auto' },
+  { key: 'chat.suggest.compare', depth: 'auto' },
   { key: 'chat.suggest.save', depth: 'deep' },
 ];
 
@@ -31,7 +31,7 @@ export default function Chat() {
     endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
   }, [turns]);
 
-  const submit = (q: string, depth: Depth) => {
+  const submit = (q: string, depth: Depth | 'auto') => {
     const question = q.trim();
     if (!question || busy) return;
     setText('');
@@ -85,7 +85,8 @@ export default function Chat() {
               class="cbox chat-box"
               onSubmit={(e) => {
                 e.preventDefault();
-                submit(text, deep ? 'deep' : 'quick');
+                // Off means automatic: the fast model escalates questions that need analysis.
+                submit(text, deep ? 'deep' : 'auto');
               }}
             >
               <input
