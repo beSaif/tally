@@ -97,7 +97,7 @@ export function buildSystemPrompt(depth: Depth, now: Date, preload: string | nul
       : '- Keep it to 3 short sentences at most.',
     ...(canEscalate
       ? [
-          `- If answering needs judgement or several steps (why, comparing periods, trends or patterns, advice, where to save or cut, budgeting, forecasting), call ${ESCALATE} right away instead of answering. For a fact you can read from the data (a total, a count, the biggest, a list), just answer.`,
+          `- If the question needs judgement or several steps (why, comparing periods, trends or patterns, advice, where to save or cut, budgeting, forecasting), call ${ESCALATE} right away: a stronger model will answer it. Never reply that you can only give facts or cannot advise.`,
         ]
       : []),
     ...(preload ? ['', 'Spending this month so far (use it before calling tools):', preload] : []),
@@ -138,6 +138,39 @@ export function clearModelCooldowns(): void {
   coolingUntil.clear();
 }
 
+/** The quick/deep rule, the same one the logging call applies (see gemini.ts). */
+const CLASSIFY_SYSTEM = [
+  'Classify a question someone asks about their own spending. Reply with only JSON: {"depth":"quick"} or {"depth":"deep"}.',
+  '"quick": a fact read from the data — a total, a count, a biggest or smallest, a list, one category or one period ("how much on dining this month?", "what did I spend yesterday?", "where do I spend the most?", "biggest expense in October?").',
+  '"deep": needs judgement or several steps — why, comparing periods, trends or patterns, advice, where to save or cut, budgeting, forecasting ("where can I save money?", "why was October higher?", "how can I spend less on food?", "what should my budget be?").',
+  'When unsure, "quick".',
+].join('\n');
+
+/**
+ * Auto mode's first step: the fast model says quick or deep in a tiny structured call. A separate
+ * call because small models asked to answer-or-escalate in one go tend to answer (or refuse) instead.
+ * Any failure means "quick"; the escalation tool is still there as a second chance.
+ */
+export async function classifyDepth(m: ResolvedModel, question: string, signal: AbortSignal): Promise<Depth> {
+  try {
+    const res = await generate(
+      m,
+      {
+        system: CLASSIFY_SYSTEM,
+        messages: [{ role: 'user', parts: [{ kind: 'text', text: question }] }],
+        json: { schema: { type: 'object', properties: { depth: { type: 'string', enum: ['quick', 'deep'] } }, required: ['depth'] } },
+        temperature: 0,
+        thinking: 'off',
+      },
+      { signal },
+    );
+    return /"depth"\s*:\s*"deep"/.test(res.text) ? 'deep' : 'quick';
+  } catch (e) {
+    if (e instanceof AiError && e.code === 'aborted') throw e;
+    return 'quick';
+  }
+}
+
 /** Offered to the fast model in auto mode: calling it hands the question to the deep model. */
 const ESCALATE = 'escalate_to_deep';
 const ESCALATE_TOOL: ToolDef = {
@@ -176,8 +209,8 @@ async function answerWith(m: ResolvedModel, system: string, depth: Depth, ctrl: 
 
 /**
  * Ask a question in the chat (keeps the conversation). Resolves when the answer is in.
- * 'auto' starts on the fast model, which hands the question to the deep model when it needs
- * analysis (escalate_to_deep). A leading "deep:" / "/deep" (or "ask:" / "/ask") forces the tier.
+ * 'auto' first asks the fast model whether the question is quick or deep (classifyDepth); a quick
+ * one is answered by the fast model, which can still hand it over (escalate_to_deep). A leading "deep:" / "/deep" (or "ask:" / "/ask") forces the tier.
  */
 export async function sendChat(question: string, ask: Depth | 'auto'): Promise<void> {
   const routed = routeText(question);
@@ -216,7 +249,15 @@ export async function sendChat(question: string, ask: Depth | 'auto'): Promise<v
   let m: ResolvedModel | null = null;
   try {
     const now = new Date();
-    const preload = await monthPreload(now, ctrl.signal);
+    // The classifier runs while the month's numbers load, so it adds little to the wait.
+    const classifier = canEscalate ? usableModels(modelCandidates('fast'))[0] : undefined;
+    const [preload, classified] = await Promise.all([monthPreload(now, ctrl.signal), classifier ? classifyDepth(classifier, q, ctrl.signal) : null]);
+    if (inflight !== ctrl) return;
+    if (classified === 'deep') {
+      depth = 'deep';
+      canEscalate = false;
+      chat.value = chat.value.map((x) => (x.id === userId || x.id === turnId ? { ...x, depth: 'deep' } : x));
+    }
     answering: for (;;) {
       const candidates = usableModels(modelCandidates(depth === 'deep' ? 'deep' : 'fast'));
       const system = buildSystemPrompt(depth, now, preload, canEscalate);

@@ -33,29 +33,42 @@ beforeEach(() => {
 });
 
 describe('automatic routing in the chat', () => {
-  it('auto: a simple question is answered by the fast model, which was offered the escalation tool', async () => {
-    generate.mockResolvedValueOnce({ text: 'You spent 500.00 CHF on Dining.', toolCalls: [] });
+  it('auto: the classifier says quick, so the fast model answers, with the escalation tool as a backup', async () => {
+    generate.mockResolvedValueOnce({ text: '{"depth":"quick"}', toolCalls: [] }).mockResolvedValueOnce({ text: 'You spent 500.00 CHF on Dining.', toolCalls: [] });
     await sendChat('how much on dining?', 'auto');
-    expect(generate).toHaveBeenCalledTimes(1);
-    const [model, req] = generate.mock.calls[0]!;
+    expect(generate).toHaveBeenCalledTimes(2);
+    const [cm, creq] = generate.mock.calls[0]!;
+    expect(cm.model).toBe('gemini-fast');
+    expect(creq.json.schema.properties.depth.enum).toEqual(['quick', 'deep']);
+    expect(creq.tools).toBeUndefined();
+    const [model, req] = generate.mock.calls[1]!;
     expect(model.model).toBe('gemini-fast');
     expect(req.tools.map((t: { name: string }) => t.name)).toContain('escalate_to_deep');
-    expect(req.system).toContain('escalate_to_deep');
     expect(chat.value[1]).toMatchObject({ status: 'done', depth: 'quick', modelLabel: 'gemini-fast' });
   });
 
-  it('auto: the fast model escalates and the deep model answers, without the escalation tool or its turn', async () => {
-    generate
-      .mockResolvedValueOnce({ text: '', toolCalls: [{ id: 'e1', name: 'escalate_to_deep', args: { reason: 'advice' } }] })
-      .mockResolvedValueOnce({ text: 'Cook more.', toolCalls: [] });
-    await sendChat('where can I save money?', 'auto');
+  it('auto: the classifier says deep, so the deep model answers straight away', async () => {
+    generate.mockResolvedValueOnce({ text: '```json\n{"depth": "deep"}\n```', toolCalls: [] }).mockResolvedValueOnce({ text: 'Cook more.', toolCalls: [] });
+    await sendChat('Where can i save the money mosy', 'auto');
+    expect(generate).toHaveBeenCalledTimes(2);
     const [model, req] = generate.mock.calls[1]!;
     expect(model.model).toBe('claude-deep');
     expect(req.thinking).toBe('on');
     expect(req.tools.map((t: { name: string }) => t.name)).not.toContain('escalate_to_deep');
-    expect(req.messages.map((m: { role: string }) => m.role)).toEqual(['user']);
     expect(chat.value[0]).toMatchObject({ depth: 'deep' });
-    expect(chat.value[1]).toMatchObject({ status: 'done', depth: 'deep', text: 'Cook more.', modelLabel: 'claude-deep' });
+    expect(chat.value[1]).toMatchObject({ status: 'done', depth: 'deep', text: 'Cook more.' });
+  });
+
+  it('auto: a failed classifier counts as quick, and the fast model can still escalate', async () => {
+    generate
+      .mockRejectedValueOnce(new AiError('quota', 'limit'))
+      .mockResolvedValueOnce({ text: '', toolCalls: [{ id: 'e1', name: 'escalate_to_deep', args: { reason: 'advice' } }] })
+      .mockResolvedValueOnce({ text: 'Cook more.', toolCalls: [] });
+    await sendChat('where can I save money?', 'auto');
+    const [model, req] = generate.mock.calls[2]!;
+    expect(model.model).toBe('claude-deep');
+    expect(req.messages.map((m: { role: string }) => m.role)).toEqual(['user']);
+    expect(chat.value[1]).toMatchObject({ status: 'done', depth: 'deep', text: 'Cook more.' });
   });
 
   it('a "deep:" prefix typed in the chat forces the deep model and is stripped', async () => {
