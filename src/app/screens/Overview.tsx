@@ -109,6 +109,8 @@ export default function Overview() {
     <main class="screen overview">
       <AppTopline view="analytics" />
 
+      <div class="ov-cols">
+      <div class="ov-main">
       <div class="tabs" role="tablist" aria-label={t('overview.periods')}>
         {KINDS.map((k) => (
           <button
@@ -183,7 +185,12 @@ export default function Overview() {
         </a>
       </div>
 
-      <AskBox key={`${kind}:${range.from}`} periodLabel={label} range={range} summary={summary} />
+      </div>
+
+      <div class="ov-side">
+        <AskBox key={`${kind}:${range.from}`} periodLabel={label} range={range} summary={summary} />
+      </div>
+      </div>
 
       {open && openRow ? (
         <CategorySheet

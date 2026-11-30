@@ -23,7 +23,7 @@ export function analyticsUrl(): string {
  */
 export default function AppTopline({ view }: { view: View }) {
   return (
-    <header class="topline">
+    <header class="topline app-topline">
       <button type="button" class="wm-btn" aria-label={`Tally · ${t('common.settings')}`} onClick={() => navigate('/settings')}>
         <Wordmark />
       </button>

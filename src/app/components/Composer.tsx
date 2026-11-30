@@ -24,8 +24,12 @@ export default function Composer({ placeholder }: { placeholder?: string } = {})
   const state = capture.value;
   const busy = state.kind !== 'idle';
 
+  // Only requests made while this composer is mounted count: a stale one (an earlier `n` on another
+  // screen) must not steal focus from a screen that just opened.
+  const seenFocus = useRef(composerFocusRequest.value);
   useEffect(() => {
-    if (composerFocusRequest.value === 0) return;
+    if (composerFocusRequest.value === seenFocus.current) return;
+    seenFocus.current = composerFocusRequest.value;
     const el = inputRef.current;
     if (!el) return;
     el.focus();

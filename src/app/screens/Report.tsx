@@ -176,9 +176,13 @@ function ReportBody({ data, month, today, title, comparedWith }: { data: ReportD
 
       <ReportSummary key={summary.from} title={title} comparedWith={comparedWith} summary={summary} entries={entries} />
 
+      <div class="rp-cols">
+      <div class="rp-col">
       <h2 class="lbl sec">{t('report.byCategory')}</h2>
       <CategoryBars rows={summary.by_category} totalCents={total} comparedWith={comparedWith} />
+      </div>
 
+      <div class="rp-col">
       <h2 class="lbl sec">{t('report.biggest')}</h2>
       <ul class="entries rp-biggest">
         {biggestEntries(entries, BIGGEST).map((e) => (
@@ -192,6 +196,8 @@ function ReportBody({ data, month, today, title, comparedWith }: { data: ReportD
           </li>
         ))}
       </ul>
+      </div>
+      </div>
 
       <h2 class="lbl sec">
         {t('report.history')}

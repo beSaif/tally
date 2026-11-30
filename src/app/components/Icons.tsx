@@ -187,3 +187,52 @@ export function ReceiptGlyph() {
     </svg>
   );
 }
+
+/* ---- sidebar icons (desktop shell): 1.6 stroke, same 24px box ---- */
+
+export function IconGrid() {
+  return (
+    <Line width={1.6}>
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
+      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
+    </Line>
+  );
+}
+
+export function IconList() {
+  return (
+    <Line width={1.6}>
+      <path d="M9 6.5h11M9 12h11M9 17.5h11" />
+      <path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" stroke-width="2.2" />
+    </Line>
+  );
+}
+
+export function IconChart() {
+  return (
+    <Line width={1.6}>
+      <path d="M4 4v16h16" />
+      <path d="m8 15 3.5-4.5 3 2.5L19 8" />
+    </Line>
+  );
+}
+
+export function IconFile() {
+  return (
+    <Line width={1.6}>
+      <path d="M6.5 3.5h7l4 4v13h-11z" />
+      <path d="M13.5 3.5v4h4M9.5 12.5h5M9.5 16h5" />
+    </Line>
+  );
+}
+
+export function IconSidebar() {
+  return (
+    <Line width={1.6}>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+      <path d="M9.5 4.5v15" />
+    </Line>
+  );
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gate } from '@app/lib/gate';
+import { gate, isAppScreen } from '@app/lib/gate';
 
 const stranger = { authed: false, hasKey: false, setupComplete: false };
 const ready = { authed: true, hasKey: true, setupComplete: true };
@@ -35,5 +35,13 @@ describe('gate', () => {
     expect(gate({ path: '/login', ...ready })).toEqual({ screen: 'home', redirect: '/' });
     expect(gate({ path: '/setup', ...ready })).toEqual({ screen: 'home', redirect: '/' });
     expect(gate({ path: '/nope', ...ready })).toEqual({ screen: 'home', redirect: '/' });
+  });
+
+  it('routes /transactions to its own screen, and flags which screens get the desktop shell', () => {
+    expect(gate({ path: '/transactions', ...ready })).toEqual({ screen: 'transactions' });
+    expect(gate({ path: '/transactions/', ...ready })).toEqual({ screen: 'transactions' });
+    expect(gate({ path: '/transactions', ...stranger })).toEqual({ screen: 'login', redirect: '/login' });
+    for (const s of ['home', 'transactions', 'overview', 'report', 'settings', 'bills'] as const) expect(isAppScreen(s)).toBe(true);
+    for (const s of ['login', 'privacy', 'setup'] as const) expect(isAppScreen(s)).toBe(false);
   });
 });

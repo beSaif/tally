@@ -130,6 +130,8 @@ function BillsCalendar() {
         ) : null}
       </div>
 
+      <div class="bills-cols">
+      <div class="bills-cal">
       <div class="cal-head" aria-hidden="true">
         {weekdayLetters().map((l, i) => (
           <span key={i}>{l}</span>
@@ -157,7 +159,9 @@ function BillsCalendar() {
           );
         })}
       </div>
+      </div>
 
+      <div class="bills-day">
       <h2 class="daygrp">
         <span>{weekdayDayMonth(day, language)}</span>
         <span>{picks.length > 0 ? formatAmount(sum(picks)) : ''}</span>
@@ -174,6 +178,8 @@ function BillsCalendar() {
         </p>
       )}
       {billsLoaded.value && bills.value.length === 0 ? <p class="month-note">{t('bills.empty')}</p> : null}
+      </div>
+      </div>
 
       <Composer placeholder={t('composer.billPlaceholder', { date: dayShortMonth(day, language) })} />
       <CaptureSheet />

@@ -1,20 +1,24 @@
 /** Root: auth gate (spec §3), screen routing, global toasts and background refreshes. */
 import { useEffect, useLayoutEffect } from 'preact/hooks';
 import { lang } from './i18n';
-import { gate, type Screen } from './lib/gate';
+import { isDesktop } from './lib/desktop';
+import { gate, isAppScreen, type Screen } from './lib/gate';
 import { resyncPush, shareLanguageWithWorker } from './lib/push';
 import { geminiKey, refreshBootstrap, sessionState, settings } from './lib/store';
 import { onAppVisible } from './lib/visible';
 import { navigate, route } from './router';
+import Shell from './components/Shell';
 import ToastHost from './components/ToastHost';
 import AuthScreen from './screens/Auth';
 import Bills from './screens/Bills';
+import Dashboard from './screens/Dashboard';
 import Home from './screens/Home';
 import Overview from './screens/Overview';
 import Privacy from './screens/Privacy';
 import Report from './screens/Report';
 import Settings from './screens/Settings';
 import Setup from './screens/Setup';
+import Transactions from './screens/Transactions';
 
 export default function App() {
   const state = sessionState.value;
@@ -37,6 +41,7 @@ export default function App() {
 function Routed() {
   const r = route.value;
   const authed = sessionState.value === 'authed';
+  const desktop = isDesktop.value;
   const result = gate({
     path: r.path,
     authed,
@@ -50,9 +55,15 @@ function Routed() {
 
   return (
     <>
-      <ScreenView screen={result.screen} />
+      {desktop && isAppScreen(result.screen) ? (
+        <Shell screen={result.screen}>
+          <ScreenView screen={result.screen} />
+        </Shell>
+      ) : (
+        <ScreenView screen={result.screen} />
+      )}
       <ToastHost
-        withComposer={result.screen === 'home' || (result.screen === 'bills' && !r.query.get('id')) || (result.screen === 'overview' && Boolean(geminiKey.value))}
+        withComposer={!desktop && (result.screen === 'home' || (result.screen === 'bills' && !r.query.get('id')) || (result.screen === 'overview' && Boolean(geminiKey.value)))}
       />
     </>
   );
@@ -66,6 +77,8 @@ function ScreenView({ screen }: { screen: Screen }) {
       return <Privacy />;
     case 'setup':
       return <Setup />;
+    case 'transactions':
+      return isDesktop.value ? <Transactions /> : <Home />;
     case 'overview':
       return <Overview />;
     case 'report':
@@ -75,6 +88,6 @@ function ScreenView({ screen }: { screen: Screen }) {
     case 'bills':
       return <Bills />;
     default:
-      return <Home />;
+      return isDesktop.value ? <Dashboard /> : <Home />;
   }
 }

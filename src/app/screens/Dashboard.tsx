@@ -1,0 +1,211 @@
+/**
+ * Dashboard (desktop home): the month at a glance. Hero total with budget and pace stats, running
+ * spend vs last month, top categories, this month's entries and the bills coming up. It reads the
+ * same ledger/bills state as the phone Home and renders inside the desktop shell, so it has no
+ * topline; the composer lives in the page head.
+ */
+import { useEffect, useState } from 'preact/hooks';
+import type { BillSuggestion, Entry, Summary } from '@shared/api';
+import { comparableRange, daysBetween, monthRange, previousRange } from '@shared/dates';
+import { formatAmount } from '@shared/money';
+import { lang, t } from '../i18n';
+import { api, isAbortError } from '../lib/api';
+import { bills, loadSuggestions, nextLabel, syncBills } from '../lib/bills';
+import { capture, composerFocusRequest } from '../lib/capture';
+import { cumulative, projectMonth, upcomingBills } from '../lib/dashboard';
+import { arrowPercent, comparedLabel, deltaPercent, elapsedDays, monthLongYear, sumCents, todayLocal } from '../lib/format';
+import { freshIds, loadCurrentMonth, months } from '../lib/ledger';
+import { currency, settings } from '../lib/store';
+import { onAppVisible } from '../lib/visible';
+import { linkTo, navigate, route, setQuery } from '../router';
+import { analyticsUrl } from '../components/AppTopline';
+import BillSheet from '../components/BillSheet';
+import CaptureSheet from '../components/CaptureSheet';
+import CategoryBars from '../components/CategoryBars';
+import Composer from '../components/Composer';
+import EntryList from '../components/EntryList';
+import EntrySheet from '../components/EntrySheet';
+import Hero from '../components/Hero';
+import HomeBills from '../components/HomeBills';
+import SpendChart from '../components/SpendChart';
+
+const TOP_CATEGORIES = 6;
+const UPCOMING = 5;
+
+export default function Dashboard() {
+  const [open, setOpen] = useState<Entry | null>(null);
+  const [keeping, setKeeping] = useState<BillSuggestion | null>(null);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [prevSummary, setPrevSummary] = useState<Summary | null>(null);
+  const today = todayLocal();
+  const language = lang.value;
+  const compose = route.value.query.get('compose');
+
+  const range = monthRange(today);
+  const prev = previousRange('month', range);
+  const compared = comparableRange(range, prev, today);
+
+  useEffect(() => {
+    void loadCurrentMonth();
+    void syncBills();
+    void loadSuggestions();
+    return onAppVisible(() => {
+      void loadCurrentMonth();
+      void syncBills();
+    });
+  }, []);
+
+  useEffect(() => {
+    if (compose !== '1') return;
+    composerFocusRequest.value++;
+    setQuery({ compose: null });
+  }, [compose]);
+
+  const current = months.value[0];
+  const entries = current?.entries ?? [];
+  const total = sumCents(entries);
+  // A cheap signature of the month's entries: when it changes, the summaries are stale.
+  const signature = `${entries.length}:${total}`;
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    api
+      .summary({ from: range.from, to: range.to, prev_from: compared.from, prev_to: compared.to }, { signal: ctrl.signal })
+      .then(setSummary)
+      .catch((err: unknown) => {
+        if (!isAbortError(err)) setSummary(null);
+      });
+    return () => ctrl.abort();
+  }, [range.from, compared.to, signature]);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    api
+      .summary({ from: prev.from, to: prev.to }, { signal: ctrl.signal })
+      .then(setPrevSummary)
+      .catch((err: unknown) => {
+        if (!isAbortError(err)) setPrevSummary(null);
+      });
+    return () => ctrl.abort();
+  }, [prev.from]);
+
+  const sum = summary && summary.from === range.from ? summary : null;
+  const budgetCents = settings.value?.budget_cents ?? null;
+  const days = daysBetween(range.from, range.to);
+  const comparedWith = comparedLabel('month', prev, compared, language);
+  const delta = sum ? deltaPercent(sum.total_cents, sum.previous?.total_cents) : null;
+  const elapsed = elapsedDays(range, today);
+  const projected = projectMonth(total, today, range);
+  const rows = sum ? [...sum.by_category].sort((a, b) => b.total_cents - a.total_cents).slice(0, TOP_CATEGORIES) : [];
+  const upcoming = upcomingBills(bills.value, today, UPCOMING);
+  const isEmpty = current?.status === 'ready' && entries.length === 0;
+  const reportsFor = analyticsUrl();
+
+  return (
+    <main class={`screen screen--list dashboard${capture.value.kind !== 'idle' ? ' capturing' : ''}`}>
+      <div class="page-head">
+        <div>
+          <span class="lbl">{t('nav.dashboard')}</span>
+          <h1 class="page-title">{monthLongYear(today, language)}</h1>
+        </div>
+        <Composer />
+      </div>
+
+      <section class="card dash-hero">
+        <Hero totalCents={total} budgetCents={budgetCents} currency={currency.value} today={today} />
+        <ul class="dash-stats">
+          {delta !== null ? <li>{t('dash.vsLast', { delta: t('overview.delta', { delta: arrowPercent(delta) }), period: comparedWith })}</li> : null}
+          {elapsed > 0 && entries.length > 0 ? <li>{t('dash.dailyAvg', { amount: formatAmount(Math.round(total / elapsed)) })}</li> : null}
+          {projected !== null ? <li>{t('dash.projected', { amount: formatAmount(projected) })}</li> : null}
+        </ul>
+      </section>
+
+      <div class="dash-grid">
+        <div class="dash-col">
+          <section class="card">
+            <div class="card-head">
+              <h2 class="lbl card-title">{t('dash.chartTitle')}</h2>
+            </div>
+            {sum ? (
+              <SpendChart
+                current={cumulative(sum.by_day, range.from, range.to, today)}
+                previous={prevSummary && prevSummary.from === prev.from ? cumulative(prevSummary.by_day, prev.from, prev.to).slice(0, days) : []}
+                days={days}
+                from={range.from}
+                prevFrom={prev.from}
+                budgetCents={budgetCents}
+                language={language}
+              />
+            ) : (
+              <div class="chart-pending" aria-hidden="true" />
+            )}
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <h2 class="lbl card-title">{t('dash.recent')}</h2>
+              <a class="card-link" href="/transactions" onClick={linkTo('/transactions')}>
+                {t('dash.allTransactions')}
+              </a>
+            </div>
+            {current?.status === 'error' && entries.length === 0 ? (
+              <p class="dash-note">
+                {t('home.loadFailed')}{' '}
+                <button type="button" class="link" onClick={() => void loadCurrentMonth()}>
+                  {t('common.tryAgain')}
+                </button>
+              </p>
+            ) : null}
+            {isEmpty ? <p class="dash-note">{t('home.empty')}</p> : null}
+            {entries.length > 0 ? <EntryList entries={entries} today={today} currency={currency.value} fresh={freshIds.value} onOpen={setOpen} /> : null}
+          </section>
+
+        </div>
+        <div class="dash-col">
+          <section class="card">
+            <div class="card-head">
+              <h2 class="lbl card-title">{t('dash.categories')}</h2>
+              <a class="card-link" href={reportsFor} onClick={linkTo(reportsFor)}>
+                {t('dash.openAnalytics')}
+              </a>
+            </div>
+            {rows.length > 0 && sum ? (
+              <CategoryBars rows={rows} totalCents={sum.total_cents} comparedWith={comparedWith} onOpen={() => navigate(reportsFor)} />
+            ) : (
+              <p class="dash-note">{t('dash.noCategories')}</p>
+            )}
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <h2 class="lbl card-title">{t('dash.upcoming')}</h2>
+              <a class="card-link" href="/bills" onClick={linkTo('/bills')}>
+                {t('dash.calendar')}
+              </a>
+            </div>
+            <HomeBills onKeep={setKeeping} />
+            {upcoming.length > 0 ? (
+              <ul class="dash-bills">
+                {upcoming.map((b) => (
+                  <li key={b.id}>
+                    <button type="button" onClick={() => navigate(`/bills?id=${encodeURIComponent(b.id)}`)}>
+                      <span class="name">{b.description}</span>
+                      <span class="when">{nextLabel(b.next_due)}</span>
+                      <span class="amt">{formatAmount(b.amount_cents)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : bills.value.length === 0 ? (
+              <p class="dash-note">{t('dash.noBills')}</p>
+            ) : null}
+          </section>
+        </div>
+      </div>
+
+      <CaptureSheet />
+      {open ? <EntrySheet key={open.id} entry={open} onClose={() => setOpen(null)} /> : null}
+      {keeping ? <BillSheet key={keeping.key} target={{ kind: 'keep', suggestion: keeping }} onClose={() => setKeeping(null)} /> : null}
+    </main>
+  );
+}
