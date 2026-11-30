@@ -10,7 +10,7 @@ import { formatAmount } from '@shared/money';
 import { lang } from '../i18n';
 import { navigate } from '../router';
 import { generate } from './ai/client';
-import { modelLabel } from './ai/models';
+import { prettyModel } from './ai-settings';
 import { AiError, type AiErrorCode, type ChatMessage, type ResolvedModel, type ToolDef } from './ai/types';
 import { api } from './api';
 import { CHAT_TOOLS, runTool, summaryText } from './chat-tools';
@@ -234,7 +234,7 @@ export async function sendChat(question: string, ask: Depth | 'auto'): Promise<v
             chat.value = chat.value.map((x) => (x.id === userId || x.id === turnId ? { ...x, depth: 'deep' } : x));
             continue answering;
           }
-          patch(turnId, { text: outcome.text, status: 'done', modelLabel: modelLabel(m.model) });
+          patch(turnId, { text: outcome.text, status: 'done', modelLabel: prettyModel(m.model) });
           break answering;
         } catch (e) {
           if (!(e instanceof AiError) || !FALL_THROUGH.has(e.code) || i === candidates.length - 1) throw e;
@@ -249,7 +249,7 @@ export async function sendChat(question: string, ask: Depth | 'auto'): Promise<v
     if (code === 'aborted') dropExchange();
     else {
       history.length = base;
-      patch(turnId, { status: 'error', errorKey: ERROR_KEYS[code], modelLabel: m ? modelLabel(m.model) : null });
+      patch(turnId, { status: 'error', errorKey: ERROR_KEYS[code], modelLabel: m ? prettyModel(m.model) : null });
     }
   } finally {
     if (inflight === ctrl) {

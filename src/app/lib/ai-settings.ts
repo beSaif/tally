@@ -90,3 +90,54 @@ export function createSuggestionCache(load: (provider: ProviderId, key: string) 
     },
   };
 }
+
+const UPPER_WORDS = new Set(['gpt']);
+const LOWER_WORDS = new Set(['mini', 'nano']);
+const KEEP_LOWER = /^(o\d|chatgpt)/;
+
+/**
+ * A model id as people say it: "claude-sonnet-5-5" → "Claude Sonnet 5.5", "gpt-5.4-mini" → "GPT-5.4 mini",
+ * "gemini-3.1-pro-preview" → "Gemini 3.1 Pro (preview)". Unknown shapes come back unchanged.
+ */
+export function prettyModel(model: string): string {
+  const id = modelLabel(model);
+  if (KEEP_LOWER.test(id)) return id;
+  const claude = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(-.+)?$/.exec(id);
+  if (claude) return `Claude ${cap(claude[1] ?? '')} ${claude[2]}${claude[3] ? `.${claude[3]}` : ''}${claude[4] ?? ''}`;
+  const gpt = /^gpt-([\d.]+[a-z]?)(?:-(.+))?$/.exec(id);
+  // OpenAI writes size words in lower case ("GPT-5.4 mini") and family names capitalised ("GPT-6.2 Sol").
+  if (gpt) return `GPT-${gpt[1]}${gpt[2] ? ` ${gpt[2].split('-').map((w) => (LOWER_WORDS.has(w) ? w : cap(w))).join(' ')}` : ''}`;
+  const gemini = /^gemini-([\d.]+)-(.+?)(-preview)?$/.exec(id);
+  if (gemini) return `Gemini ${gemini[1]} ${(gemini[2] ?? '').split('-').map(cap).join(' ')}${gemini[3] ? ' (preview)' : ''}`;
+  return id
+    .split('-')
+    .map((w) => (UPPER_WORDS.has(w) ? w.toUpperCase() : w))
+    .join('-');
+}
+
+function cap(word: string): string {
+  return word ? word[0]!.toUpperCase() + word.slice(1) : word;
+}
+
+/** Snapshots, experiments, legacy families, domain variants and voice-only models: real, but noise in a text-chat picker. */
+const NOISE = [/healthcare/, /^gpt-live/, /-\d{4}-\d{2}-\d{2}$/, /-\d{8}$/, /-\d{2}-\d{2}$/, /-\d{3}$/, /-exp\b/, /codex/, /^gpt-3\.5/, /^gpt-4(?:-|$)/];
+
+export type ModelOption = { id: string; label: string; note?: 'fast' | 'deep' | 'current' };
+
+/**
+ * The model menu for a tier: the provider's recommended models first (this tier's default, then the
+ * other tier's), then everything else the key can use, newest first, without snapshots and legacy
+ * models. The current model is always listed, even when it is a custom id the provider did not list.
+ */
+export function modelMenu(provider: ProviderId, tier: Tier, live: readonly string[], current: string | null): { recommended: ModelOption[]; others: ModelOption[] } {
+  const other: Tier = tier === 'fast' ? 'deep' : 'fast';
+  const listed = sortSuggestions(live);
+  const recommendedIds = [DEFAULT_MODELS[provider][tier], DEFAULT_MODELS[provider][other]];
+  const recommended: ModelOption[] = recommendedIds.map((id, i) => ({ id, label: prettyModel(id), note: i === 0 ? tier : other }));
+  const cur = current ? modelLabel(current) : '';
+  const others: ModelOption[] = listed
+    .filter((id) => !recommendedIds.includes(id) && (id === cur || !NOISE.some((re) => re.test(id))))
+    .map((id) => ({ id, label: prettyModel(id) }));
+  if (cur && !recommendedIds.includes(cur) && !others.some((o) => o.id === cur)) others.unshift({ id: cur, label: prettyModel(cur), note: 'current' });
+  return { recommended, others };
+}

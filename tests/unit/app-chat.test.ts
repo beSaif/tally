@@ -80,7 +80,7 @@ describe('model fallback', () => {
     generate.mockRejectedValueOnce(new AiError('quota', 'limit')).mockResolvedValueOnce({ text: 'Cut Dining.', toolCalls: [] });
     await sendChat('where can I save?', 'deep');
     expect(generate.mock.calls.map((c) => c[0].model)).toEqual(['claude-deep', DEFAULT_MODELS.anthropic.deep]);
-    expect(chat.value[1]).toMatchObject({ status: 'done', text: 'Cut Dining.', modelLabel: DEFAULT_MODELS.anthropic.deep });
+    expect(chat.value[1]).toMatchObject({ status: 'done', text: 'Cut Dining.', modelLabel: 'Claude Sonnet 5.5' });
   });
 
   it('restarts from the question when a model fails mid tool loop', async () => {

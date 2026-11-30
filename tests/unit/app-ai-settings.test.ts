@@ -12,7 +12,7 @@ vi.stubGlobal('localStorage', localStorage);
 vi.stubGlobal('document', { documentElement: {}, addEventListener: () => undefined });
 vi.stubGlobal('navigator', { languages: ['en'], language: 'en' });
 
-const { checkModelFor, createSuggestionCache, effectiveLabel, maskKeyTail, pickableProviders, pickerDraft, sortSuggestions } = await import('@app/lib/ai-settings');
+const { checkModelFor, createSuggestionCache, effectiveLabel, maskKeyTail, modelMenu, pickableProviders, pickerDraft, prettyModel, sortSuggestions } = await import('@app/lib/ai-settings');
 const { DEFAULT_MODELS } = await import('@app/lib/ai/models');
 const store = await import('@app/lib/store');
 
@@ -139,3 +139,34 @@ describe('store AI functions', () => {
     expect(data.has('tally.ai.models')).toBe(false);
   });
 });
+
+describe('model menu', () => {
+  it('names models the way people say them', () => {
+    expect(prettyModel('claude-sonnet-5-5')).toBe('Claude Sonnet 5.5');
+    expect(prettyModel('claude-opus-5')).toBe('Claude Opus 5');
+    expect(prettyModel('gpt-5.4-mini')).toBe('GPT-5.4 mini');
+    expect(prettyModel('gpt-4o')).toBe('GPT-4o');
+    expect(prettyModel('gpt-6.2-sol')).toBe('GPT-6.2 Sol');
+    expect(prettyModel('o4-mini')).toBe('o4-mini');
+    expect(prettyModel('models/gemini-2.5-flash')).toBe('Gemini 2.5 Flash');
+    expect(prettyModel('gemini-2.5-flash-lite')).toBe('Gemini 2.5 Flash Lite');
+    expect(prettyModel('gemini-3.1-pro-preview')).toBe('Gemini 3.1 Pro (preview)');
+    expect(prettyModel('some-custom-thing')).toBe('some-custom-thing');
+  });
+
+  it('puts this tier\'s default first, then the other tier\'s, then the rest without snapshots or legacy', () => {
+    const live = ['gpt-5.4', 'gpt-5.4-2026-03-05', 'gpt-5.4-mini', 'gpt-5.4-nano', 'gpt-5.3-codex', 'gpt-4-turbo', 'gpt-3.5-turbo', 'gpt-6.2-sol-healthcare', 'gpt-live-1', 'o4-mini'];
+    const menu = modelMenu('openai', 'fast', live, 'gpt-5.4-mini');
+    expect(menu.recommended).toEqual([
+      { id: DEFAULT_MODELS.openai.fast, label: 'GPT-5.4 mini', note: 'fast' },
+      { id: DEFAULT_MODELS.openai.deep, label: 'GPT-5.4', note: 'deep' },
+    ]);
+    expect(menu.others.map((o) => o.id)).toEqual(['gpt-5.4-nano', 'o4-mini']);
+  });
+
+  it('keeps the current model listed even when it is a snapshot or a custom id', () => {
+    expect(modelMenu('openai', 'deep', ['gpt-5.4-2026-03-05'], 'gpt-5.4-2026-03-05').others.map((o) => o.id)).toEqual(['gpt-5.4-2026-03-05']);
+    expect(modelMenu('anthropic', 'deep', [], 'my-finetune').others).toEqual([{ id: 'my-finetune', label: 'my-finetune', note: 'current' }]);
+  });
+});
+

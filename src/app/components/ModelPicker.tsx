@@ -1,6 +1,7 @@
 /**
- * One tier's model picker (Settings → AI): provider (only those with a key here), a model field with
- * suggestions fetched lazily from the provider, and "Use default". Picks are per device; a fast pick on
+ * One tier's model picker (Settings → AI): provider (only those with a key here), a model menu built
+ * from the models the key can use (recommended first, friendly names), an "Other…" escape hatch for
+ * typing an id, and "Use default". Picks are per device; a fast pick on
  * Gemini is also saved to the account so other devices start from it.
  */
 import { useEffect, useState } from 'preact/hooks';
@@ -8,10 +9,12 @@ import { t } from '../i18n';
 import { listModels } from '../lib/ai/client';
 import { PROVIDER_LABELS } from '../lib/ai/models';
 import type { ProviderId, Tier } from '../lib/ai/types';
-import { createSuggestionCache, defaultFor, effectiveLabel, pickableProviders, pickerDraft, sortSuggestions } from '../lib/ai-settings';
+import { createSuggestionCache, defaultFor, modelMenu, pickableProviders, pickerDraft, prettyModel, type ModelOption } from '../lib/ai-settings';
 import { aiKeys, deepModel, fastModel, modelPrefs, setModelPref, updateSettings } from '../lib/store';
 import { showToast } from '../lib/toast';
 import { Select } from './Controls';
+
+const CUSTOM = '__custom__';
 
 /** Shared by both pickers: one list per provider and key for the session. */
 const suggestionCache = createSuggestionCache((provider, key) => listModels(provider, key));
@@ -25,11 +28,15 @@ export default function ModelPicker({ tier }: { tier: Tier }) {
   const [provider, setProvider] = useState<ProviderId | null>(draft?.provider ?? null);
   const [text, setText] = useState(draft?.model ?? '');
   const [options, setOptions] = useState<string[]>([]);
+  const [loading, setLoading] = useState(false);
+  /** Typing an id by hand (a model the provider did not list). */
+  const [custom, setCustom] = useState(false);
 
   // Follow outside changes (key removed, "Use default", another pick resolving differently).
   useEffect(() => {
     setProvider(draft?.provider ?? null);
     setText(draft?.model ?? '');
+    setCustom(false);
   }, [draft?.provider, draft?.model]);
 
   const key = provider ? keys[provider] : undefined;
@@ -38,8 +45,13 @@ export default function ModelPicker({ tier }: { tier: Tier }) {
     const hit = suggestionCache.peek(provider, key);
     if (hit) return setOptions(hit);
     setOptions([]);
+    setLoading(true);
     let live = true;
-    void suggestionCache.get(provider, key).then((list) => live && setOptions(list));
+    void suggestionCache.get(provider, key).then((list) => {
+      if (!live) return;
+      setOptions(list);
+      setLoading(false);
+    });
     return () => {
       live = false;
     };
@@ -59,12 +71,20 @@ export default function ModelPicker({ tier }: { tier: Tier }) {
   const changeProvider = (next: string) => {
     const p = next as ProviderId;
     setProvider(p);
+    setCustom(false);
     const model = defaultFor(p, tier);
     setText(model);
     save(p, model);
   };
 
-  const inEffect = effectiveLabel(resolved);
+  const inEffect = resolved ? `${PROVIDER_LABELS[resolved.provider]} · ${prettyModel(resolved.model)}` : null;
+  const menu = provider ? modelMenu(provider, tier, options, text) : { recommended: [], others: [] };
+  const option = (o: ModelOption) => (
+    <option key={o.id} value={o.id}>
+      {o.label}
+      {o.note === 'fast' ? ` — ${t('settings.ai.forFast')}` : o.note === 'deep' ? ` — ${t('settings.ai.forDeep')}` : ''}
+    </option>
+  );
   const title = t(tier === 'fast' ? 'settings.ai.fast' : 'settings.ai.deep');
   const id = `set-model-${tier}`;
   return (
@@ -83,24 +103,61 @@ export default function ModelPicker({ tier }: { tier: Tier }) {
         </div>
         <label for={id}>{t('settings.model')}</label>
         <div>
-          <input
-            id={id}
-            class="mono bare"
-            type="text"
-            list={`${id}-list`}
-            autocomplete="off"
-            autocapitalize="off"
-            spellcheck={false}
-            maxLength={80}
-            disabled={!provider}
-            value={text}
-            onInput={(e) => setText(e.currentTarget.value)}
-            onBlur={() => provider && save(provider, text)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur();
-            }}
-          />
-          <datalist id={`${id}-list`}>{sortSuggestions(options, text).map((m) => <option key={m} value={m} />)}</datalist>
+          {provider && !custom ? (
+            <span class="sel">
+              <select
+                id={id}
+                aria-label={t('settings.model')}
+                value={text}
+                onChange={(e) => {
+                  const value = e.currentTarget.value;
+                  if (value === CUSTOM) {
+                    setCustom(true);
+                    return;
+                  }
+                  setText(value);
+                  save(provider, value);
+                }}
+              >
+                <optgroup label={t('settings.ai.recommended')}>{menu.recommended.map(option)}</optgroup>
+                {menu.others.length ? (
+                  <optgroup label={t('settings.ai.allModels', { provider: PROVIDER_LABELS[provider] })}>{menu.others.map(option)}</optgroup>
+                ) : loading ? (
+                  <option disabled>{t('settings.ai.loadingModels')}</option>
+                ) : null}
+                <option value={CUSTOM}>{t('settings.ai.custom')}</option>
+              </select>
+              <span class="mono caret" aria-hidden="true">
+                ▾
+              </span>
+            </span>
+          ) : (
+            <input
+              id={id}
+              class="mono bare"
+              type="text"
+              placeholder={t('settings.ai.modelId')}
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck={false}
+              maxLength={80}
+              disabled={!provider}
+              value={text}
+              autoFocus={custom}
+              onInput={(e) => setText(e.currentTarget.value)}
+              onBlur={() => {
+                if (provider) save(provider, text);
+                setCustom(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+                if (e.key === 'Escape') {
+                  setText(draft?.model ?? '');
+                  setCustom(false);
+                }
+              }}
+            />
+          )}
         </div>
       </div>
       <div class="row picker-foot">
