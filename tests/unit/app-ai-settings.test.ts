@@ -105,7 +105,24 @@ describe('store AI functions', () => {
     expect(store.resolveModel('deep')).toEqual({ provider: 'openai', model: DEFAULT_MODELS.openai.deep, key: 'o' });
     store.saveAiKey('gemini', 'g');
     expect(store.resolveModel('fast')).toMatchObject({ provider: 'gemini', key: 'g' });
-    expect(store.resolveModel('deep')).toEqual({ provider: 'gemini', model: DEFAULT_MODELS.gemini.deep, key: 'g' });
+    // Deep prefers a paid-only provider over Gemini Pro, which free keys can rarely use.
+    expect(store.resolveModel('deep')).toEqual({ provider: 'openai', model: DEFAULT_MODELS.openai.deep, key: 'o' });
+  });
+
+  it('lists deep candidates: pick, provider defaults (Anthropic, OpenAI, Gemini), then the fast model', () => {
+    store.saveAiKey('gemini', 'g');
+    store.saveAiKey('anthropic', 'a');
+    store.setModelPref('deep', { provider: 'gemini', model: 'gemini-x-pro' });
+    expect(store.modelCandidates('deep').map((m) => `${m.provider}:${m.model}`)).toEqual([
+      'gemini:gemini-x-pro',
+      `anthropic:${DEFAULT_MODELS.anthropic.deep}`,
+      `gemini:${DEFAULT_MODELS.gemini.deep}`,
+      `gemini:${store.model.value}`,
+      `anthropic:${DEFAULT_MODELS.anthropic.fast}`,
+    ]);
+    store.forgetAiKey('anthropic');
+    store.setModelPref('deep', null);
+    expect(store.modelCandidates('deep').map((m) => m.model)).toEqual([DEFAULT_MODELS.gemini.deep, store.model.value]);
   });
 
   it('uses a picked model while its key exists, and falls back when it is removed or reset', () => {
@@ -118,7 +135,7 @@ describe('store AI functions', () => {
     expect(store.resolveModel('deep')).toMatchObject({ provider: 'gemini', model: DEFAULT_MODELS.gemini.deep });
     store.saveAiKey('anthropic', 'a');
     store.setModelPref('deep', null);
-    expect(store.resolveModel('deep')).toMatchObject({ provider: 'gemini' });
+    expect(store.resolveModel('deep')).toMatchObject({ provider: 'anthropic', model: DEFAULT_MODELS.anthropic.deep });
     expect(data.has('tally.ai.models')).toBe(false);
   });
 });

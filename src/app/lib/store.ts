@@ -147,24 +147,41 @@ export function setModelPref(tier: Tier, ref: ModelRef | null): void {
   modelPrefs.value = next;
 }
 
+/** Which provider a default deep model comes from first: paid-only APIs before Gemini, whose free keys get little or no Pro quota. */
+const DEEP_ORDER: readonly ProviderId[] = ['anthropic', 'openai', 'gemini'];
+
 /**
- * The model a tier runs on, with its key; null when this device has no key at all.
- * - The picked model, when its provider has a key here.
- * - Else fast: Gemini with the account's model setting when there is a Gemini key, otherwise the
- *   first provider with a key and its default fast model.
- * - Else deep: the fast tier's provider and its default deep model.
+ * The models a tier may run on, best first, each with its key; [] when this device has no key.
+ * Callers try them in order and move on when one is out of quota or unknown, so a default that a
+ * key cannot use never ends the conversation.
+ * - fast: the picked model (when its provider has a key here); else Gemini with the account's model
+ *   setting when there is a Gemini key, otherwise the first provider with a key and its default fast
+ *   model. Then every other provider's default fast model.
+ * - deep: the picked model; then each provider's default deep model, Anthropic and OpenAI first;
+ *   last, the fast model (a deep question then runs on it with thinking on).
  */
-export function resolveModel(tier: Tier): ResolvedModel | null {
+export function modelCandidates(tier: Tier): ResolvedModel[] {
   const keys = aiKeys.value;
+  const out: ResolvedModel[] = [];
+  const add = (provider: ProviderId, model: string) => {
+    const key = keys[provider];
+    if (key && model && !out.some((m) => m.provider === provider && m.model === model)) out.push({ provider, model, key });
+  };
   const picked = modelPrefs.value[tier];
-  if (picked && keys[picked.provider]) return { ...picked, key: keys[picked.provider] as string };
+  if (picked) add(picked.provider, picked.model);
   if (tier === 'deep') {
-    const fast = resolveModel('fast');
-    return fast ? { provider: fast.provider, model: DEFAULT_MODELS[fast.provider].deep, key: fast.key } : null;
+    for (const p of DEEP_ORDER) add(p, DEFAULT_MODELS[p].deep);
+    for (const m of modelCandidates('fast')) add(m.provider, m.model);
+    return out;
   }
-  if (keys.gemini) return { provider: 'gemini', model: model.value, key: keys.gemini };
-  const provider = PROVIDERS.find((p) => keys[p]);
-  return provider ? { provider, model: DEFAULT_MODELS[provider].fast, key: keys[provider] as string } : null;
+  if (keys.gemini) add('gemini', model.value);
+  for (const p of PROVIDERS) add(p, DEFAULT_MODELS[p].fast);
+  return out;
+}
+
+/** The model a tier runs on first (see modelCandidates); null when this device has no key at all. */
+export function resolveModel(tier: Tier): ResolvedModel | null {
+  return modelCandidates(tier)[0] ?? null;
 }
 
 export const fastModel = computed(() => resolveModel('fast'));

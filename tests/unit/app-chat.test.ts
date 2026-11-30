@@ -14,7 +14,8 @@ vi.mock('@app/router', () => ({ navigate: vi.fn() }));
 // The store touches the DOM at import time (document language).
 vi.stubGlobal('document', { documentElement: {} });
 
-const { chat, resetChat, sendChat } = await import('@app/lib/chat');
+const { chat, clearModelCooldowns, resetChat, sendChat } = await import('@app/lib/chat');
+const { DEFAULT_MODELS } = await import('@app/lib/ai/models');
 const { runTool, CHAT_TOOLS } = await import('@app/lib/chat-tools');
 const { aiKeys, modelPrefs } = await import('@app/lib/store');
 const { AiError } = await import('@app/lib/ai/types');
@@ -28,6 +29,39 @@ beforeEach(() => {
   aiKeys.value = { gemini: 'g-key', anthropic: 'a-key' };
   modelPrefs.value = { fast: { provider: 'gemini', model: 'gemini-fast' }, deep: { provider: 'anthropic', model: 'claude-deep' } };
   resetChat();
+  clearModelCooldowns();
+});
+
+describe('model fallback', () => {
+  it('moves to the next deep candidate on quota and labels the answer with the model that replied', async () => {
+    generate.mockRejectedValueOnce(new AiError('quota', 'limit')).mockResolvedValueOnce({ text: 'Cut Dining.', toolCalls: [] });
+    await sendChat('where can I save?', 'deep');
+    expect(generate.mock.calls.map((c) => c[0].model)).toEqual(['claude-deep', DEFAULT_MODELS.anthropic.deep]);
+    expect(chat.value[1]).toMatchObject({ status: 'done', text: 'Cut Dining.', modelLabel: DEFAULT_MODELS.anthropic.deep });
+  });
+
+  it('restarts from the question when a model fails mid tool loop', async () => {
+    generate
+      .mockResolvedValueOnce({ text: '', toolCalls: [{ id: 't1', name: 'list_bills', args: {} }] })
+      .mockRejectedValueOnce(new AiError('model_not_found', 'gone'))
+      .mockResolvedValueOnce({ text: 'ok', toolCalls: [] });
+    await sendChat('bills?', 'deep');
+    expect(generate.mock.calls[2]![1].messages.map((m: { role: string }) => m.role)).toEqual(['user']);
+  });
+
+  it('skips a model that just ran out of quota on the next question', async () => {
+    generate.mockRejectedValueOnce(new AiError('quota', 'limit')).mockResolvedValue({ text: 'ok', toolCalls: [] });
+    await sendChat('one', 'deep');
+    await sendChat('two', 'deep');
+    expect(generate.mock.calls.map((c) => c[0].model)).toEqual(['claude-deep', DEFAULT_MODELS.anthropic.deep, DEFAULT_MODELS.anthropic.deep]);
+  });
+
+  it('does not fall through on a network error', async () => {
+    generate.mockRejectedValueOnce(new AiError('network', 'down'));
+    await sendChat('hi', 'deep');
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(chat.value[1]).toMatchObject({ status: 'error', errorKey: 'gemini.network' });
+  });
 });
 
 describe('sendChat', () => {
@@ -74,12 +108,14 @@ describe('sendChat', () => {
   it('keeps follow-ups in the history, and drops a failed exchange', async () => {
     generate.mockResolvedValueOnce({ text: 'one', toolCalls: [] });
     await sendChat('first', 'quick');
-    generate.mockRejectedValueOnce(new AiError('quota', 'limit'));
+    // Every candidate is out of quota: the last failure is what the person sees.
+    generate.mockRejectedValue(new AiError('quota', 'limit'));
     await sendChat('second', 'quick');
     expect(chat.value[3]).toMatchObject({ status: 'error', errorKey: 'gemini.quota' });
+    generate.mockReset();
     generate.mockResolvedValueOnce({ text: 'three', toolCalls: [] });
     await sendChat('third', 'quick');
-    const msgs = generate.mock.calls[2]![1].messages;
+    const msgs = generate.mock.calls[0]![1].messages;
     expect(msgs.map((m: { role: string }) => m.role)).toEqual(['user', 'assistant', 'user']);
   });
 

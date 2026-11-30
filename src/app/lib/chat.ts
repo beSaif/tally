@@ -14,7 +14,7 @@ import { modelLabel } from './ai/models';
 import { AiError, type AiErrorCode, type ChatMessage, type ResolvedModel } from './ai/types';
 import { api } from './api';
 import { CHAT_TOOLS, runTool, summaryText } from './chat-tools';
-import { categories, currency, resolveModel } from './store';
+import { categories, currency, modelCandidates } from './store';
 
 export type Depth = 'quick' | 'deep';
 
@@ -110,6 +110,52 @@ async function monthPreload(now: Date, signal: AbortSignal): Promise<string | nu
   }
 }
 
+/** Failures that say "not this model" rather than "not now": the next candidate may well answer. */
+const FALL_THROUGH = new Set<AiErrorCode>(['quota', 'model_not_found', 'invalid_key', 'bad_response']);
+const COOL_DOWN_MS: Partial<Record<AiErrorCode, number>> = { quota: 10 * 60_000, model_not_found: 60 * 60_000, invalid_key: 60 * 60_000, bad_response: 60_000 };
+/** "provider:model" → until when it is skipped, so every question does not first wait on a model that just failed. */
+const coolingUntil = new Map<string, number>();
+const modelId = (m: ResolvedModel) => `${m.provider}:${m.model}`;
+
+function coolDown(m: ResolvedModel, code: AiErrorCode): void {
+  coolingUntil.set(modelId(m), Date.now() + (COOL_DOWN_MS[code] ?? 60_000));
+}
+
+/** The candidates not cooling down; all of them when every one is (better to try than to give up). */
+function usableModels(all: ResolvedModel[]): ResolvedModel[] {
+  const now = Date.now();
+  const ready = all.filter((m) => (coolingUntil.get(modelId(m)) ?? 0) <= now);
+  return ready.length ? ready : all;
+}
+
+export function clearModelCooldowns(): void {
+  coolingUntil.clear();
+}
+
+/** One model's turn: generate, run the tools it asks for, repeat. The answer, or null when a newer question took over. */
+async function answerWith(m: ResolvedModel, system: string, depth: Depth, ctrl: AbortController): Promise<string | null> {
+  for (let round = 0; ; round++) {
+    const res = await generate(
+      m,
+      { system, messages: [...history], tools: CHAT_TOOLS, temperature: 0.3, thinking: depth === 'deep' ? 'on' : 'off', maxTokens: depth === 'deep' ? 1500 : 600 },
+      { signal: ctrl.signal },
+    );
+    if (inflight !== ctrl) return null;
+    if (res.toolCalls.length && round < MAX_TOOL_ROUNDS) {
+      history.push({ role: 'assistant', text: res.text, toolCalls: res.toolCalls, ...(res.native ? { native: res.native } : {}) });
+      const results = await Promise.all(res.toolCalls.map(async (call) => ({ id: call.id, name: call.name, content: await runTool(call) })));
+      history.push({ role: 'tool', results });
+      continue;
+    }
+    const answer = res.text.trim();
+    if (!answer) throw new AiError('bad_response', 'Empty answer.', undefined, m.provider);
+    // Out of tool rounds with calls still pending: replaying that native turn would send calls with no results.
+    const native = res.native && !res.toolCalls.length ? { native: res.native } : {};
+    history.push({ role: 'assistant', text: answer, toolCalls: [], ...native });
+    return answer;
+  }
+}
+
 /** Ask a question in the chat (keeps the conversation). Resolves when the answer is in. */
 export async function sendChat(question: string, depth: Depth): Promise<void> {
   const q = question.trim();
@@ -134,37 +180,32 @@ export async function sendChat(question: string, depth: Depth): Promise<void> {
     { id: turnId, role: 'assistant', text: '', depth, status: 'thinking', modelLabel: null },
   ];
 
-  const m: ResolvedModel | null = resolveModel(depth === 'deep' ? 'deep' : 'fast');
-  if (!m) {
+  const candidates = usableModels(modelCandidates(depth === 'deep' ? 'deep' : 'fast'));
+  if (!candidates.length) {
     patch(turnId, { status: 'error', errorKey: 'chat.noKey' });
     persist();
     return;
   }
 
   history.push({ role: 'user', parts: [{ kind: 'text', text: q }] });
+  const asked = history.length;
+  let m = candidates[0] as ResolvedModel;
   try {
     const now = new Date();
     const system = buildSystemPrompt(depth, now, await monthPreload(now, ctrl.signal));
-    for (let round = 0; ; round++) {
-      const res = await generate(
-        m,
-        { system, messages: [...history], tools: CHAT_TOOLS, temperature: 0.3, thinking: depth === 'deep' ? 'on' : 'off', maxTokens: depth === 'deep' ? 1500 : 600 },
-        { signal: ctrl.signal },
-      );
-      if (inflight !== ctrl) return;
-      if (res.toolCalls.length && round < MAX_TOOL_ROUNDS) {
-        history.push({ role: 'assistant', text: res.text, toolCalls: res.toolCalls, ...(res.native ? { native: res.native } : {}) });
-        const results = await Promise.all(res.toolCalls.map(async (call) => ({ id: call.id, name: call.name, content: await runTool(call) })));
-        history.push({ role: 'tool', results });
-        continue;
+    for (let i = 0; ; i++) {
+      m = candidates[i] as ResolvedModel;
+      // A model that failed part-way leaves tool turns behind: the next one starts from the question.
+      history.length = asked;
+      try {
+        const answer = await answerWith(m, system, depth, ctrl);
+        if (answer === null) return;
+        patch(turnId, { text: answer, status: 'done', modelLabel: modelLabel(m.model) });
+        break;
+      } catch (e) {
+        if (!(e instanceof AiError) || !FALL_THROUGH.has(e.code) || i === candidates.length - 1) throw e;
+        coolDown(m, e.code);
       }
-      const answer = res.text.trim();
-      if (!answer) throw new AiError('bad_response', 'Empty answer.');
-      // Out of tool rounds with calls still pending: replaying that native turn would send calls with no results.
-      const native = res.native && !res.toolCalls.length ? { native: res.native } : {};
-      history.push({ role: 'assistant', text: answer, toolCalls: [], ...native });
-      patch(turnId, { text: answer, status: 'done', modelLabel: modelLabel(m.model) });
-      break;
     }
   } catch (e) {
     if (inflight !== ctrl) return;
