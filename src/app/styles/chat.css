@@ -70,8 +70,13 @@
 .chat-row.bot {
   align-items: flex-start;
 }
-.chat-answer {
+.answer.chat-answer {
   margin: 0;
+  /* .answer is the Overview's one-line headline; a conversation reads at body size. */
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: -0.005em;
+  line-height: 1.5;
   max-width: 92%;
   white-space: pre-wrap; /* keeps the model's line breaks and "- " bullets */
   overflow-wrap: anywhere;
@@ -190,4 +195,7 @@
   .shell .chat-bubble {
     max-width: 70%;
   }
+}
+.answer.chat-answer .acc {
+  font-weight: 600;
 }
