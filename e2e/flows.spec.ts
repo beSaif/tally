@@ -188,6 +188,8 @@ test('sign in, log, edit, delete, overview, export, ask, notifications, log out 
   await expect(page).toHaveURL(/\/$/);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveURL(/\/settings$/);
+  await page.getByRole('link', { name: /^Notifications/ }).click();
+  await expect(page).toHaveURL(/\/settings\/notifications$/);
   const device = page.getByRole('switch', { name: 'Notifications on this device' });
   await expect(device).toHaveAttribute('aria-checked', 'false');
   await device.click();
@@ -209,10 +211,12 @@ test('sign in, log, edit, delete, overview, export, ask, notifications, log out 
   expect(delivered).toHaveLength(1);
   expect(delivered[0]?.headers['content-encoding']).toBe('aes128gcm');
   expect(delivered[0]?.headers.authorization).toMatch(/^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=[\w-]+$/);
-  expect(decryptDelivery(delivered[0]!.body, sub)).toMatchObject({ kind: 'test', title: 'Notifications are on', url: '/settings', lang: 'en' });
+  expect(decryptDelivery(delivered[0]!.body, sub)).toMatchObject({ kind: 'test', title: 'Notifications are on', url: '/settings/notifications', lang: 'en' });
   await shot(page, 'flow-settings-notifications-on', { fullPage: true });
 
-  // ---- log out, sign back in with the same Google account: everything is still there
+  // ---- log out (Settings › Account), sign back in with the same Google account: everything is still there
+  await page.getByRole('button', { name: '← Settings' }).click();
+  await page.getByRole('link', { name: /^Account/ }).click();
   await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page).toHaveURL(/\/login$/);
   expect((await page.request.get('/api/auth/me')).status()).toBe(401);

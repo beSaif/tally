@@ -51,3 +51,12 @@ export const MONTHLY_HOUR = '09:00';
 export const BILL_TIME = '09:00';
 /** Bills one account may have. */
 export const MAX_BILLS = 200;
+
+/**
+ * The shared "Log to Tally" shortcut (an iCloud link, https://www.icloud.com/shortcuts/…) that
+ * Settings → Apple Pay offers to add in one tap; docs/APPLE_PAY.md says how to make it. Empty:
+ * Settings shows how to build the shortcut by hand instead.
+ */
+export const APPLE_PAY_SHORTCUT_URL = '';
+/** The name the shortcut is saved under: the automation's last step picks it by this name. */
+export const APPLE_PAY_SHORTCUT_NAME = 'Log to Tally';

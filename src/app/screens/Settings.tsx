@@ -1,25 +1,27 @@
-/** Settings (spec §3.8): AI keys and models, defaults, categories, notifications, account, install, about. */
+/** Settings (spec §3.8): a list of pages (AI, general, categories, notifications, Apple Pay, account), install and about. */
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import type { Category, NotificationPrefs, PushSubscriptionRow } from '@shared/api';
+import type { ApplePayPrefs, Category, NotificationPrefs, PaymentLink, PushSubscriptionRow } from '@shared/api';
+import { APPLE_PAY_SHORTCUT_NAME, APPLE_PAY_SHORTCUT_URL } from '@shared/constants';
 import { toLocalDay } from '@shared/dates';
-import { formatAmount, parseAmount } from '@shared/money';
+import { formatAmount, formatBudget, parseAmount } from '@shared/money';
 import { version } from '../../../package.json';
 import { lang, t, type TKey } from '../i18n';
 import { PROVIDER_LABELS } from '../lib/ai/models';
 import { PROVIDERS, type ProviderId } from '../lib/ai/types';
-import { maskKeyTail } from '../lib/ai-settings';
+import { maskKeyTail, prettyModel } from '../lib/ai-settings';
 import { api } from '../lib/api';
 import { dayShortMonth } from '../lib/format';
 import { installed, installPrompt, promptInstall } from '../lib/install';
 import { currentSubscription, disablePush, enablePush, isIOS, permission, PushError, pushSupport, unsubscribeLocally } from '../lib/push';
-import { aiKeys, categories, forgetAiKey, replaceCategories, settings, signedOut, updateSettings, user } from '../lib/store';
+import { aiKeys, categories, fastModel, forgetAiKey, replaceCategories, settings, signedOut, updateSettings, user } from '../lib/store';
+import { isDesktop } from '../lib/desktop';
 import { showToast } from '../lib/toast';
 import { describeUserAgent } from '../lib/ua';
-import { back, linkTo, navigate, route, setQuery } from '../router';
+import { back, linkTo, navigate, previousPath, route, setQuery } from '../router';
 import AddChip from '../components/AddChip';
 import { Section, Toggle } from '../components/Controls';
 import DefaultsFields from '../components/DefaultsFields';
-import { IconTrash } from '../components/Icons';
+import { IconChevronRight, IconTrash } from '../components/Icons';
 import { KeyEntry } from '../components/KeyField';
 import ModelPicker from '../components/ModelPicker';
 
@@ -29,34 +31,175 @@ function saveFailed(): void {
   showToast({ text: t('settings.saveFailed') });
 }
 
+/** The sub-pages of Settings, in the order of its list: `/settings/<id>`. */
+export const SETTINGS_PAGES = ['ai', 'general', 'categories', 'notifications', 'applepay', 'account'] as const;
+export type SettingsPage = (typeof SETTINGS_PAGES)[number];
+
+const PAGE_TITLES: Record<SettingsPage, TKey> = {
+  ai: 'settings.ai',
+  general: 'settings.general',
+  categories: 'settings.categories',
+  notifications: 'settings.notifications',
+  applepay: 'pay.title',
+  account: 'settings.account',
+};
+
+function pageOf(path: string): SettingsPage | null {
+  const id = path.replace(/\/+$/, '').split('/')[2];
+  return (SETTINGS_PAGES as readonly string[]).includes(id ?? '') ? (id as SettingsPage) : null;
+}
+
+function PageBody({ page }: { page: SettingsPage }) {
+  switch (page) {
+    case 'ai':
+      return <AiSection />;
+    case 'general':
+      return <DefaultsSection />;
+    case 'categories':
+      return <CategoriesSection />;
+    case 'notifications':
+      return <NotificationsSection />;
+    case 'applepay':
+      return <ApplePaySection />;
+    case 'account':
+      return <AccountSection />;
+  }
+}
+
+/**
+ * Settings is a short list, one row per page with what it is set to now; each opens its own page
+ * (`/settings/ai`, …). On desktop the list stays on the left and the page shows beside it.
+ */
 export default function Settings() {
   const u = user.value;
   const s = settings.value;
+  const page = pageOf(route.value.path);
   if (!u || !s) return null;
+  const desktop = isDesktop.value;
+
+  if (desktop) {
+    const shown = page ?? 'ai';
+    return (
+      <main class="screen settings settings-split">
+        <header class="topline">
+          <h1 class="topline-title">{t('settings.title')}</h1>
+        </header>
+        <div class="set-split">
+          <nav class="set-nav" aria-label={t('settings.title')}>
+            <SettingsList current={shown} />
+            <About />
+          </nav>
+          <section class="set-page" aria-labelledby="set-page-title">
+            <h2 class="set-page-title" id="set-page-title">
+              {t(PAGE_TITLES[shown])}
+            </h2>
+            <PageBody page={shown} />
+          </section>
+        </div>
+      </main>
+    );
+  }
+
+  if (page) {
+    return (
+      <main class="screen settings settings-sub">
+        <header class="topline">
+          <button type="button" onClick={() => back('/settings')}>
+            {/* Back goes where the person came from: name the list only when that is it. */}
+            {previousPath.value === '/settings' ? t('settings.backToSettings') : t('common.back')}
+          </button>
+        </header>
+        <section class="set-page" aria-labelledby="set-page-title">
+          <h1 class="set-page-title" id="set-page-title">
+            {t(PAGE_TITLES[page])}
+          </h1>
+          <PageBody page={page} />
+        </section>
+      </main>
+    );
+  }
+
   return (
-    <main class="screen settings">
+    <main class="screen settings settings-index">
       <header class="topline">
         <button type="button" onClick={() => back('/')}>
           {t('common.back')}
         </button>
         <h1 class="topline-title">{t('settings.title')}</h1>
       </header>
-      <AiSection />
-      <DefaultsSection />
-      <CategoriesSection />
-      <NotificationsSection />
-      <AccountSection />
+      <SettingsList current={null} />
       <InstallSection />
-      <Section title={t('settings.about')} id="set-about">
-        <p class="about">{t('settings.version', { version })}</p>
-        <a class="link" href={REPO} target="_blank" rel="noopener noreferrer">
-          {t('settings.source')}
-        </a>
-        <a class="link about-link" href="/privacy" onClick={linkTo('/privacy')}>
-          {t('settings.privacy')}
-        </a>
-      </Section>
+      <About />
     </main>
+  );
+}
+
+function About() {
+  return (
+    <footer class="set-about">
+      <p class="about">{t('settings.version', { version })}</p>
+      <a class="link" href={REPO} target="_blank" rel="noopener noreferrer">
+        {t('settings.source')}
+      </a>
+      <a class="link about-link" href="/privacy" onClick={linkTo('/privacy')}>
+        {t('settings.privacy')}
+      </a>
+    </footer>
+  );
+}
+
+/** One row per page: its name, what it is set to now, and a chevron. */
+function SettingsList({ current }: { current: SettingsPage | null }) {
+  const s = settings.value;
+  const u = user.value;
+  const [deviceOn, setDeviceOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    void currentSubscription()
+      .then((sub) => live && setDeviceOn(Boolean(sub)))
+      .catch(() => live && setDeviceOn(false));
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!s || !u) return null;
+
+  const fast = fastModel.value ? prettyModel(fastModel.value.model) : null;
+  const langLabel = s.language === 'auto' ? t('settings.langAuto') : t(s.language === 'fr' ? 'lang.fr' : 'lang.en');
+  const budget = s.budget_cents ? t('settings.budgetSummary', { amount: formatBudget(s.budget_cents) }) : t('settings.noBudget');
+  const pay = s.apple_pay ?? { open: false, inbox: false };
+  const paySummary = [pay.inbox ? t('pay.inbox') : null, pay.open ? t('pay.open') : null].filter(Boolean).join(' · ') || t('common.off');
+  const notifSummary = deviceOn === null ? '' : deviceOn ? t('settings.notifSummaryOn') : t('settings.notifSummaryOff');
+
+  const rows: Array<{ id: SettingsPage; summary: string }> = [
+    { id: 'ai', summary: fast ?? t('settings.aiNone') },
+    { id: 'general', summary: `${s.currency} · ${budget} · ${langLabel}` },
+    { id: 'categories', summary: t('settings.categoriesCount', { count: categories.value.length }) },
+    { id: 'notifications', summary: notifSummary },
+    { id: 'applepay', summary: paySummary },
+    { id: 'account', summary: u.email },
+  ];
+  return (
+    <ul class="set-list">
+      {rows.map((r) => (
+        <li key={r.id}>
+          <a
+            class={`set-row${current === r.id ? ' on' : ''}`}
+            href={`/settings/${r.id}`}
+            aria-current={current === r.id ? 'page' : undefined}
+            onClick={linkTo(`/settings/${r.id}`)}
+          >
+            <span class="set-row-text">
+              <span class="n">{t(PAGE_TITLES[r.id])}</span>
+              <span class="c">{r.summary || '\u00a0'}</span>
+            </span>
+            <span class="chev" aria-hidden="true">
+              <IconChevronRight />
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -67,7 +210,7 @@ function AiSection() {
   // Which provider's key form is open ("Add key" / "Change").
   const [editing, setEditing] = useState<ProviderId | null>(null);
   return (
-    <Section title={t('settings.ai')} id="set-ai">
+    <>
       <ul class="rows ai-keys">
         {PROVIDERS.map((p) => {
           const key = keys[p];
@@ -108,7 +251,7 @@ function AiSection() {
       <ModelPicker tier="fast" />
       <ModelPicker tier="deep" />
       <p class="note">{t('settings.ai.routing')}</p>
-    </Section>
+    </>
   );
 }
 
@@ -147,7 +290,7 @@ function DefaultsSection() {
   };
 
   return (
-    <Section title={t('settings.defaults')} id="set-defaults">
+    <>
       <DefaultsFields
         budgetId="set-budget"
         currency={s.currency}
@@ -159,7 +302,7 @@ function DefaultsSection() {
         onBudgetBlur={saveBudget}
         blurOnEnter
       />
-    </Section>
+    </>
   );
 }
 
@@ -189,7 +332,7 @@ function CategoriesSection() {
   };
 
   return (
-    <Section title={t('settings.categories')} id="set-categories">
+    <>
       <div class="chips cats">
         {list.map((c) => (
           <button key={c.id} type="button" class={`pill on${confirm?.id === c.id ? ' pending' : ''}`} disabled={busy} onClick={() => setConfirm(c)}>
@@ -219,7 +362,7 @@ function CategoriesSection() {
           </div>
         </div>
       ) : null}
-    </Section>
+    </>
   );
 }
 
@@ -299,7 +442,7 @@ function NotificationsSection() {
   const blocked = support.ok && permission() === 'denied' && !deviceOn;
 
   return (
-    <Section title={t('settings.notifications')} id="set-notifications">
+    <>
       <ul class="rows">
         <li>
           <span class="row-text">
@@ -400,7 +543,150 @@ function NotificationsSection() {
           </ul>
         </>
       ) : null}
-    </Section>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ Apple Pay
+
+/**
+ * Apple Pay payments from an iOS Shortcuts automation. One shortcut serves both toggles: it sends
+ * every payment to the person's link, and Tally decides (queue it, open the app, or nothing). So
+ * setting up is: turn one on, "Add shortcut" (the link is copied for its one question), then the
+ * automation, step by step.
+ */
+function ApplePaySection() {
+  const prefs = settings.value?.apple_pay ?? { open: false, inbox: false };
+  const [link, setLink] = useState<PaymentLink | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [manual, setManual] = useState(false);
+  const anyOn = prefs.open || prefs.inbox;
+
+  // With either on, a link exists and is at hand: the copy must happen inside the tap, which on
+  // iPhone allows no waiting on the network first.
+  useEffect(() => {
+    if (!anyOn) return;
+    let live = true;
+    void (async () => {
+      try {
+        let l = await api.paymentLink();
+        if (!l.url) l = await api.newPaymentLink();
+        if (live) setLink(l);
+      } catch {
+        /* offline: the buttons wait for it */
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [anyOn]);
+
+  const save = (patch: Partial<ApplePayPrefs>) => void updateSettings({ apple_pay: patch }).catch(saveFailed);
+
+  const copy = async (url: string): Promise<boolean> => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const addShortcut = () => {
+    if (!link?.url) return;
+    void copy(link.url);
+    window.open(APPLE_PAY_SHORTCUT_URL, '_blank', 'noopener');
+  };
+
+  const renew = async () => {
+    setBusy(true);
+    try {
+      const l = await api.newPaymentLink();
+      setLink(l);
+      setCopied(false);
+      showToast({ text: t('pay.newLinkMade') });
+    } catch {
+      saveFailed();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <p class="note pay-intro">{t('pay.intro')}</p>
+      <ul class="rows">
+        <li>
+          <span class="row-text">
+            <span class="n">{t('pay.inbox')}</span>
+            <span class="c">{t('pay.inboxHint')}</span>
+          </span>
+          <Toggle checked={prefs.inbox} label={t('pay.inbox')} onChange={(v) => save({ inbox: v })} />
+        </li>
+        <li>
+          <span class="row-text">
+            <span class="n">{t('pay.open')}</span>
+            <span class="c">{t('pay.openHint')}</span>
+          </span>
+          <Toggle checked={prefs.open} label={t('pay.open')} onChange={(v) => save({ open: v })} />
+        </li>
+      </ul>
+      {anyOn ? (
+        <div class="pay-setup">
+          {link?.last_used_at ? (
+            <p class="pay-working">
+              <span class="dot ok" /> {t('pay.working', { date: dayShortMonth(toLocalDay(new Date(link.last_used_at)), lang.value) })}
+            </p>
+          ) : null}
+          <div class="lbl">{t('pay.setup')}</div>
+          <ol class="pay-steps">
+            <li>
+              <span class="step-title">{t('pay.step1')}</span>
+              {APPLE_PAY_SHORTCUT_URL ? (
+                <>
+                  <span class="step-text">{t('pay.step1Text')}</span>
+                  <button type="button" class="btn primary pay-btn" disabled={!link?.url} onClick={addShortcut}>
+                    {t('pay.addShortcut')}
+                  </button>
+                </>
+              ) : (
+                <span class="step-text">{t('pay.step1Manual', { name: APPLE_PAY_SHORTCUT_NAME })}</span>
+              )}
+              <button type="button" class={`btn pay-btn${APPLE_PAY_SHORTCUT_URL ? '' : ' primary'}`} disabled={!link?.url} onClick={() => link?.url && void copy(link.url)}>
+                {copied ? t('pay.copied') : t('pay.copyLink')}
+              </button>
+              {!APPLE_PAY_SHORTCUT_URL || manual ? (
+                <ol class="pay-substeps">
+                  <li>{t('pay.manual1', { name: APPLE_PAY_SHORTCUT_NAME })}</li>
+                  <li>{t('pay.manual2')}</li>
+                  <li>{t('pay.manual3')}</li>
+                  <li>{t('pay.manual4')}</li>
+                  <li>{t('pay.manual5')}</li>
+                </ol>
+              ) : (
+                <button type="button" class="link pay-manual" onClick={() => setManual(true)}>
+                  {t('pay.byHand')}
+                </button>
+              )}
+            </li>
+            <li>
+              <span class="step-title">{t('pay.step2')}</span>
+              <span class="step-text">{t('pay.step2Text', { name: APPLE_PAY_SHORTCUT_NAME })}</span>
+            </li>
+            <li>
+              <span class="step-title">{t('pay.step3')}</span>
+              <span class="step-text">{t('pay.step3Text')}</span>
+            </li>
+          </ol>
+          {prefs.open ? <p class="note">{t('pay.openNote')}</p> : null}
+          <button type="button" class="link pay-renew" disabled={busy || !link?.url} onClick={() => void renew()}>
+            {t('pay.newLink')}
+          </button>
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -448,7 +734,7 @@ function AccountSection() {
   };
 
   return (
-    <Section title={t('settings.account')} id="set-account">
+    <>
       <div class="kv">
         <div>{t('settings.email')}</div>
         <div class="email">{u.email}</div>
@@ -485,7 +771,7 @@ function AccountSection() {
           </div>
         </form>
       ) : null}
-    </Section>
+    </>
   );
 }
 

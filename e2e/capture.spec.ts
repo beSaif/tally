@@ -284,7 +284,7 @@ test('errors: quota, rejected key, no connection, unreadable answer, offline sav
   await expect(sheet.getByRole('alert')).toHaveText('The AI provider rejected your key. Check it in Settings.');
   await shot(page, 'capture-19-error-key');
   await sheet.getByRole('link', { name: 'Open Settings →' }).click();
-  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page).toHaveURL(/\/settings\/ai$/);
 });
 
 test.describe('without microphone permission', () => {

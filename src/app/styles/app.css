@@ -1873,3 +1873,168 @@ body.has-sheet .toast {
   margin: 0;
   min-width: 0;
 }
+
+/* ---------- Apple Pay ---------- */
+.home .pay-card {
+  margin-top: 24px;
+}
+.pay-card + .home-bills:not(:empty) {
+  margin-top: 10px;
+}
+.pay-rows {
+  margin-top: 6px;
+}
+.pay-rows li {
+  padding: 4px 0;
+  min-height: 0;
+  gap: 6px;
+}
+.pay-rows li:last-child {
+  border-bottom: 0;
+}
+.pay-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  text-align: left;
+}
+.pay-open .n {
+  overflow-wrap: anywhere;
+}
+.pay-more {
+  margin-top: 8px;
+}
+.pay-intro {
+  margin: 4px 0 6px;
+}
+.pay-setup {
+  margin-top: 18px;
+}
+.pay-working {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  margin-bottom: 14px;
+}
+.pay-steps {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: grid;
+  gap: 18px;
+}
+.pay-steps > li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.step-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.step-text {
+  font-size: 13.5px;
+  color: var(--ink2);
+  line-height: 1.45;
+}
+.pay-btn {
+  margin-top: 8px;
+}
+.pay-substeps {
+  margin: 10px 0 0 1.2em;
+  padding: 0;
+  list-style: decimal;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink2);
+  line-height: 1.45;
+}
+.pay-manual,
+.pay-renew {
+  align-self: flex-start;
+  margin-top: 10px;
+}
+
+/* ---------- settings: list and pages ---------- */
+.set-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+.set-list li {
+  border-bottom: 1px solid var(--line);
+}
+.set-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  min-height: 62px;
+  color: inherit;
+  text-decoration: none;
+}
+.set-row-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.set-row .n {
+  font-size: 15.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.set-row .c {
+  font-size: 12.5px;
+  color: var(--mute);
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.set-row .chev {
+  display: inline-flex;
+  color: var(--mute);
+  flex: 0 0 auto;
+}
+.set-row .chev svg {
+  width: 16px;
+  height: 16px;
+}
+.set-row:active {
+  opacity: 0.6;
+}
+.settings-index .set-section {
+  margin-top: 8px;
+}
+.set-about {
+  margin-top: 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--mute);
+}
+.set-about .about {
+  margin: 0;
+  font-size: 13px;
+}
+.set-about .link {
+  font-size: 13px;
+}
+.set-page-title {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin: 10px 0 8px;
+}
+.set-page > .note:first-of-type {
+  margin-top: 0;
+}

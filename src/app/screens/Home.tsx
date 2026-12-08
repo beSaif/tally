@@ -26,6 +26,7 @@ import EntryList from '../components/EntryList';
 import EntrySheet from '../components/EntrySheet';
 import Hero from '../components/Hero';
 import HomeBills from '../components/HomeBills';
+import HomePayments, { usePaymentLink } from '../components/HomePayments';
 import { BudgetPrompt, WeekBottles, WeekPending } from '../components/WeekHero';
 
 /** Entries shown on Home; the rest are on /transactions. */
@@ -49,6 +50,8 @@ export default function Home() {
     });
     // A new day (midnight, or back on a later day): the month may have turned and bills come due.
   }, [today]);
+
+  usePaymentLink();
 
   useEffect(() => {
     if (compose !== '1') return;
@@ -89,6 +92,7 @@ export default function Home() {
         <BudgetPrompt />
       )}
 
+      <HomePayments />
       <HomeBills onKeep={setKeeping} />
 
       {failed ? (

@@ -167,7 +167,7 @@
 
 /* ---------- settings ---------- */
 .shell .settings {
-  max-width: 680px;
+  max-width: 1040px;
   padding-bottom: 48px;
 }
 .shell .settings .set-section {
@@ -194,4 +194,54 @@
 .shell .tx-filter::-webkit-search-cancel-button {
   -webkit-appearance: none;
   appearance: none;
+}
+
+/* Settings on desktop: the list on the left, the open page beside it. */
+.shell .settings.settings-split {
+  max-width: 1040px;
+}
+.shell .set-split {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+  margin-top: 8px;
+}
+.shell .set-nav {
+  position: sticky;
+  top: 24px;
+}
+.shell .set-nav .set-list {
+  margin-top: 0;
+  border-top: 0;
+}
+.shell .set-nav .set-list li {
+  border-bottom: 0;
+}
+.shell .set-nav .set-row {
+  min-height: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+.shell .set-nav .set-row.on {
+  background: var(--paper);
+}
+.shell .set-nav .set-row:hover {
+  background: var(--paper);
+}
+.shell .set-nav .chev {
+  display: none;
+}
+.shell .set-nav .set-about {
+  padding: 0 12px;
+}
+.shell .set-page {
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  padding: 8px 26px 24px;
+  background: #fff;
+}
+.shell .set-page-title {
+  font-size: 22px;
+  margin: 16px 0 4px;
 }

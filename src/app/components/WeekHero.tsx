@@ -12,7 +12,7 @@ import { dayShortMonth, weekSpanLabel } from '../lib/format';
 import { linkTo } from '../router';
 
 /** Settings, scrolled to the budget field with it focused. */
-export const BUDGET_URL = '/settings?focus=budget';
+export const BUDGET_URL = '/settings/general?focus=budget';
 
 /** Every column's height in px. */
 const HEIGHT = 96;
