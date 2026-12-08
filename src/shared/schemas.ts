@@ -28,6 +28,15 @@ export const settingsInputSchema = z.object({
   model: z.string().trim().min(1).max(80).optional(),
   setup_complete: z.boolean().optional(),
   notifications: notificationPrefsSchema.partial().optional(),
+  apple_pay: z.object({ open: z.boolean(), inbox: z.boolean() }).partial().optional(),
+});
+
+/** What a shortcut sends to queue a payment. Lenient on shape: Shortcuts' types vary by locale. */
+export const paymentInputSchema = z.object({
+  merchant: z.string().trim().min(1).max(120),
+  amount: z.union([z.number().min(0).max(10_000_000), z.string().trim().min(1).max(40)]),
+  card: z.string().trim().max(80).nullable().optional(),
+  at: z.string().trim().max(40).nullable().optional(),
 });
 
 export const categoriesInputSchema = z.object({

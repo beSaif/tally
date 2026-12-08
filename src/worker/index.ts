@@ -10,6 +10,7 @@ import { billsRoutes } from './routes/bills';
 import { summaryRoutes } from './routes/summary';
 import { exportRoutes } from './routes/export';
 import { pushRoutes } from './routes/push';
+import { paymentsRoutes } from './routes/payments';
 import { runScheduled } from './push/scheduled';
 
 const app = new Hono<AppEnv>();
@@ -31,6 +32,7 @@ app.route('/api/bills', billsRoutes);
 app.route('/api/summary', summaryRoutes);
 app.route('/api', exportRoutes); // defines GET /export.csv
 app.route('/api/push', pushRoutes);
+app.route('/api/payments', paymentsRoutes);
 
 app.notFound((c) => {
   if (new URL(c.req.url).pathname.startsWith('/api/')) {

@@ -284,6 +284,7 @@ Same `.sheet` as the confirm sheet, pre-filled in edit mode (Amount, What, Categ
 2. **Defaults** — Currency, Language, Budget (same controls as setup; save on change via `PUT /api/settings`).
 3. **Categories** — `.chips` of `.pill.on`; tap → inline "Remove Dining? Entries keep their history as Other." confirm; "+ Add". Replacing via `PUT /api/categories`.
 4. **Notifications** (§8) — a master row "Notifications on this device" with a toggle (`.pill` ON/OFF style switch) → permission + subscribe. When the browser does not support push, show the reason ("This browser cannot receive notifications." / iOS not installed: "On iPhone, add Tally to your Home Screen first, then enable notifications." with a short how-to). When on: rows **Daily reminder** (toggle) + **Reminder time** (`<input type=time>`) + **Only if nothing was logged** (toggle) · **Budget alerts** (toggle; "At 50%, 80% and 100% of your budget") · **Weekly summary** (toggle; "Monday morning") · **Monthly report** (toggle; "First day of the month") · **Send a test notification** (`.btn`) · **Devices**: list of subscriptions (user agent summary, "this device" pill, trash to remove).
+4a. **Apple Pay** (§3.11) — **Review on Home** (`apple_pay.inbox`) and **Open Tally to confirm** (`apple_pay.open`) toggles. With either on: a "Working · last payment received …" line once the shortcut has been heard from, then three steps: add the shortcut ("Add shortcut" copies the person's link and opens `APPLE_PAY_SHORTCUT_URL`; without one, "Copy your Tally link" and the five build steps), the Transaction automation, a test payment. "Make a new link" replaces the key.
 5. **Account** — Email · Sign-in "With Google" · **Log out** (`.btn`) · **Delete account** (`.btn` with `--err` text; confirm by typing the email, which the server checks as well).
 6. **Install** — shown when not running standalone: Android/desktop: `.btn` "Install Tally" (uses the captured `beforeinstallprompt`); iOS: the Share → "Add to Home Screen" how-to.
 7. **About** — "Tally v{version}", link to the GitHub repo, link "Privacy policy →" to `/privacy`; "Design round 01" link to `/design/` is **not** shipped (design folder is not part of the build).
@@ -297,6 +298,14 @@ Same `.sheet` as the confirm sheet, pre-filled in edit mode (Amount, What, Categ
 - Keyboard: Enter sends in the composer; Escape closes sheets; sheets trap focus.
 - Accessibility: all icon buttons have `aria-label`s; the wave is `aria-hidden`; colour is never the only signal (text labels accompany orange states).
 - Multi-device: on `visibilitychange` → visible, refetch the current month and settings.
+
+### 3.11 Apple Pay (iOS Shortcuts)
+
+No web app can read Wallet or other apps' notifications, so an iOS Shortcuts "Transaction" automation hands each Apple Pay payment over: it runs the shared "Log to Tally" shortcut, which POSTs `{ merchant, amount }` to the person's link (`/api/payments/incoming/<key>`) and opens `open_url` from the answer when there is one. One shortcut serves both settings, so switching between them needs nothing on the phone; with both off the Worker answers `{ saved: false, open_url: null }` and nothing happens.
+
+- **Review on Home**: the payment is queued; Home (and the desktop Dashboard) shows "N Apple Pay payments to review", newest first, three then "Show all". A row opens the capture sheet; × dismisses it. Logging it removes it from the queue.
+- **Open Tally to confirm**: `open_url` is `/?pay=1&merchant&amount[&card][&at][&pid]` (`pid` when it was queued too). Home reads it once settings are in, clears it from the address, and opens the capture sheet; with the setting off it only toasts. iOS opens it in Safari, not the Home Screen app (Settings says so).
+- Either way the payment goes through the capture flow as text "`merchant amount`" with the source label "Apple Pay": the AI picks the category and description; the time is the payment's (the shortcut's `at`, else when it arrived); exactly one entry, never a bill, never a chat question.
 
 ## 4. Internationalisation (EN / FR)
 
@@ -391,6 +400,10 @@ request origin (else 403). `requireUser` middleware puts `{ id, email }` on `c.v
 | `GET /summary/months?from=YYYY-MM&to=YYYY-MM` | → `MonthsSummary` = `{ months: [{ month, total_cents, count, by_category: [{ category_id, name, total_cents, count, fixed_cents }] }] }`, every month of the range oldest first (empty months included), at most 24. Categories within a month sorted like `/summary`. |
 | `GET /summary?from&to&prev_from?&prev_to?` | → `Summary` = `{ from, to, total_cents, count, by_category: [{ category_id, name, total_cents, count, fixed_cents, prev_total_cents? }], by_day: [{ day, total_cents, count }], previous?: { total_cents, count } }`. Categories sorted by `total_cents` desc; uncategorised as `{ category_id: null, name: null }`. `fixed_cents`: the part of the row that is a fixed cost on its own (entries marked fixed, bills' payments). |
 | `GET /export.csv?from&to` | `text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="tally-<from>_<to>.csv"`. Header `date,time,amount,currency,description,category,note,source,id,home_amount,home_currency`; RFC 4180 quoting; amounts as `12.50` (`home_amount` empty while no rate is known); UTF-8 BOM. |
+| `POST /payments/incoming/:key` (or `POST /payments/incoming` with `Authorization: Bearer <key>`) | The shortcut; no session or Origin. `{ merchant (1..120), amount: string\|number, card?, at? (ISO; its wall-clock minute is kept) }` → `{ saved, open_url }` (201 when queued, else 200). Unknown or malformed key → 401. Queues only with `apple_pay.inbox`, at most 100 waiting (429). |
+| `GET /payments` | → `{ payments: [{ id, merchant, amount, card, occurred_at, created_at }] }`, newest first. |
+| `DELETE /payments/:id` | → 204 (logged or dismissed); 404 if not the user's. |
+| `GET /payments/link` · `POST /payments/link` · `DELETE /payments/link` | → `{ url, created_at, last_used_at }`; POST makes a new key (201), replacing the old; DELETE removes it (204). The key is stored as is so the link can be copied again: it can only hand over payments, never read data. |
 | `GET /push/vapid-public-key` | → `{ key }` (base64url of the 65-byte uncompressed P-256 public key). |
 | `GET /push/subscriptions` | → `{ subscriptions: [{ id, endpoint, user_agent, lang, tz, created_at, last_seen_at }] }`. |
 | `POST /push/subscribe` | `{ subscription: { endpoint, keys: { p256dh, auth } }, user_agent?, lang, tz }` → 200 `{ id }` (upsert on endpoint; re-subscribing updates keys/lang/tz/`last_seen_at`; an account keeps at most 10 devices, the least recently seen are dropped). |

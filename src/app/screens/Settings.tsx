@@ -1,6 +1,7 @@
 /** Settings (spec §3.8): AI keys and models, defaults, categories, notifications, account, install, about. */
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import type { Category, NotificationPrefs, PushSubscriptionRow } from '@shared/api';
+import type { ApplePayPrefs, Category, NotificationPrefs, PaymentLink, PushSubscriptionRow } from '@shared/api';
+import { APPLE_PAY_SHORTCUT_NAME, APPLE_PAY_SHORTCUT_URL } from '@shared/constants';
 import { toLocalDay } from '@shared/dates';
 import { formatAmount, parseAmount } from '@shared/money';
 import { version } from '../../../package.json';
@@ -45,6 +46,7 @@ export default function Settings() {
       <DefaultsSection />
       <CategoriesSection />
       <NotificationsSection />
+      <ApplePaySection />
       <AccountSection />
       <InstallSection />
       <Section title={t('settings.about')} id="set-about">
@@ -399,6 +401,149 @@ function NotificationsSection() {
             })}
           </ul>
         </>
+      ) : null}
+    </Section>
+  );
+}
+
+// ------------------------------------------------------------------ Apple Pay
+
+/**
+ * Apple Pay payments from an iOS Shortcuts automation. One shortcut serves both toggles: it sends
+ * every payment to the person's link, and Tally decides (queue it, open the app, or nothing). So
+ * setting up is: turn one on, "Add shortcut" (the link is copied for its one question), then the
+ * automation, step by step.
+ */
+function ApplePaySection() {
+  const prefs = settings.value?.apple_pay ?? { open: false, inbox: false };
+  const [link, setLink] = useState<PaymentLink | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [manual, setManual] = useState(false);
+  const anyOn = prefs.open || prefs.inbox;
+
+  // With either on, a link exists and is at hand: the copy must happen inside the tap, which on
+  // iPhone allows no waiting on the network first.
+  useEffect(() => {
+    if (!anyOn) return;
+    let live = true;
+    void (async () => {
+      try {
+        let l = await api.paymentLink();
+        if (!l.url) l = await api.newPaymentLink();
+        if (live) setLink(l);
+      } catch {
+        /* offline: the buttons wait for it */
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [anyOn]);
+
+  const save = (patch: Partial<ApplePayPrefs>) => void updateSettings({ apple_pay: patch }).catch(saveFailed);
+
+  const copy = async (url: string): Promise<boolean> => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const addShortcut = () => {
+    if (!link?.url) return;
+    void copy(link.url);
+    window.open(APPLE_PAY_SHORTCUT_URL, '_blank', 'noopener');
+  };
+
+  const renew = async () => {
+    setBusy(true);
+    try {
+      const l = await api.newPaymentLink();
+      setLink(l);
+      setCopied(false);
+      showToast({ text: t('pay.newLinkMade') });
+    } catch {
+      saveFailed();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Section title={t('pay.title')} id="set-applepay">
+      <p class="note pay-intro">{t('pay.intro')}</p>
+      <ul class="rows">
+        <li>
+          <span class="row-text">
+            <span class="n">{t('pay.inbox')}</span>
+            <span class="c">{t('pay.inboxHint')}</span>
+          </span>
+          <Toggle checked={prefs.inbox} label={t('pay.inbox')} onChange={(v) => save({ inbox: v })} />
+        </li>
+        <li>
+          <span class="row-text">
+            <span class="n">{t('pay.open')}</span>
+            <span class="c">{t('pay.openHint')}</span>
+          </span>
+          <Toggle checked={prefs.open} label={t('pay.open')} onChange={(v) => save({ open: v })} />
+        </li>
+      </ul>
+      {anyOn ? (
+        <div class="pay-setup">
+          {link?.last_used_at ? (
+            <p class="pay-working">
+              <span class="dot ok" /> {t('pay.working', { date: dayShortMonth(toLocalDay(new Date(link.last_used_at)), lang.value) })}
+            </p>
+          ) : null}
+          <div class="lbl">{t('pay.setup')}</div>
+          <ol class="pay-steps">
+            <li>
+              <span class="step-title">{t('pay.step1')}</span>
+              {APPLE_PAY_SHORTCUT_URL ? (
+                <>
+                  <span class="step-text">{t('pay.step1Text')}</span>
+                  <button type="button" class="btn primary pay-btn" disabled={!link?.url} onClick={addShortcut}>
+                    {t('pay.addShortcut')}
+                  </button>
+                </>
+              ) : (
+                <span class="step-text">{t('pay.step1Manual', { name: APPLE_PAY_SHORTCUT_NAME })}</span>
+              )}
+              <button type="button" class={`btn pay-btn${APPLE_PAY_SHORTCUT_URL ? '' : ' primary'}`} disabled={!link?.url} onClick={() => link?.url && void copy(link.url)}>
+                {copied ? t('pay.copied') : t('pay.copyLink')}
+              </button>
+              {!APPLE_PAY_SHORTCUT_URL || manual ? (
+                <ol class="pay-substeps">
+                  <li>{t('pay.manual1', { name: APPLE_PAY_SHORTCUT_NAME })}</li>
+                  <li>{t('pay.manual2')}</li>
+                  <li>{t('pay.manual3')}</li>
+                  <li>{t('pay.manual4')}</li>
+                  <li>{t('pay.manual5')}</li>
+                </ol>
+              ) : (
+                <button type="button" class="link pay-manual" onClick={() => setManual(true)}>
+                  {t('pay.byHand')}
+                </button>
+              )}
+            </li>
+            <li>
+              <span class="step-title">{t('pay.step2')}</span>
+              <span class="step-text">{t('pay.step2Text', { name: APPLE_PAY_SHORTCUT_NAME })}</span>
+            </li>
+            <li>
+              <span class="step-title">{t('pay.step3')}</span>
+              <span class="step-text">{t('pay.step3Text')}</span>
+            </li>
+          </ol>
+          {prefs.open ? <p class="note">{t('pay.openNote')}</p> : null}
+          <button type="button" class="link pay-renew" disabled={busy || !link?.url} onClick={() => void renew()}>
+            {t('pay.newLink')}
+          </button>
+        </div>
       ) : null}
     </Section>
   );

@@ -17,6 +17,8 @@ export interface SettingsRow {
   notif_budget: number;
   notif_weekly: number;
   notif_monthly: number;
+  pay_open: number;
+  pay_inbox: number;
   created_at: number;
   updated_at: number;
 }
@@ -46,6 +48,7 @@ export function settingsFromRow(r: SettingsRow): Settings {
       weekly: r.notif_weekly === 1,
       monthly: r.notif_monthly === 1,
     },
+    apple_pay: { open: r.pay_open === 1, inbox: r.pay_inbox === 1 },
     updated_at: r.updated_at,
   };
 }

@@ -96,7 +96,7 @@ function Source({ input, transcript, label, big }: { input: CaptureInput; transc
   if (input.mode === 'text') {
     return (
       <div class="source">
-        {label ? <div class="lbl you">{t('capture.youWrote')}</div> : null}
+        {label ? <div class="lbl you">{input.payment ? t('capture.applePay') : t('capture.youWrote')}</div> : null}
         <p class={`quote ink${big ? ' big-quote' : ''}`}>{input.text}</p>
       </div>
     );
