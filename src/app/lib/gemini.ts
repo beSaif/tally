@@ -205,6 +205,11 @@ async function mediaPart(kind: 'audio' | 'image', media: Media): Promise<Part> {
   return { kind, mimeType: media.mimeType, data: await blobToBase64(media.blob) };
 }
 
+/** A photo as a downscaled JPEG part (what the parse call sends too). */
+export async function imagePart(blob: Blob): Promise<Part> {
+  return mediaPart('image', await prepareImage(blob));
+}
+
 /** The recording as a 16 kHz WAV part (also what a separate transcriber is given). */
 export async function audioPart(blob: Blob): Promise<Part> {
   return mediaPart('audio', await prepareAudio(blob));

@@ -95,14 +95,15 @@ export default function ReportSummary({ title, comparedWith, summary, entries }:
     }
   };
 
-  const names = [...categoryNames.value, t('common.other')];
+  const names = categoryNames.value;
+  const exact = [t('common.other')];
   return (
     <section class="rp-summary" aria-live="polite">
       {state.kind === 'done' ? (
         <>
           <h2 class="lbl sec">{t('report.summaryLabel')}</h2>
           <p class="rp-summary-text">
-            {answerSegments(state.text, names).map((seg, i) =>
+            {answerSegments(state.text, names, exact).map((seg, i) =>
               seg.kind === 'text' ? seg.text : <span key={i} class={seg.kind === 'amount' ? 'mono' : 'acc'}>{seg.text}</span>,
             )}
           </p>

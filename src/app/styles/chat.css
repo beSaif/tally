@@ -78,8 +78,36 @@
   letter-spacing: -0.005em;
   line-height: 1.5;
   max-width: 92%;
-  white-space: pre-wrap; /* keeps the model's line breaks and "- " bullets */
   overflow-wrap: anywhere;
+}
+.answer.chat-answer p {
+  margin: 0;
+  white-space: pre-wrap; /* keeps the model's line breaks */
+}
+.answer.chat-answer p + *,
+.answer.chat-answer ul + * {
+  margin-top: 8px;
+}
+.answer.chat-answer ul {
+  margin: 0;
+  padding: 0;
+}
+.answer.chat-answer li {
+  position: relative;
+  padding-left: 18px;
+}
+.answer.chat-answer li + li {
+  margin-top: 4px;
+}
+.answer.chat-answer li::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 0.68em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink);
 }
 .chat-meta {
   margin-top: 6px;
@@ -198,4 +226,372 @@
 }
 .answer.chat-answer .acc {
   font-weight: 600;
+}
+.answer.chat-answer .mono {
+  white-space: nowrap;
+}
+
+/* ---- steps the assistant took (tools), live while thinking, folded under the answer ---- */
+.chat-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--mute);
+  line-height: 1.7;
+}
+.chat-steps li::before {
+  content: '✓ ';
+  color: var(--ok);
+}
+.chat-steps.live {
+  margin-bottom: 6px;
+}
+.chat-steps.live li.now::before {
+  content: '● ';
+  color: var(--acc);
+  animation: chat-pulse 1s ease-in-out infinite;
+}
+@keyframes chat-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+.chat-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.chat-steps-done summary {
+  cursor: pointer;
+  list-style: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.chat-steps-done summary::-webkit-details-marker {
+  display: none;
+}
+.chat-steps-done .chat-steps {
+  margin-top: 4px;
+}
+.answer.chat-answer.streaming > p:last-child::after,
+.answer.chat-answer.streaming > ul:last-child > li:last-child::after {
+  content: '▍';
+  color: var(--acc);
+  animation: chat-pulse 0.9s ease-in-out infinite;
+}
+
+/* ---- photo and voice in the conversation ---- */
+.chat-photo {
+  max-width: 62%;
+  max-height: 220px;
+  border-radius: var(--r-box);
+  border: 1px solid var(--line);
+  margin-bottom: 6px;
+  object-fit: cover;
+}
+.chat-voice-tag {
+  opacity: 0.7;
+  font-size: 12.5px;
+}
+.chat-att {
+  flex: none;
+  color: var(--mute);
+}
+.chat-voice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.chat-voice-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--acc);
+  flex: none;
+  animation: chat-pulse 1s ease-in-out infinite;
+}
+.chat-voice-txt {
+  flex: 1;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink2);
+}
+.chat-voice-err {
+  margin: 6px 4px 0;
+}
+
+/* ---- cards under an answer ---- */
+.ccards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 460px;
+  margin-top: 10px;
+}
+.ccard {
+  border: 1px solid var(--line);
+  border-radius: var(--r-box);
+  background: #fff;
+  padding: 12px 14px;
+}
+.ccard-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.ccard-lbl {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.ccard-head .mono,
+.ccard-val {
+  font-size: 13px;
+}
+.ccard-val {
+  color: var(--ink2);
+}
+.ccard-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ccard-rows li + li {
+  border-top: 1px solid var(--line);
+}
+.ccard-rows li.off {
+  opacity: 0.45;
+}
+.ccard-rows li.strike b {
+  text-decoration: line-through;
+}
+.ccard-row,
+.ccard-one {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 0;
+  text-align: left;
+}
+.ccard-row input[type='checkbox'] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border: 1.5px solid var(--mute);
+  border-radius: 6px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.ccard-row input[type='checkbox']:checked {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.ccard-row input[type='checkbox']:checked::after {
+  content: '';
+  width: 5px;
+  height: 10px;
+  margin-top: -2px;
+  border: solid var(--bg);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.ccard-row input[type='checkbox']:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.ccard-row input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+.ccard-what {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ccard-what b {
+  font-weight: 500;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ccard-what small {
+  color: var(--mute);
+  font-size: 12px;
+}
+.ccard-row .mono,
+.ccard-one .mono {
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.ccard-diff {
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+.ccard-diff s {
+  color: var(--mute);
+}
+.ccard-diff b {
+  font-weight: 600;
+}
+.ccard-none,
+.ccard-more {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--mute);
+}
+.ccard-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.ccard-foot .pill {
+  padding: 7px 14px;
+}
+.ccard-hint {
+  flex: 1;
+  font-size: 12px;
+  color: var(--mute);
+}
+.ccard-ok {
+  flex: 1;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ok);
+}
+.ccard-foot .err {
+  flex: 1;
+  font-size: 12.5px;
+}
+.ccard-action.pending {
+  border-color: var(--ink);
+}
+.ccard-action.cancelled,
+.ccard-action.undone {
+  opacity: 0.6;
+}
+.ccard-bars {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ccard-bars li {
+  padding: 8px 0;
+}
+.ccard-bars li:last-child {
+  border-bottom: 0;
+}
+.ccard-cols {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 150px;
+  margin-top: 8px;
+}
+.ccard-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+}
+.ccard-colbar {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--line);
+  border-radius: 4px 4px 0 0;
+}
+.ccard-colbar .fill {
+  width: 100%;
+  border-radius: 4px 4px 0 0;
+  transition: height 0.3s ease;
+}
+.ccard-col.on .ccard-colbar {
+  background: var(--paper);
+}
+.ccard-col.on .ccard-coll {
+  color: var(--ink);
+}
+.ccard-coll {
+  height: 14px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: var(--mute);
+  text-align: center;
+  white-space: nowrap;
+  overflow: visible;
+}
+.ccard-cols.many .ccard-coll {
+  text-align: left;
+}
+.ccard-link {
+  align-self: flex-start;
+  padding: 9px 14px;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  font-size: 14px;
+  background: #fff;
+}
+.ccard-memory p {
+  margin: 4px 0 6px;
+  font-size: 14px;
+}
+.ccard-memory.undone p {
+  text-decoration: line-through;
+  color: var(--mute);
+}
+
+/* ---- earlier chats ---- */
+.chat-hist {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.chat-hist li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.chat-hist-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 0;
+  text-align: left;
+}
+.chat-hist-open b {
+  font-weight: 500;
+  font-size: 14.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-hist-open small,
+.chat-hist-empty {
+  color: var(--mute);
+  font-size: 12.5px;
 }

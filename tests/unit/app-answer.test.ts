@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerSegments } from '@app/lib/answer';
+import { answerBlocks, answerSegments } from '@app/lib/answer';
 
 const CATS = ['Groceries', 'Dining', 'Health', 'Health care', 'Santé'];
 
@@ -31,7 +31,27 @@ describe('answerSegments (design C.3)', () => {
     expect(answerSegments('Health care cost 80.00', CATS)[0]).toEqual({ text: 'Health care', kind: 'category' });
   });
 
+  it('matches an exact name only with its capital, so "other" in prose stays plain', () => {
+    const cats = (s: string) => answerSegments(s, CATS, ['Other']).filter((x) => x.kind === 'category').map((x) => x.text);
+    expect(cats('more than any other day')).toEqual([]);
+    expect(cats('Other came to 12.00')).toEqual(['Other']);
+  });
+
   it('returns the text untouched when nothing matches', () => {
     expect(answerSegments('Nothing to say.', CATS)).toEqual([{ text: 'Nothing to say.', kind: 'text' }]);
+  });
+});
+
+describe('answerBlocks', () => {
+  it('turns "- " lines into a list and keeps paragraphs apart', () => {
+    expect(answerBlocks('Dining leads.\n- Team dinner 118.50\n- Coffee 4.50 a day\n\nKeep the weekly shop.')).toEqual([
+      { kind: 'p', text: 'Dining leads.' },
+      { kind: 'ul', items: ['Team dinner 118.50', 'Coffee 4.50 a day'] },
+      { kind: 'p', text: 'Keep the weekly shop.' },
+    ]);
+  });
+
+  it('keeps single line breaks inside a paragraph, and a dash in a sentence is not a bullet', () => {
+    expect(answerBlocks('One\ntwo - three')).toEqual([{ kind: 'p', text: 'One\ntwo - three' }]);
   });
 });

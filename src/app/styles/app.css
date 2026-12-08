@@ -1874,6 +1874,26 @@ body.has-sheet .toast {
   min-width: 0;
 }
 
+/* Settings → Chat memory */
+.memory-list {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.memory-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.memory-list li span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* ---------- Apple Pay ---------- */
 .home .pay-card {
   margin-top: 24px;

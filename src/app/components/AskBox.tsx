@@ -111,7 +111,8 @@ export default function AskBox({ periodLabel, range, summary }: { periodLabel: s
     }
   };
 
-  const names = [...categoryNames.value, t('common.other')];
+  const names = categoryNames.value;
+  const exact = [t('common.other')];
 
   return (
     <div class="ask">
@@ -127,7 +128,7 @@ export default function AskBox({ periodLabel, range, summary }: { periodLabel: s
           ) : null}
           {state.kind === 'answer' ? (
             <p class="answer">
-              {answerSegments(state.text, names).map((seg, i) =>
+              {answerSegments(state.text, names, exact).map((seg, i) =>
                 seg.kind === 'text' ? seg.text : <span key={i} class={seg.kind === 'amount' ? 'mono' : 'acc'}>{seg.text}</span>,
               )}
             </p>

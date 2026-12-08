@@ -15,12 +15,14 @@ interface Match {
   kind: 'amount' | 'category';
 }
 
-function firstCategory(text: string, names: readonly string[]): Match | null {
+function firstCategory(text: string, names: readonly string[], exact: readonly string[]): Match | null {
   let best: Match | null = null;
-  for (const raw of names) {
+  for (const raw of [...names, ...exact]) {
     const name = raw.trim();
     if (!name) continue;
-    const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(name)}(?![\\p{L}\\p{N}])`, 'iu');
+    // Names that are also everyday words ("Other") only count with their capital.
+    const flags = exact.includes(raw) ? 'u' : 'iu';
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(name)}(?![\\p{L}\\p{N}])`, flags);
     const m = re.exec(text);
     if (!m) continue;
     const start = m.index;
@@ -31,13 +33,13 @@ function firstCategory(text: string, names: readonly string[]): Match | null {
   return best;
 }
 
-export function answerSegments(text: string, categoryNames: readonly string[]): AnswerSegment[] {
+export function answerSegments(text: string, categoryNames: readonly string[], exactNames: readonly string[] = []): AnswerSegment[] {
   const matches: Match[] = [];
   for (const m of text.matchAll(AMOUNT)) {
     const start = m.index ?? 0;
     matches.push({ start, end: start + m[0].length, kind: 'amount' });
   }
-  const cat = firstCategory(text, categoryNames);
+  const cat = firstCategory(text, categoryNames, exactNames);
   if (cat && !matches.some((m) => cat.start < m.end && m.start < cat.end)) matches.push(cat);
   matches.sort((a, b) => a.start - b.start);
 
@@ -50,4 +52,28 @@ export function answerSegments(text: string, categoryNames: readonly string[]): 
   }
   if (pos < text.length) out.push({ text: text.slice(pos), kind: 'text' });
   return out;
+}
+
+/** Splits an answer into paragraphs and "- " bullet lists. */
+export type AnswerBlock = { kind: 'p'; text: string } | { kind: 'ul'; items: string[] };
+
+export function answerBlocks(text: string): AnswerBlock[] {
+  const out: AnswerBlock[] = [];
+  for (const line of text.split('\n')) {
+    const bullet = /^\s*[-•*]\s+(.*)$/.exec(line);
+    const last = out[out.length - 1];
+    if (bullet) {
+      if (last?.kind === 'ul') last.items.push(bullet[1] ?? '');
+      else out.push({ kind: 'ul', items: [bullet[1] ?? ''] });
+    } else if (!line.trim()) {
+      if (last?.kind === 'p' && last.text) out.push({ kind: 'p', text: '' });
+    } else if (last?.kind === 'p' && last.text) {
+      last.text += `\n${line}`;
+    } else if (last?.kind === 'p') {
+      last.text = line;
+    } else {
+      out.push({ kind: 'p', text: line });
+    }
+  }
+  return out.filter((b) => b.kind === 'ul' || b.text);
 }

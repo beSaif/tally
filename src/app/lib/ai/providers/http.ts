@@ -221,3 +221,76 @@ export function base64ToBlob(base64: string, type: string): Blob {
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return new Blob([bytes], { type });
 }
+
+// ---------------------------------------------------------------- streaming
+
+/** One server-sent event: its `event:` name ('' when none) and its `data:` lines joined. */
+export type SseEvent = { event: string; data: string };
+
+/** Splits SSE text into events; returns the events and what is left of an unfinished one. */
+export function splitSse(buffer: string): { events: SseEvent[]; rest: string } {
+  const events: SseEvent[] = [];
+  const blocks = buffer.replace(/\r\n?/g, '\n').split('\n\n');
+  const rest = blocks.pop() ?? '';
+  for (const block of blocks) {
+    let event = '';
+    const data: string[] = [];
+    for (const line of block.split('\n')) {
+      if (line.startsWith('event:')) event = line.slice(6).trim();
+      else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
+    }
+    if (data.length) events.push({ event, data: data.join('\n') });
+  }
+  return { events, rest };
+}
+
+/**
+ * Like requestJson, for a streamed answer: a failed status is handled the same way (with the same
+ * one retry); a 2xx body is read as server-sent events, each handed to `onEvent` as it arrives.
+ */
+export async function requestStream(
+  url: string,
+  init: RequestInit,
+  ctx: PostContext,
+  onEvent: (e: SseEvent) => void,
+  retry?: (status: number, body: string) => RequestInit | undefined,
+): Promise<void> {
+  let current = init;
+  for (let attempt = 1; ; attempt++) {
+    throwIfAborted(ctx.signal, ctx.provider);
+    const res = await send(url, current, ctx.signal, ctx.provider);
+    if (!res.ok) {
+      const text = await readBody(res, ctx.signal, ctx.provider);
+      const next = attempt === 1 ? retry?.(res.status, text) : undefined;
+      if (next) {
+        current = next;
+        continue;
+      }
+      throw ctx.fail(res.status, text);
+    }
+    let buffer = '';
+    const feed = (chunk: string, end: boolean) => {
+      const { events, rest } = splitSse(buffer + chunk + (end ? '\n\n' : ''));
+      buffer = rest;
+      for (const e of events) onEvent(e);
+    };
+    try {
+      const reader = res.body?.getReader();
+      if (!reader) {
+        feed(await res.text(), true);
+        return;
+      }
+      const decoder = new TextDecoder();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        feed(decoder.decode(value, { stream: true }), false);
+      }
+      feed(decoder.decode(), true);
+      return;
+    } catch (err) {
+      if (err instanceof AiError) throw err;
+      throw transportError(err, ctx.signal, ctx.provider);
+    }
+  }
+}

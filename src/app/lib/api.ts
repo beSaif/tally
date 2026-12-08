@@ -18,6 +18,8 @@ import type {
   DeleteAccountInput,
   Entry,
   EntryPatch,
+  Memory,
+  MemoryInput,
   MonthsSummary,
   ErrorCode,
   NewBill,
@@ -175,6 +177,10 @@ export const api = {
   deletePaymentLink: () => request<void>('DELETE', '/payments/link'),
 
   // ---- push ----
+  memories: (opts?: RequestOptions) => request<{ memories: Memory[] }>('GET', '/memories', undefined, opts),
+  addMemory: (body: MemoryInput) => request<{ memory: Memory }>('POST', '/memories', body),
+  deleteMemory: (id: string) => request<void>('DELETE', `/memories/${encodeURIComponent(id)}`),
+
   vapidKey: () => request<{ key: string }>('GET', '/push/vapid-public-key'),
   pushSubscriptions: () => request<{ subscriptions: PushSubscriptionRow[] }>('GET', '/push/subscriptions'),
   pushSubscribe: (body: PushSubscriptionInput) => request<{ id: string }>('POST', '/push/subscribe', body),

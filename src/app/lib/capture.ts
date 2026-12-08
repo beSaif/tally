@@ -223,7 +223,7 @@ function toDraft(p: ParsedEntry): Draft {
 }
 
 /** Who can turn speech into text when the fast model cannot hear: its own provider first, then Gemini, then OpenAI. */
-function pickTranscriber(fastProvider: ProviderId): { provider: ProviderId; key: string } | null {
+export function pickTranscriber(fastProvider: ProviderId): { provider: ProviderId; key: string } | null {
   for (const provider of [fastProvider, 'gemini', 'openai'] as const) {
     const key = aiKeys.value[provider];
     if (key && canTranscribe(provider)) return { provider, key };
