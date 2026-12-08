@@ -222,7 +222,7 @@ test('overview (A.3 + C.3): month, week, year, previous periods, deltas, ask', a
   gemini.hold();
   await page.getByLabel('Ask your data').fill('Where did most of my money go this month?');
   await page.getByRole('button', { name: 'Ask', exact: true }).click();
-  await expect(page.getByRole('status', { name: 'Gemini is thinking' })).toBeVisible();
+  await expect(page.getByRole('status', { name: 'Thinking' })).toBeVisible();
   await shot(page, 'screen-overview-ask-thinking', { fullPage: true });
   gemini.release();
   await expect(page.locator('.answer')).toHaveText('You spent 1 284.60 CHF. Groceries led at 32%.');
@@ -258,7 +258,10 @@ test('settings: every section', async ({ page }) => {
   const account = await designAccount(page);
   await page.goto('/settings');
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
-  await expect(page.locator('.key-value')).toHaveText('AIza••••••Qx4');
+  // Each provider's key: Gemini's set (only its last four shown), the others to add.
+  const geminiRow = page.locator('.ai-keys li', { hasText: 'Google Gemini' });
+  await expect(geminiRow).toContainText('•••• gQx4');
+  await expect(page.locator('.ai-keys li').filter({ has: page.getByText('OpenAI', { exact: true }) })).toContainText('Not set');
   await expect(page.getByLabel('Budget')).toHaveValue('2 000.00');
   await expect(page.getByText(account.email)).toBeVisible();
   await shot(page, 'screen-settings');
@@ -273,10 +276,10 @@ test('settings: every section', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Fun', exact: true })).toHaveCount(0);
 
   // Change the key: the same live check as setup.
-  await page.getByRole('button', { name: 'Change', exact: true }).first().click();
-  await page.getByLabel('Google AI Studio API key').fill('AIza-wrong-key-123456789');
-  await expect(page.getByRole('status').filter({ hasText: 'Key rejected by Google' })).toBeVisible();
-  await page.getByRole('heading', { name: 'Gemini' }).scrollIntoViewIfNeeded();
+  await geminiRow.getByRole('button', { name: 'Change', exact: true }).click();
+  await page.getByLabel('Google Gemini API key').fill('AIza-wrong-key-123456789');
+  await expect(page.getByRole('status').filter({ hasText: 'Key rejected by the provider' })).toBeVisible();
+  await page.getByRole('heading', { name: 'AI' }).scrollIntoViewIfNeeded();
   await shot(page, 'screen-settings-key-change');
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 
@@ -296,31 +299,27 @@ test('settings: every section', async ({ page }) => {
   expect((await page.request.get('/api/auth/me')).status()).toBe(401);
 });
 
-test('settings: the key is checked once when shown and once per model edit, never per keystroke', async ({ page }) => {
+test('settings: a saved key is not checked again; a new one is checked once typing pauses, never per keystroke', async ({ page }) => {
   const { gemini } = await prepare(page, { withKey: true });
   await signUp(page, { settings: { setup_complete: true } });
   await page.goto('/settings');
-  const checked = () => gemini.requests.filter((r) => r.method === 'GET').map((r) => decodeURIComponent(new URL(r.url).pathname.split('/models/')[1] ?? ''));
+  // A key check asks for one model; the model pickers' list (GET …/models) is not a check.
+  const checked = () =>
+    gemini.requests
+      .filter((r) => r.method === 'GET')
+      .map((r) => decodeURIComponent(new URL(r.url).pathname.split('/models/')[1] ?? ''))
+      .filter(Boolean);
   const status = (text: string) => page.getByRole('status').filter({ hasText: text });
+  await expect(page.locator('.ai-keys li', { hasText: 'Google Gemini' })).toContainText('•••• gQx4');
+  expect(checked()).toEqual([]);
+
+  // Changing the key: typed one character at a time, it is checked once, after the pause.
+  await page.locator('.ai-keys li', { hasText: 'Google Gemini' }).getByRole('button', { name: 'Change', exact: true }).click();
+  await page.getByLabel('Google Gemini API key').pressSequentially(TEST_KEY, { delay: 20 });
   await expect(status('Key works · gemini-2.5-flash')).toBeVisible();
   expect(checked()).toEqual(['gemini-2.5-flash']);
-
-  // A saved model change checks the saved key again, once.
-  const model = page.getByLabel('Model', { exact: true });
-  await model.fill('gemini-2.5-pro');
-  await model.press('Enter');
-  await expect(status('Key works · gemini-2.5-pro')).toBeVisible();
-  expect(checked()).toEqual(['gemini-2.5-flash', 'gemini-2.5-pro']);
-
-  // Typing a model while changing the key re-checks the new key once typing pauses.
-  await page.getByRole('button', { name: 'Change', exact: true }).first().click();
-  await page.getByLabel('Google AI Studio API key').fill(TEST_KEY);
-  await expect(status('Key works · gemini-2.5-pro')).toBeVisible();
-  const before = checked().length;
-  await model.fill('');
-  await model.pressSequentially('gemini-2.5-flash-lite', { delay: 30 });
-  await expect(status('Key works · gemini-2.5-flash-lite')).toBeVisible();
-  expect(checked().slice(before)).toEqual(['gemini-2.5-flash-lite']);
+  await page.getByRole('button', { name: 'Save key' }).click();
+  await expect(page.locator('.ai-keys li', { hasText: 'Google Gemini' })).toContainText('•••• gQx4');
 });
 
 test('setup (00.1, 00.2), sign-in and privacy screens', async ({ page }) => {
@@ -353,9 +352,9 @@ test('setup (00.1, 00.2), sign-in and privacy screens', async ({ page }) => {
   await page.getByRole('link', { name: 'Continue with Google' }).click();
   await expect(page.getByText('Step 01 / 02')).toBeVisible();
   await shot(page, 'screen-setup-key-empty');
-  await page.getByLabel('Google AI Studio API key').fill(TEST_KEY);
-  await page.getByLabel('Google AI Studio API key').blur();
-  await expect(page.getByRole('button', { name: 'Google AI Studio API key' })).toHaveText('AIza••••••••••••••Qx4');
+  await page.getByLabel('Google Gemini API key').fill(TEST_KEY);
+  await page.getByLabel('Google Gemini API key').blur();
+  await expect(page.getByRole('button', { name: 'Google Gemini API key' })).toHaveText('AIza••••••••••••••Qx4');
   await shot(page, 'screen-setup-key-ok');
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel('Budget').fill('2000');

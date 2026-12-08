@@ -35,12 +35,12 @@ test('voice: tap the mic, Stop & send, then confirm (A.2)', async ({ page }) => 
 
   gemini.hold();
   await sheet.getByRole('button', { name: 'Stop & send' }).click();
-  await expect(sheet.getByText('Gemini is listening…')).toBeVisible();
+  await expect(sheet.getByText('Listening…')).toBeVisible();
   await expect(sheet.locator('.skeleton')).toBeVisible();
   await shot(page, 'capture-04-thinking-voice');
   gemini.release();
 
-  await expect(sheet.getByText('Gemini parsed')).toBeVisible();
+  await expect(sheet.getByText('Parsed by AI')).toBeVisible();
   await expect(sheet.locator('.quote')).toHaveText(`“${VOICE_TRANSCRIPT}”`);
   await expect(sheet.locator('.kv .amount')).toHaveText('21.00 CHF');
   await expect(sheet.getByText('Dinner, Bains des Pâquis')).toBeVisible();
@@ -83,7 +83,7 @@ test('voice: Cancel drops the note, and a press held down still waits for Stop &
   await page.waitForTimeout(600);
   await expect(sheet.getByText(/Listening/)).toBeVisible();
   await sheet.getByRole('button', { name: 'Stop & send' }).click();
-  await expect(sheet.getByText('Gemini parsed')).toBeVisible();
+  await expect(sheet.getByText('Parsed by AI')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
 });
@@ -93,7 +93,7 @@ test('text: thinking, one entry, edit and cancel, save; Escape and the focus tra
   const sheet = sheetOf(page);
   gemini.hold();
   await logText(page, 'Dinner at Bains des Pâquis with Léa, 42 francs, we split it');
-  await expect(sheet.getByText('Gemini is reading…')).toBeVisible();
+  await expect(sheet.getByText('Reading…')).toBeVisible();
   await shot(page, 'capture-07-thinking-text');
   // × cancels the request; the typed text stays in the composer.
   await sheet.getByRole('button', { name: 'Close' }).click();
@@ -102,7 +102,7 @@ test('text: thinking, one entry, edit and cancel, save; Escape and the focus tra
   await expect(composer(page)).toHaveValue('Dinner at Bains des Pâquis with Léa, 42 francs, we split it');
 
   await composer(page).press('Enter');
-  await expect(sheet.getByText('Gemini parsed')).toBeVisible();
+  await expect(sheet.getByText('Parsed by AI')).toBeVisible();
   await expect(sheet.getByText('You wrote')).toBeVisible();
   await expect(composer(page)).toHaveValue('');
   await shot(page, 'capture-08-text-single');
@@ -168,7 +168,13 @@ test('batch: three entries, untick one, edit all, log two (C.2)', async ({ page 
 test('editing with the keyboard up: the sheet fits above it, scrolls, and the page stays put', async ({ page }) => {
   await home(page);
   const sheet = sheetOf(page);
-  await page.evaluate(() => window.scrollTo(0, 200));
+  // Home is short now that the full list has its own page: make room to scroll, so the test can
+  // tell whether the sheet lets the page move underneath it.
+  await page.evaluate(() => {
+    document.body.style.minHeight = '2000px';
+    window.scrollTo(0, 200);
+  });
+  expect(await page.evaluate(() => window.scrollY)).toBe(200);
   await logText(page, BATCH_TEXT);
   await sheet.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(sheet.getByLabel('Amount').first()).toBeVisible();
@@ -211,7 +217,7 @@ test('photo: a receipt picture, thumbnail while reading, then save', async ({ pa
   const sheet = sheetOf(page);
   gemini.hold();
   await page.locator('input[type=file]').setInputFiles(await receiptPicture(page));
-  await expect(sheet.getByText('Gemini is reading…')).toBeVisible();
+  await expect(sheet.getByText('Reading…')).toBeVisible();
   await expect(sheet.locator('img.thumb')).toBeVisible();
   await shot(page, 'capture-13-thinking-photo');
   gemini.release();
@@ -243,27 +249,27 @@ test('errors: quota, rejected key, no connection, unreadable answer, offline sav
 
   gemini.failNext(429, 'Resource has been exhausted (e.g. check quota).');
   await logText(page, 'coffee 4');
-  await expect(sheet.getByRole('alert')).toHaveText("Gemini's free tier is out of requests for now. Try again in a minute.");
+  await expect(sheet.getByRole('alert')).toHaveText('The AI provider is out of requests for now. Try again in a minute.');
   await shot(page, 'capture-16-error-quota');
   await sheet.getByRole('button', { name: 'Try again' }).click();
-  await expect(sheet.getByText('Gemini parsed')).toBeVisible();
+  await expect(sheet.getByText('Parsed by AI')).toBeVisible();
   await page.keyboard.press('Escape');
 
   gemini.dropNext();
   await composer(page).press('Enter');
-  await expect(sheet.getByRole('alert')).toHaveText('No connection to Gemini.');
+  await expect(sheet.getByRole('alert')).toHaveText('No connection to the AI provider.');
   await shot(page, 'capture-17-error-network');
   await sheet.getByRole('button', { name: 'Close' }).click();
   await expect(composer(page)).toHaveValue('coffee 4');
 
   gemini.answerNext('Sorry, I cannot help with that.');
   await composer(page).press('Enter');
-  await expect(sheet.getByRole('alert')).toHaveText('Gemini answered something I could not read.');
+  await expect(sheet.getByRole('alert')).toHaveText('The AI answered something I could not read.');
   await sheet.getByRole('button', { name: 'Close' }).click();
 
   // Saving while offline keeps the sheet open with the error line.
   await composer(page).press('Enter');
-  await expect(sheet.getByText('Gemini parsed')).toBeVisible();
+  await expect(sheet.getByText('Parsed by AI')).toBeVisible();
   await context.setOffline(true);
   await sheet.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(sheet.getByRole('alert')).toHaveText('Could not save. Try again.');
@@ -275,7 +281,7 @@ test('errors: quota, rejected key, no connection, unreadable answer, offline sav
 
   gemini.failNext(400, 'API key not valid. Please pass a valid API key.', 'API_KEY_INVALID');
   await logText(page, 'coffee 4');
-  await expect(sheet.getByRole('alert')).toHaveText('Gemini rejected your key. Check it in Settings.');
+  await expect(sheet.getByRole('alert')).toHaveText('The AI provider rejected your key. Check it in Settings.');
   await shot(page, 'capture-19-error-key');
   await sheet.getByRole('link', { name: 'Open Settings →' }).click();
   await expect(page).toHaveURL(/\/settings$/);

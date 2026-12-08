@@ -47,13 +47,13 @@ test('sign in, log, edit, delete, overview, export, ask, notifications, log out 
   await expect(page.getByText('Step 01 / 02')).toBeVisible();
   const cont = page.getByRole('button', { name: 'Continue' });
   await expect(cont).toBeDisabled();
-  await page.getByLabel('Google AI Studio API key').fill('AIza-wrong-key-123456789');
-  await expect(page.getByRole('status').filter({ hasText: 'Key rejected by Google' })).toBeVisible();
+  await page.getByLabel('Google Gemini API key').fill('AIza-wrong-key-123456789');
+  await expect(page.getByRole('status').filter({ hasText: 'Key rejected by the provider' })).toBeVisible();
   await expect(cont).toBeDisabled();
   await page.evaluate((key) => navigator.clipboard.writeText(key), TEST_KEY);
   await page.getByRole('button', { name: 'Paste' }).click();
   await expect(page.getByText(`Key works · ${DEFAULT_MODEL}`)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Google AI Studio API key' })).toHaveText('AIza••••••••••••••Qx4');
+  await expect(page.getByRole('button', { name: 'Google Gemini API key' })).toHaveText('AIza••••••••••••••Qx4');
   await cont.click();
 
   // ---- setup, step 2: defaults
@@ -83,7 +83,7 @@ test('sign in, log, edit, delete, overview, export, ask, notifications, log out 
   // ---- text log, one entry
   await logText(page, 'Coffee 4.50');
   const sheet = page.getByRole('dialog', { name: 'New expense' });
-  await expect(sheet.getByText('Gemini parsed')).toBeVisible();
+  await expect(sheet.getByText('Parsed by AI')).toBeVisible();
   await expect(sheet.locator('.kv .amount')).toHaveText('4.50 CHF');
   await expect(composer(page)).toHaveValue('');
   await sheet.getByRole('button', { name: 'Save', exact: true }).click();

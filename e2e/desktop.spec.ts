@@ -134,7 +134,7 @@ test('typed capture shows a centred dialog', async ({ page }) => {
   await composer(page).fill('coffee 4');
   await composer(page).press('Enter');
   const sheet = page.getByRole('dialog', { name: 'New expense' });
-  await expect(sheet.getByText('Gemini parsed')).toBeVisible();
+  await expect(sheet.getByText('Parsed by AI')).toBeVisible();
   await page.waitForTimeout(400);
   const box = (await sheet.boundingBox())!;
   const vp = page.viewportSize()!;

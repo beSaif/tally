@@ -38,7 +38,7 @@ test('switching to French in Settings translates every screen', async ({ page })
   await page.getByLabel('Décrivez une dépense').fill('café 3.80');
   await page.getByLabel('Décrivez une dépense').press('Enter');
   const sheet = page.getByRole('dialog', { name: 'Nouvelle dépense' });
-  await expect(sheet.getByText('Lu par Gemini')).toBeVisible();
+  await expect(sheet.getByText('Lu par l’IA')).toBeVisible();
   await expect(sheet.getByText('Montant')).toBeVisible();
   await expect(sheet.getByText('Aujourd’hui, 20:14')).toBeVisible();
   await shot(page, 'fr-capture-result');
@@ -91,7 +91,7 @@ test.describe('a French device', () => {
 
     await expect(page.getByRole('heading', { name: /Apportez/ })).toBeVisible();
     await expect(page.getByText('Étape 01 / 02')).toBeVisible();
-    await page.getByLabel('Clé API Google AI Studio').fill(TEST_KEY);
+    await page.getByLabel('Clé API Google Gemini').fill(TEST_KEY);
     await expect(page.getByText(`La clé fonctionne · ${DEFAULT_MODEL}`)).toBeVisible();
     await shot(page, 'fr-setup-key');
     await page.getByRole('button', { name: 'Continuer' }).click();
