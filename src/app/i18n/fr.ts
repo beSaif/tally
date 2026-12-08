@@ -85,6 +85,8 @@ export const fr: Dict = {
   // ---- home ----
   'home.spent': 'Dépensé ce mois-ci',
   'home.ofBudget': '{pct} % de {budget}',
+  'home.keyFixed': 'Fixe {amount}',
+  'home.keyDaily': 'Courant {amount}',
   'home.daysLeft_one': '{count} jour restant',
   'home.daysLeft_other': '{count} jours restants',
   'home.lastDay': 'Dernier jour',

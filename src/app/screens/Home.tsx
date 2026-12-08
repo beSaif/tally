@@ -10,10 +10,10 @@ import { allowance } from '../lib/allowance';
 import { latestEntries } from '../lib/allowance-view';
 import { capture, composerFocusRequest } from '../lib/capture';
 import { loadSuggestions, syncBills } from '../lib/bills';
-import { monthKeyOf, sumCents } from '../lib/format';
+import { fixedCents, monthKeyOf, sumCents } from '../lib/format';
 import { offerInstallOnce } from '../lib/install';
 import { freshIds, loadCurrentMonth, months } from '../lib/ledger';
-import { currency, settings } from '../lib/store';
+import { categories, currency, settings } from '../lib/store';
 import { today as todaySignal } from '../lib/today';
 import { onAppVisible } from '../lib/visible';
 import { linkTo, route, setQuery } from '../router';
@@ -77,7 +77,7 @@ export default function Home() {
     <main class={`screen screen--list home${capture.value.kind !== 'idle' ? ' capturing' : ''}`}>
       <AppTopline view="ledger" />
 
-      <Hero totalCents={total} budgetCents={hasBudget ? budget : null} currency={currency.value} today={today} />
+      <Hero totalCents={total} fixedCents={fixedCents(entries, categories.value)} budgetCents={hasBudget ? budget : null} currency={currency.value} today={today} />
       {hasBudget ? (
         a ? (
           <WeekBottles a={a} onExplain={() => setExplaining(true)} />

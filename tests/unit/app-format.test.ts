@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Entry } from '@shared/api';
 import {
+  fixedCents,
   amountInputValue,
   dayLabel,
   deltaPercent,
@@ -107,6 +108,14 @@ describe('overview maths', () => {
       { name: 'Other', totalCents: 100 },
     ]);
     expect(totalsByCategory([])).toEqual([]);
+  });
+
+  it('counts as fixed what is marked, paid a bill or sits in a fixed category, at its home amount', () => {
+    const e = (over: Partial<Entry>) => ({ amount_cents: 1000, home_cents: 1000, fixed: false, bill_id: null, category_id: 'food', ...over });
+    const cats = [{ id: 'rent', fixed: true }, { id: 'food', fixed: false }];
+    const entries = [e({}), e({ fixed: true, amount_cents: 38_000, home_cents: 38_000 }), e({ bill_id: 'b' }), e({ category_id: 'rent', amount_cents: 500, home_cents: 450 }), e({ category_id: null })];
+    expect(fixedCents(entries, cats)).toBe(38_000 + 1000 + 450);
+    expect(fixedCents([e({})], cats)).toBe(0);
   });
 
   it('counts the days and months of a period that have started', () => {

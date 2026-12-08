@@ -271,6 +271,35 @@ button.link {
 }
 .hero .track {
   margin-top: 6px;
+  display: flex;
+}
+/* Fixed costs first, in grey; day-to-day after them in ink. */
+.hero .fill.fixed {
+  background: var(--faint);
+}
+.track-key {
+  display: flex;
+  gap: 14px;
+  margin-top: 8px;
+  font-family: var(--mono);
+  font-feature-settings: 'tnum' 1;
+  font-size: 11px;
+  color: var(--mute);
+}
+.track-key .k::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+.track-key .k.fixed::before {
+  background: var(--faint);
+}
+.track-key .k.daily.acc::before {
+  background: var(--acc);
 }
 .entries li.row-btn {
   -webkit-tap-highlight-color: rgba(0, 0, 0, 0.03);

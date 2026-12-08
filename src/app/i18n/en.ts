@@ -84,6 +84,8 @@ export const en = {
   // ---- home ----
   'home.spent': 'Spent this month',
   'home.ofBudget': '{pct}% of {budget}',
+  'home.keyFixed': 'Fixed {amount}',
+  'home.keyDaily': 'Day-to-day {amount}',
   'home.daysLeft_one': '{count} day left',
   'home.daysLeft_other': '{count} days left',
   'home.lastDay': 'Last day',

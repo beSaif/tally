@@ -144,6 +144,18 @@ export function sumCents(entries: ReadonlyArray<{ amount_cents: number; home_cen
   return entries.reduce((s, e) => s + spentCents(e), 0);
 }
 
+/**
+ * What of these entries is a fixed cost, as the weekly allowance and Analytics count it: marked
+ * fixed, a bill's payment, or in a category flagged fixed.
+ */
+export function fixedCents(
+  entries: ReadonlyArray<{ amount_cents: number; home_cents: number | null; fixed?: boolean; bill_id: string | null; category_id: string | null }>,
+  categories: ReadonlyArray<{ id: string; fixed?: boolean }>,
+): number {
+  const fixedIds = new Set(categories.filter((c) => c.fixed === true).map((c) => c.id));
+  return entries.reduce((s, e) => (e.fixed || e.bill_id !== null || (e.category_id !== null && fixedIds.has(e.category_id)) ? s + spentCents(e) : s), 0);
+}
+
 /** Totals per category name, largest first, like the summary's by_category (null: uncategorised). */
 export function totalsByCategory(
   entries: ReadonlyArray<{ category_name: string | null; amount_cents: number; home_cents: number | null }>,

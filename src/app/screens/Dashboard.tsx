@@ -16,9 +16,9 @@ import { api, isAbortError } from '../lib/api';
 import { bills, loadSuggestions, nextLabel, syncBills } from '../lib/bills';
 import { capture, composerFocusRequest } from '../lib/capture';
 import { cumulative, projectMonth, upcomingBills } from '../lib/dashboard';
-import { arrowPercent, comparedLabel, deltaPercent, elapsedDays, monthLongYear, sumCents } from '../lib/format';
+import { arrowPercent, comparedLabel, deltaPercent, elapsedDays, fixedCents, monthLongYear, sumCents } from '../lib/format';
 import { freshIds, loadCurrentMonth, months } from '../lib/ledger';
-import { currency, settings } from '../lib/store';
+import { categories, currency, settings } from '../lib/store';
 import { today as todaySignal } from '../lib/today';
 import { onAppVisible } from '../lib/visible';
 import { linkTo, navigate, route, setQuery } from '../router';
@@ -131,7 +131,7 @@ export default function Dashboard() {
 
       <section class={`card dash-hero${hasBudget ? ' dash-week' : ''}`}>
         <div class="dash-hero-main">
-          <Hero totalCents={total} budgetCents={hasBudget ? budgetCents : null} currency={currency.value} today={today} />
+          <Hero totalCents={total} fixedCents={fixedCents(entries, categories.value)} budgetCents={hasBudget ? budgetCents : null} currency={currency.value} today={today} />
           {hasBudget ? null : <BudgetPrompt />}
         </div>
         {hasBudget ? (

@@ -13,6 +13,10 @@ test('home: the month against its budget, its weeks as spent against their share
   // The month first, as it always was.
   await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
   await expect(page.locator('.hero .meta-row')).toHaveText(/64% of 2\s000\s*26 days left/);
+  // The bar: the bills (fixed, grey) first, then day-to-day spending, with a key under it.
+  await expect(page.locator('.hero .track-key')).toHaveText(/Fixed 240\.00\s*Day-to-day 1\s044\.60/);
+  await expect(page.locator('.hero .fill.fixed')).toHaveAttribute('style', /width: 12%/);
+  await expect(page.locator('.hero .fill:not(.fixed)')).toHaveAttribute('style', /width: 52\.23%/);
   // Monday 5 October: 2 000 less the 1 262.20 spent before today is 737.80 over 27 days, 7 of them
   // this week (191.28, 22.40 spent); the weeks ahead hold their share. 1–4 Oct spent 1 022 of its
   // 227, so every share after it is under half of an even week's (1 760 × 7/31 = 397.42).
@@ -138,7 +142,8 @@ test('home: a week overspent shows the overspend inside its column and lowers th
   await seedEntries(page, [{ amount_cents: 28_460, description: 'Dentist', category: 'Health', occurred_at: '2026-10-02T09:00', source: 'manual' }]);
   await page.reload();
   // Nothing left of the month: no share ahead, and it says until when.
-  await expect(page.locator('.hero .fill')).toHaveClass(/acc/);
+  await expect(page.locator('.hero .fill:not(.fixed)')).toHaveClass(/acc/);
+  await expect(page.locator('.hero .fill.fixed')).not.toHaveClass(/acc/);
   await expect(page.locator('.bottle.ahead .b-amt')).toHaveText(['0', '0', '0']);
   await expect(page.locator('.bottles-note')).toHaveText('Nothing left to spend until 1 Nov');
   await shot(page, 'screen-home-month-over');

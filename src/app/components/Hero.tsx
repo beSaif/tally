@@ -1,13 +1,35 @@
 import { daysLeftInMonth } from '@shared/dates';
-import { formatBudget, percentOf, splitAmount } from '@shared/money';
+import { formatAmount, formatBudget, percentOf, splitAmount } from '@shared/money';
 import { t } from '../i18n';
 
-/** Home hero (design A.1): month total with faint decimals, budget line and bar, days left. */
-export default function Hero({ totalCents, budgetCents, currency, today }: { totalCents: number; budgetCents: number | null; currency: string; today: string }) {
+/**
+ * Home hero (design A.1): month total with faint decimals, budget line and bar, days left. The bar
+ * shows fixed costs first (grey) and day-to-day spending after them (ink, the accent once the
+ * month is over budget), with a key under it when there are fixed costs.
+ */
+export default function Hero({
+  totalCents,
+  fixedCents = 0,
+  budgetCents,
+  currency,
+  today,
+}: {
+  totalCents: number;
+  /** Of totalCents, the fixed costs. */
+  fixedCents?: number;
+  budgetCents: number | null;
+  currency: string;
+  today: string;
+}) {
   const { int, frac } = splitAmount(totalCents);
   const budget = budgetCents && budgetCents > 0 ? budgetCents : null;
   const pct = budget ? percentOf(totalCents, budget) : null;
   const left = daysLeftInMonth(today);
+  const fixed = Math.min(Math.max(0, fixedCents), totalCents);
+  // Widths on the budget's scale; past it the bar is full and keeps the two parts' proportions.
+  const scale = budget ? Math.max(budget, totalCents) : 1;
+  const fixedW = (fixed / scale) * 100;
+  const dailyW = ((totalCents - fixed) / scale) * 100;
   return (
     <section class="hero">
       <h1 class="lbl">{t('home.spent')}</h1>
@@ -24,7 +46,14 @@ export default function Hero({ totalCents, budgetCents, currency, today }: { tot
       </div>
       {pct !== null ? (
         <div class="track" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, pct)} aria-label={t('home.ofBudget', { pct, budget: formatBudget(budget ?? 0) })}>
-          <div class={`fill${pct >= 100 ? ' acc' : ''}`} style={{ width: `${Math.min(100, pct)}%` }} />
+          {fixed > 0 ? <div class="fill fixed" style={{ width: `${fixedW}%` }} /> : null}
+          <div class={`fill${pct >= 100 ? ' acc' : ''}`} style={{ width: `${dailyW}%` }} />
+        </div>
+      ) : null}
+      {pct !== null && fixed > 0 ? (
+        <div class="track-key">
+          <span class="k fixed">{t('home.keyFixed', { amount: formatAmount(fixed) })}</span>
+          <span class={`k daily${pct >= 100 ? ' acc' : ''}`}>{t('home.keyDaily', { amount: formatAmount(totalCents - fixed) })}</span>
         </div>
       ) : null}
     </section>
