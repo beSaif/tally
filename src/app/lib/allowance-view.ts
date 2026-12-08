@@ -78,14 +78,10 @@ export interface Bottle {
   spentCents: number;
   /** What it spent beyond its share (0 when under). */
   overCents: number;
-  /**
-   * How much of the column is what was spent within the share, 0–1. Every column is as tall as a
-   * full share: under it, the fill is the part spent; over it, the fill is the share's part of
-   * what was spent and the overspend takes the rest (`overPart`).
-   */
+  /** How much of the column is filled, 0–1: the part of the share spent; a full column when over. */
   fill: number;
-  /** How much of the column is overspend, 0–1 (0 when under); fill + overPart is 1 when over. */
-  overPart: number;
+  /** The overspend as a percentage of the share, rounded; null when not over or there was no share. */
+  overPercent: number | null;
   /** The week has spent more than its share. */
   over: boolean;
   /**
@@ -98,8 +94,7 @@ export interface Bottle {
 
 /**
  * One column per week of the month, all the same height: a full column is the week's whole share.
- * Spending fills it; an overspend fills it to the top and takes the top part, in proportion to
- * what was spent. Its status picks the colour: on pace, ahead of pace, over. The figures
+ * Spending fills it; an overspent week is filled whole. Its status picks the colour: on pace, ahead of pace, over. The figures
  * underneath say how large each share is.
  */
 export function bottles(a: Allowance): Bottle[] {
@@ -108,7 +103,6 @@ export function bottles(a: Allowance): Bottle[] {
     const weekDays = daysBetween(w.range.from, w.range.to);
     const spent = w.state === 'ahead' ? 0 : Math.max(0, w.spentCents);
     const overCents = Math.max(0, spent - shareCents);
-    const overPart = overCents > 0 ? overCents / spent : 0;
     return {
       range: w.range,
       state: w.state,
@@ -116,8 +110,8 @@ export function bottles(a: Allowance): Bottle[] {
       shareCents,
       spentCents: spent,
       overCents,
-      fill: overCents > 0 ? 1 - overPart : shareCents > 0 ? spent / shareCents : 0,
-      overPart,
+      fill: overCents > 0 ? 1 : shareCents > 0 ? spent / shareCents : 0,
+      overPercent: overCents > 0 && shareCents > 0 ? Math.round((overCents / shareCents) * 100) : null,
       over: overCents > 0,
       status: w.state === 'ahead' ? 'plan' : overCents > 0 ? 'over' : w.state === 'current' && spent > paced(shareCents, weekDays, a.daysLeft) ? 'pace' : 'ok',
     };

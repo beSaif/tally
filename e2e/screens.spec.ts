@@ -118,7 +118,7 @@ test('home: a week overspent shows the overspend inside its column and lowers th
   await expect(page.locator('.bottle .b-amt')).toHaveText(['700', '200', '35', '35', '30']);
   await expect(page.locator('.bottle .b-of')).toHaveText(['/129', '/77']);
   // The overspend sits inside the top of the column, with its amount.
-  await expect(page.locator('.bottle.current .spill')).toHaveText('+123');
+  await expect(page.locator('.bottle.current .spill')).toHaveText('+123+157%');
   await shot(page, 'screen-home-over');
   // The rent landed on the first week: as a fixed cost it comes off the month up front instead.
   await page.locator('.entries li', { hasText: 'Rent share' }).click();
@@ -133,7 +133,7 @@ test('home: a week overspent shows the overspend inside its column and lowers th
   await expect(page.locator('.bottle.past')).not.toHaveClass(/over/);
   await expect(page.locator('.bottle .b-amt').first()).toHaveText('0');
   await expect(page.locator('.bottle .b-of').first()).toHaveText('/38');
-  await expect(page.locator('.bottle.current .spill')).toHaveText('+123');
+  await expect(page.locator('.bottle.current .spill')).toHaveText('+123+157%');
   await shot(page, 'screen-home-fixed');
   await seedEntries(page, [{ amount_cents: 28_460, description: 'Dentist', category: 'Health', occurred_at: '2026-10-02T09:00', source: 'manual' }]);
   await page.reload();

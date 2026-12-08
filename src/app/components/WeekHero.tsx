@@ -14,9 +14,8 @@ import { linkTo } from '../router';
 /** Settings, scrolled to the budget field with it focused. */
 export const BUDGET_URL = '/settings?focus=budget';
 
-/** Every column's height in px, and the least the overspend takes so its amount fits inside. */
+/** Every column's height in px. */
 const HEIGHT = 96;
-const MIN_OVER = 20;
 
 /**
  * One column per week of the month, under the month's total, all the same height: a full column
@@ -51,21 +50,16 @@ export function WeekBottles({ a, onExplain }: { a: Allowance; onExplain: () => v
         </span>
         <span class="bottles" aria-hidden="true">
           {list.map((b) => {
-            // The overspend gets room for its amount, but never the whole column.
-            const over = b.over ? Math.min(HEIGHT - 8, Math.max(MIN_OVER, Math.round(b.overPart * HEIGHT))) : 0;
             return (
               <span key={b.range.from} class={`bottle ${b.state} ${b.status}`}>
                 <span class="glass" style={{ height: `${HEIGHT}px` }}>
+                  <span class="water" style={{ height: `${Math.round(b.fill * 100)}%` }} />
                   {b.over ? (
-                    <>
-                      <span class="water" style={{ height: `${HEIGHT - over}px` }} />
-                      <span class="spill" style={{ height: `${over}px` }}>
-                        +{formatBudget(wholeUp(b.overCents))}
-                      </span>
-                    </>
-                  ) : (
-                    <span class="water" style={{ height: `${Math.round(b.fill * 100)}%` }} />
-                  )}
+                    <span class="spill">
+                      <span>+{formatBudget(wholeUp(b.overCents))}</span>
+                      {b.overPercent !== null ? <span class="pct">+{b.overPercent}%</span> : null}
+                    </span>
+                  ) : null}
                 </span>
                 <span class="b-days">{b.days}</span>
                 <span class="b-amt">{formatBudget(b.state === 'ahead' ? wholeDown(b.shareCents) : wholeNear(b.spentCents))}</span>

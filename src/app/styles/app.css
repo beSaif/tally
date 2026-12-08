@@ -372,10 +372,10 @@ button.link {
 }
 .bottle .spill {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
+  inset: 0;
   display: flex;
+  flex-direction: column;
+  gap: 2px;
   align-items: center;
   justify-content: center;
   color: #fff;
@@ -394,10 +394,12 @@ button.link {
   background: var(--warn);
 }
 .bottle.over .water {
-  background: color-mix(in srgb, var(--err) 35%, var(--bg));
-}
-.bottle.over .spill {
   background: var(--err);
+}
+.bottle .spill .pct {
+  font-size: 10px;
+  font-weight: 400;
+  opacity: 0.85;
 }
 .bottle.over .glass {
   border-color: var(--err);

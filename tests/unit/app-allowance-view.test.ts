@@ -69,7 +69,7 @@ describe('bottles', () => {
     expect(b.map((x) => x.spentCents)).toEqual([6_000, 2_500, 0, 0, 0]);
     // Every column is a full share: the fill is the part spent.
     expect(b.map((x) => Math.round(x.fill * 100))).toEqual([100, 36, 0, 0, 0]);
-    expect(b.map((x) => x.overPart)).toEqual([0, 0, 0, 0, 0]);
+    expect(b.map((x) => x.overPercent)).toEqual([null, null, null, null, null]);
     expect(b.some((x) => x.over)).toBe(false);
     // Wednesday: 3 of 7 days gone allow 30 of 70, and 25 is spent.
     expect(b.map((x) => x.status)).toEqual(['ok', 'ok', 'plan', 'plan', 'plan']);
@@ -82,10 +82,8 @@ describe('bottles', () => {
 
   it('splits an overspent column between the share and the overspend, and lowers the weeks ahead', () => {
     const b = make(10_000);
-    // 100 spent of 70: the share is 70% of the column, the overspend the top 30%.
-    expect(b[1]).toMatchObject({ shareCents: 7_000, spentCents: 10_000, overCents: 3_000, over: true });
-    expect(b[1]!.fill).toBeCloseTo(0.7);
-    expect(b[1]!.overPart).toBeCloseTo(0.3);
+    // 100 spent of 70: a full column, 30 (43%) over.
+    expect(b[1]).toMatchObject({ shareCents: 7_000, spentCents: 10_000, overCents: 3_000, fill: 1, overPercent: 43, over: true });
     expect(b[1]!.status).toBe('over');
     // 150 left over the 18 days after this week.
     expect(b.slice(2).map((x) => x.shareCents)).toEqual([5_833, 5_833, 3_334]);
