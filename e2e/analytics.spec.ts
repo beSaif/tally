@@ -219,6 +219,24 @@ test('category budget and fixed cost, set from the drill-down', async ({ page })
   await expect(page.getByRole('dialog', { name: 'Dining' }).locator('.cat-budget')).toHaveCount(0);
 });
 
+test('an entry marked a fixed cost moves to the fixed side of the split, in any category', async ({ page }) => {
+  await sixMonthAccount(page);
+  await seedEntries(page, [{ amount_cents: 38_000, description: 'Health insurance', category: 'Health', occurred_at: '2026-10-02T09:00', source: 'manual', fixed: true }]);
+  await page.goto('/overview');
+  // Bills (240) and the premium (380); Health keeps its own day-to-day spending on the other side.
+  await expect(page.locator('.ov-num')).toHaveText('1 664.60');
+  await expect(page.locator('.ov-total .split')).toHaveText('Fixed 620.00 · Day-to-day 1 044.60');
+  // Unmarked in its entry sheet, it is day-to-day again.
+  await page.locator('.bar-btn', { hasText: 'Health' }).click();
+  await page.getByRole('dialog', { name: 'Health' }).locator('.entries li', { hasText: 'Health insurance' }).click();
+  const entry = page.getByRole('dialog', { name: 'Edit entry' });
+  await entry.getByRole('switch', { name: 'Fixed cost' }).click();
+  await entry.getByRole('button', { name: 'Save' }).click();
+  await expect(entry).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.ov-total .split')).toHaveText('Fixed 240.00 · Day-to-day 1 424.60');
+});
+
 test('entries without a category: a nudge opens them, and sorting one clears it', async ({ page }) => {
   await sixMonthAccount(page);
   await seedEntries(page, [{ amount_cents: 1250, description: 'Pharmacy', occurred_at: '2026-10-04T18:00', source: 'text' }]);

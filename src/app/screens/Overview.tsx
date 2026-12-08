@@ -92,8 +92,7 @@ export default function Overview() {
   const reportUrl = `/report?m=${range.from.slice(0, 7)}`;
   const rows = summary?.by_category ?? [];
   const uncategorised = rows.find((r) => r.category_id === null)?.count ?? 0;
-  const anyFixed = rows.some((r) => categories.value.some((c) => c.id === r.category_id && c.fixed === true));
-  const split = anyFixed ? splitFixed(rows, categories.value) : null;
+  const split = splitFixed(rows, categories.value);
   const budgets = kind === 'month' ? new Map(categories.value.filter((c) => (c.budget_cents ?? 0) > 0).map((c) => [c.id, c.budget_cents ?? 0])) : undefined;
   // The open drill-down's row; a category emptied by an edit stays open at zero.
   const openRow: SummaryCategory | null = open

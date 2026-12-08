@@ -196,6 +196,12 @@ export interface SummaryCategory {
   name: string | null;
   total_cents: number;
   count: number;
+  /**
+   * Of total_cents, what is a fixed cost on its own: entries marked fixed and bills' payments. A
+   * category flagged fixed is a fixed cost whole; the app adds that, so the flag applies at once.
+   * Missing from summaries saved before it existed: none then.
+   */
+  fixed_cents?: number;
   prev_total_cents?: number;
 }
 

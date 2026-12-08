@@ -62,16 +62,20 @@ export function averageCents(months: readonly MonthSummary[], exclude: string, c
   return Math.round(points.reduce((n, p) => n + p.cents, 0) / points.length);
 }
 
-/** A period's total split into fixed costs (categories flagged fixed) and day-to-day spending. */
-export function splitFixed(rows: readonly SummaryCategory[], categories: readonly Category[]): { fixed: number; daily: number } {
+/**
+ * A period's total split into fixed costs and day-to-day spending, as the weekly allowance counts
+ * them: a category flagged fixed is fixed whole; elsewhere, entries marked fixed and bills'
+ * payments. Uncategorised spending counts as day-to-day unless marked. Null with no fixed cost.
+ */
+export function splitFixed(rows: readonly SummaryCategory[], categories: readonly Category[]): { fixed: number; daily: number } | null {
   const fixedIds = new Set(categories.filter((c) => c.fixed === true).map((c) => c.id));
   let fixed = 0;
-  let daily = 0;
+  let total = 0;
   for (const r of rows) {
-    if (r.category_id !== null && fixedIds.has(r.category_id)) fixed += r.total_cents;
-    else daily += r.total_cents;
+    total += r.total_cents;
+    fixed += r.category_id !== null && fixedIds.has(r.category_id) ? r.total_cents : (r.fixed_cents ?? 0);
   }
-  return { fixed, daily };
+  return fixed > 0 ? { fixed, daily: total - fixed } : null;
 }
 
 /** The anchor day Analytics shows: `?d=` when it is a valid day, else today. It can be ahead of today. */

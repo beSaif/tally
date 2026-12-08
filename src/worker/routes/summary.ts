@@ -13,7 +13,12 @@ interface CategoryTotalRow {
   name: string | null;
   total_cents: number;
   count: number;
+  fixed_cents: number;
 }
+
+/** What an entry counts for, and that part again when it is a fixed cost on its own (marked, or a bill's payment). */
+const AMOUNT = 'COALESCE(e.home_cents, e.amount_cents)';
+const OWN_FIXED = `SUM(CASE WHEN e.fixed = 1 OR e.bill_id IS NOT NULL THEN ${AMOUNT} ELSE 0 END) AS fixed_cents`;
 
 interface DayTotalRow {
   day: string;
@@ -22,7 +27,7 @@ interface DayTotalRow {
 }
 
 // Ties are broken by name (uncategorised last) so the order is stable between refreshes.
-const BY_CATEGORY = `SELECT e.category_id, c.name, SUM(COALESCE(e.home_cents, e.amount_cents)) AS total_cents, COUNT(*) AS count
+const BY_CATEGORY = `SELECT e.category_id, c.name, SUM(${AMOUNT}) AS total_cents, COUNT(*) AS count, ${OWN_FIXED}
   FROM entries e LEFT JOIN categories c ON c.id = e.category_id AND c.user_id = e.user_id
   WHERE e.user_id = ? AND e.occurred_at >= ? AND e.occurred_at <= ?
   GROUP BY e.category_id
@@ -34,7 +39,7 @@ const BY_DAY = `SELECT substr(occurred_at, 1, 10) AS day, SUM(COALESCE(home_cent
   GROUP BY day
   ORDER BY day`;
 
-const BY_MONTH_CATEGORY = `SELECT substr(e.occurred_at, 1, 7) AS month, e.category_id, c.name, SUM(COALESCE(e.home_cents, e.amount_cents)) AS total_cents, COUNT(*) AS count
+const BY_MONTH_CATEGORY = `SELECT substr(e.occurred_at, 1, 7) AS month, e.category_id, c.name, SUM(${AMOUNT}) AS total_cents, COUNT(*) AS count, ${OWN_FIXED}
   FROM entries e LEFT JOIN categories c ON c.id = e.category_id AND c.user_id = e.user_id
   WHERE e.user_id = ? AND e.occurred_at >= ? AND e.occurred_at <= ?
   GROUP BY month, e.category_id
@@ -83,6 +88,7 @@ summaryRoutes.get('/', requireUser, async (c) => {
     name: r.name,
     total_cents: r.total_cents,
     count: r.count,
+    fixed_cents: r.fixed_cents,
     ...(prevRows ? { prev_total_cents: prevByCategory.get(r.category_id) ?? 0 } : {}),
   }));
 
@@ -119,7 +125,7 @@ summaryRoutes.get('/months', requireUser, async (c) => {
     if (!m) continue;
     m.total_cents += r.total_cents;
     m.count += r.count;
-    m.by_category.push({ category_id: r.category_id, name: r.name, total_cents: r.total_cents, count: r.count });
+    m.by_category.push({ category_id: r.category_id, name: r.name, total_cents: r.total_cents, count: r.count, fixed_cents: r.fixed_cents });
   }
   const body: MonthsSummary = { months: [...byMonth.values()] };
   return c.json(body);

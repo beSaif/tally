@@ -87,6 +87,24 @@ describe('analytics helpers', () => {
     expect(splitFixed(rows, cats)).toEqual({ fixed: 500, daily: 500 });
   });
 
+  it('splitFixed: entries marked fixed and bill payments count wherever they are; none at all gives no split', () => {
+    const cats: Category[] = [
+      { id: 'b', name: 'Bills', position: 0, budget_cents: null, fixed: true },
+      { id: 'h', name: 'Health', position: 1, budget_cents: null, fixed: false },
+    ];
+    // Health holds a 380 premium marked fixed among 450; Bills is fixed whole, its own part aside.
+    const rows = [
+      { category_id: 'b', name: 'Bills', total_cents: 500, count: 1, fixed_cents: 500 },
+      { category_id: 'h', name: 'Health', total_cents: 450, count: 3, fixed_cents: 380 },
+      { category_id: null, name: null, total_cents: 200, count: 1, fixed_cents: 0 },
+    ];
+    expect(splitFixed(rows, cats)).toEqual({ fixed: 880, daily: 270 });
+    // Health flagged fixed: all of it.
+    expect(splitFixed(rows, cats.map((c) => ({ ...c, fixed: true })))).toEqual({ fixed: 950, daily: 200 });
+    // No fixed category and nothing marked: no split to show.
+    expect(splitFixed([{ category_id: 'h', name: 'Health', total_cents: 450, count: 3, fixed_cents: 0 }], cats)).toBeNull();
+  });
+
   it('anchorDay: a valid ?d=, before or after today', () => {
     expect(anchorDay('2026-09-14', '2026-10-05')).toBe('2026-09-14');
     expect(anchorDay('2026-11-28', '2026-10-05')).toBe('2026-11-28');

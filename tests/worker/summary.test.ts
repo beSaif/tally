@@ -57,10 +57,10 @@ describe('summary', () => {
       total_cents: 10930,
       count: 5,
       by_category: [
-        { category_id: ids.Dining, name: 'Dining', total_cents: 4200, count: 1 },
-        { category_id: ids.Groceries, name: 'Groceries', total_cents: 4000, count: 2 },
-        { category_id: ids.Transport, name: 'Transport', total_cents: 2280, count: 1 },
-        { category_id: null, name: null, total_cents: 450, count: 1 },
+        { category_id: ids.Dining, name: 'Dining', total_cents: 4200, count: 1, fixed_cents: 0 },
+        { category_id: ids.Groceries, name: 'Groceries', total_cents: 4000, count: 2, fixed_cents: 0 },
+        { category_id: ids.Transport, name: 'Transport', total_cents: 2280, count: 1, fixed_cents: 0 },
+        { category_id: null, name: null, total_cents: 450, count: 1, fixed_cents: 0 },
       ],
       by_day: [
         { day: '2026-10-01', total_cents: 6540, count: 2 },
@@ -80,13 +80,30 @@ describe('summary', () => {
     expect(result.previous).toEqual({ total_cents: 11999, count: 4 });
     // Fun only appears in September, so it is not added to October's list.
     expect(result.by_category).toEqual([
-      { category_id: ids.Dining, name: 'Dining', total_cents: 4200, count: 1, prev_total_cents: 9999 },
-      { category_id: ids.Groceries, name: 'Groceries', total_cents: 4000, count: 2, prev_total_cents: 1000 },
-      { category_id: ids.Transport, name: 'Transport', total_cents: 2280, count: 1, prev_total_cents: 0 },
-      { category_id: null, name: null, total_cents: 450, count: 1, prev_total_cents: 300 },
+      { category_id: ids.Dining, name: 'Dining', total_cents: 4200, count: 1, fixed_cents: 0, prev_total_cents: 9999 },
+      { category_id: ids.Groceries, name: 'Groceries', total_cents: 4000, count: 2, fixed_cents: 0, prev_total_cents: 1000 },
+      { category_id: ids.Transport, name: 'Transport', total_cents: 2280, count: 1, fixed_cents: 0, prev_total_cents: 0 },
+      { category_id: null, name: null, total_cents: 450, count: 1, fixed_cents: 0, prev_total_cents: 300 },
     ]);
     expect(result.total_cents).toBe(10930);
     expect(result.by_day).toHaveLength(4);
+  });
+
+  it('gives each category the part that is a fixed cost on its own: entries marked fixed', async () => {
+    const s = await signup();
+    const ids = await categoryIds(s);
+    await createEntries(s, [
+      { occurred_at: '2026-12-02T09:00', category: 'Health', amount_cents: 38_000, fixed: true },
+      { occurred_at: '2026-12-03T09:00', category: 'Health', amount_cents: 7_000 },
+      { occurred_at: '2026-12-04T09:00', amount_cents: 1_000, fixed: true },
+    ]);
+    const { by_category } = await summary(s, 'from=2026-12-01&to=2026-12-31');
+    expect(by_category).toEqual([
+      { category_id: ids.Health, name: 'Health', total_cents: 45_000, count: 2, fixed_cents: 38_000 },
+      { category_id: null, name: null, total_cents: 1_000, count: 1, fixed_cents: 1_000 },
+    ]);
+    const months = (await (await api('/api/summary/months?from=2026-12&to=2026-12', { cookie: s.cookie })).json()) as MonthsSummary;
+    expect(months.months[0]!.by_category.map((c) => c.fixed_cents)).toEqual([38_000, 1_000]);
   });
 
   it('answers an empty range with zeros', async () => {
@@ -148,8 +165,8 @@ describe('summary', () => {
     expect(res.status).toBe(200);
     const result = await summary(s, 'from=2026-10-01&to=2026-10-31');
     expect(result.by_category).toEqual([
-      { category_id: null, name: null, total_cents: 5450, count: 3 },
-      { category_id: ids.Groceries, name: 'Groceries', total_cents: 1000, count: 1 },
+      { category_id: null, name: null, total_cents: 5450, count: 3, fixed_cents: 0 },
+      { category_id: ids.Groceries, name: 'Groceries', total_cents: 1000, count: 1, fixed_cents: 0 },
     ]);
     expect(result.total_cents).toBe(6450);
   });
@@ -193,7 +210,7 @@ describe('summary', () => {
     const bResult = await summary(b, query);
     expect(bResult).toMatchObject({ total_cents: 100_000, count: 1, previous: { total_cents: 70_000, count: 1 } });
     expect(bResult.by_category).toEqual([
-      { category_id: (await categoryIds(b)).Dining, name: 'Dining', total_cents: 100_000, count: 1, prev_total_cents: 0 },
+      { category_id: (await categoryIds(b)).Dining, name: 'Dining', total_cents: 100_000, count: 1, fixed_cents: 0, prev_total_cents: 0 },
     ]);
   });
 });
@@ -221,10 +238,10 @@ describe('summary by month', () => {
           total_cents: 11999,
           count: 4,
           by_category: [
-            { category_id: ids.Dining, name: 'Dining', total_cents: 9999, count: 1 },
-            { category_id: ids.Groceries, name: 'Groceries', total_cents: 1000, count: 1 },
-            { category_id: ids.Fun, name: 'Fun', total_cents: 700, count: 1 },
-            { category_id: null, name: null, total_cents: 300, count: 1 },
+            { category_id: ids.Dining, name: 'Dining', total_cents: 9999, count: 1, fixed_cents: 0 },
+            { category_id: ids.Groceries, name: 'Groceries', total_cents: 1000, count: 1, fixed_cents: 0 },
+            { category_id: ids.Fun, name: 'Fun', total_cents: 700, count: 1, fixed_cents: 0 },
+            { category_id: null, name: null, total_cents: 300, count: 1, fixed_cents: 0 },
           ],
         },
         {
@@ -232,13 +249,13 @@ describe('summary by month', () => {
           total_cents: 10930,
           count: 5,
           by_category: [
-            { category_id: ids.Dining, name: 'Dining', total_cents: 4200, count: 1 },
-            { category_id: ids.Groceries, name: 'Groceries', total_cents: 4000, count: 2 },
-            { category_id: ids.Transport, name: 'Transport', total_cents: 2280, count: 1 },
-            { category_id: null, name: null, total_cents: 450, count: 1 },
+            { category_id: ids.Dining, name: 'Dining', total_cents: 4200, count: 1, fixed_cents: 0 },
+            { category_id: ids.Groceries, name: 'Groceries', total_cents: 4000, count: 2, fixed_cents: 0 },
+            { category_id: ids.Transport, name: 'Transport', total_cents: 2280, count: 1, fixed_cents: 0 },
+            { category_id: null, name: null, total_cents: 450, count: 1, fixed_cents: 0 },
           ],
         },
-        { month: '2026-11', total_cents: 5000, count: 1, by_category: [{ category_id: ids.Groceries, name: 'Groceries', total_cents: 5000, count: 1 }] },
+        { month: '2026-11', total_cents: 5000, count: 1, by_category: [{ category_id: ids.Groceries, name: 'Groceries', total_cents: 5000, count: 1, fixed_cents: 0 }] },
       ],
     });
   });

@@ -126,7 +126,7 @@ function ReportBody({ data, month, today, title, comparedWith }: { data: ReportD
   const days = elapsedDays(range, today);
   const busiest = busiestDay(summary.by_day);
   const diff = total - prevTotal;
-  const split = summary.by_category.some((c) => categories.value.some((k) => k.id === c.category_id && k.fixed === true)) ? splitFixed(summary.by_category, categories.value) : null;
+  const split = splitFixed(summary.by_category, categories.value);
   const average = averageCents(history.months, month);
 
   return (
