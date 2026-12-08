@@ -14,15 +14,15 @@ import { linkTo } from '../router';
 /** Settings, scrolled to the budget field with it focused. */
 export const BUDGET_URL = '/settings?focus=budget';
 
-/** The height of a share as large as the scale, in px, and the room above it for an overspend. */
-const AREA = 88;
-const HEADROOM = 26;
+/** Every column's height in px, and the least the overspend takes so its amount fits inside. */
+const HEIGHT = 96;
+const MIN_OVER = 20;
 
 /**
- * One column per week of the month, under the month's total: each week's share as an outline, what
- * it spent filling it (ink, as in the month's bar), and an overspend rising above it in the accent.
- * Columns are as wide as their weeks are long. Past weeks keep what they spent; the weeks ahead
- * hold their share and shrink as soon as a week overspends. Tap them for how it is worked out.
+ * One column per week of the month, under the month's total, all the same height: a full column
+ * is the week's share. What it spent fills it (ink, as in the month's bar); an overspend fills it
+ * to the top, takes the top part in the accent and says by how much. Every column is the same
+ * width. Tap them for how it is worked out.
  */
 export function WeekBottles({ a, onExplain }: { a: Allowance; onExplain: () => void }) {
   const language = lang.value;
@@ -48,17 +48,23 @@ export function WeekBottles({ a, onExplain }: { a: Allowance; onExplain: () => v
             </span>
           ) : null}
         </span>
-        <span class="bottles" aria-hidden="true" style={{ gridTemplateColumns: list.map((b) => `minmax(0, ${b.dayCount}fr)`).join(' ') }}>
+        <span class="bottles" aria-hidden="true">
           {list.map((b) => {
-            const glass = Math.round(b.shareLevel * AREA);
-            const spill = b.over ? Math.max(3, Math.min(HEADROOM, Math.round(b.overLevel * AREA))) : 0;
+            // The overspend gets room for its amount, but never the whole column.
+            const over = b.over ? Math.min(HEIGHT - 8, Math.max(MIN_OVER, Math.round(b.overPart * HEIGHT))) : 0;
             return (
               <span key={b.range.from} class={`bottle ${b.state}${b.over ? ' over' : ''}`}>
-                <span class="col" style={{ height: `${AREA + HEADROOM}px` }}>
-                  <span class={`glass${glass < 6 ? ' flat' : ''}`} style={{ height: `${glass}px` }}>
-                    <span class="water" style={{ height: `${Math.round(b.spentFill * 100)}%` }} />
-                  </span>
-                  {spill ? <span class="spill" style={{ bottom: `${glass}px`, height: `${spill}px` }} /> : null}
+                <span class="glass" style={{ height: `${HEIGHT}px` }}>
+                  {b.over ? (
+                    <>
+                      <span class="water" style={{ height: `${HEIGHT - over}px` }} />
+                      <span class="spill" style={{ height: `${over}px` }}>
+                        +{formatBudget(wholeUp(b.overCents))}
+                      </span>
+                    </>
+                  ) : (
+                    <span class="water" style={{ height: `${Math.round(b.fill * 100)}%` }} />
+                  )}
                 </span>
                 <span class="b-days">{b.days}</span>
                 <span class="b-amt">{formatBudget(b.state === 'ahead' ? wholeDown(b.shareCents) : wholeNear(b.spentCents))}</span>

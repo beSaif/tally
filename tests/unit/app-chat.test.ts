@@ -210,7 +210,7 @@ describe('sendChat', () => {
 
 const entry = (over: Partial<Entry>): Entry => ({
   id: 'e', amount_cents: 1240, currency: 'CHF', home_cents: 1240, description: 'Migros lunch', category_id: 'c1', category_name: 'Dining',
-  occurred_at: '2026-11-03T14:20', note: null, source: 'text', bill_id: null, created_at: 0, updated_at: 0, ...over,
+  occurred_at: '2026-11-03T14:20', note: null, source: 'text', bill_id: null, fixed: false, created_at: 0, updated_at: 0, ...over,
 });
 
 describe('runTool', () => {

@@ -101,7 +101,7 @@ test('home: empty month without a budget, and the way to set one; ?compose=1 foc
   await expect(page.locator('.bottles-head')).toContainText('803 left this week');
 });
 
-test('home: a week overspent shows the overspend above its share and lowers the ones ahead; a month over budget says so', async ({ page }) => {
+test('home: a week overspent shows the overspend inside its column and lowers the ones ahead; a one-off marked fixed leaves its week; a month over budget says so', async ({ page }) => {
   await prepare(page, { withKey: true });
   await signUp(page, { settings: { setup_complete: true, budget_cents: 100_000 } });
   await seedEntries(page, [
@@ -114,8 +114,24 @@ test('home: a week overspent shows the overspend above its share and lowers the 
   await expect(page.locator('.bottle.current')).toHaveClass(/over/);
   await expect(page.locator('.bottle .b-amt')).toHaveText(['700', '200', '35', '35', '30']);
   await expect(page.locator('.bottle .b-of')).toHaveText(['/129', '/77']);
-  await expect(page.locator('.bottle.current .spill')).toBeVisible();
+  // The overspend sits inside the top of the column, with its amount.
+  await expect(page.locator('.bottle.current .spill')).toHaveText('+123');
   await shot(page, 'screen-home-over');
+  // The rent landed on the first week: as a fixed cost it comes off the month up front instead.
+  await page.locator('.entries li', { hasText: 'Rent share' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Edit entry' });
+  await expect(sheet.getByText('Taken off the month’s budget up front')).toBeVisible();
+  await shot(page, 'screen-entry-fixed');
+  await sheet.getByRole('switch', { name: 'Fixed cost' }).click();
+  await expect(sheet.getByRole('switch', { name: 'Fixed cost' })).toHaveAttribute('aria-checked', 'true');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet).toBeHidden();
+  // 1–4 Oct spent nothing of its 38 (300 × 4/31) and is no longer over; this week still is.
+  await expect(page.locator('.bottle.past')).not.toHaveClass(/over/);
+  await expect(page.locator('.bottle .b-amt').first()).toHaveText('0');
+  await expect(page.locator('.bottle .b-of').first()).toHaveText('/38');
+  await expect(page.locator('.bottle.current .spill')).toHaveText('+123');
+  await shot(page, 'screen-home-fixed');
   await seedEntries(page, [{ amount_cents: 28_460, description: 'Dentist', category: 'Health', occurred_at: '2026-10-02T09:00', source: 'manual' }]);
   await page.reload();
   // Nothing left of the month: no share ahead, and it says until when.

@@ -3,7 +3,7 @@
  * the app (Home, Dashboard, chat) and the Worker (Monday notification).
  *
  * The budget is for the whole month, fixed costs included. Fixed costs come off the top: what was
- * logged in a fixed category or paid a bill this month, plus the bills not paid yet that fall due
+ * logged in a fixed category, paid a bill or was marked a fixed cost on its own this month, plus the bills not paid yet that fall due
  * by the month's end (overdue ones included); a fixed category with its own budget sets aside at
  * least that budget, so rent that is not logged yet is not handed out as spending money. What
  * remains is for day-to-day spending, spread evenly over the days of the month that are left, and
@@ -29,6 +29,8 @@ export interface AllowanceEntry {
   currency?: string;
   category_id: string | null;
   bill_id: string | null;
+  /** Marked a fixed cost on its own (see `Entry.fixed`). */
+  fixed?: boolean | number;
   /** 'YYYY-MM-DDTHH:MM' local */
   occurred_at: string;
 }
@@ -101,7 +103,8 @@ export interface Allowance {
   next: { range: DayRange; allowanceCents: number } | null;
 }
 
-const isFixed = (e: AllowanceEntry, fixed: ReadonlyMap<string, number | null>): boolean => e.bill_id !== null || (e.category_id !== null && fixed.has(e.category_id));
+const isFixed = (e: AllowanceEntry, fixed: ReadonlyMap<string, number | null>): boolean =>
+  !!e.fixed || e.bill_id !== null || (e.category_id !== null && fixed.has(e.category_id));
 
 /** Weeks shorter than this at either end of a month join the week next to them. */
 export const MIN_EDGE_DAYS = 3;

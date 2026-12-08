@@ -48,6 +48,7 @@ export const newEntrySchema = z.object({
   note: z.string().trim().max(500).nullable().optional(),
   source: entrySourceSchema,
   raw_input: z.string().max(4000).nullable().optional(),
+  fixed: z.boolean().optional(),
 });
 export const entriesCreateSchema = z.object({ entries: z.array(newEntrySchema).min(1).max(50) });
 export const entryPatchSchema = newEntrySchema.partial();

@@ -11,7 +11,7 @@ import { msToNextDay, weekSpanLabel } from '@app/lib/format';
 let seq = 0;
 function entry(occurred_at: string, cents: number, extra: Partial<Entry> = {}): Entry {
   seq++;
-  return { id: `e${seq}`, amount_cents: cents, currency: 'CHF', home_cents: null, description: `e${seq}`, category_id: null, category_name: null, occurred_at, note: null, source: 'text', bill_id: null, created_at: seq, updated_at: seq, ...extra };
+  return { id: `e${seq}`, amount_cents: cents, currency: 'CHF', home_cents: null, description: `e${seq}`, category_id: null, category_name: null, occurred_at, note: null, source: 'text', bill_id: null, fixed: false, created_at: seq, updated_at: seq, ...extra };
 }
 const cat = (id: string, fixed: boolean, budget_cents: number | null = null): Category => ({ id, name: id, position: 0, budget_cents, fixed });
 const bill: Bill = { id: 'b1', amount_cents: 1_890, currency: 'CHF', description: 'Netflix', category_id: 'subs', category_name: 'Subs', cadence: 'monthly', anchor: '2026-01-15', next_due: '2026-12-15', mode: 'ask', created_at: 1, updated_at: 1 };
@@ -64,23 +64,23 @@ describe('bottles', () => {
   it('keeps what past weeks spent, fills this one as it is spent, outlines the shares ahead', () => {
     const b = make(2_500);
     expect(b.map((x) => x.days)).toEqual(['1–6', '7–13', '14–20', '21–27', '28–31']);
-    expect(b.map((x) => x.dayCount)).toEqual([6, 7, 7, 7, 4]);
     expect(b.map((x) => x.state)).toEqual(['past', 'current', 'ahead', 'ahead', 'ahead']);
     expect(b.map((x) => x.shareCents)).toEqual([6_000, 7_000, 7_000, 7_000, 4_000]);
     expect(b.map((x) => x.spentCents)).toEqual([6_000, 2_500, 0, 0, 0]);
-    // One scale for the month: the largest share is full height.
-    expect(b.map((x) => Math.round(x.shareLevel * 100))).toEqual([86, 100, 100, 100, 57]);
-    expect(b.map((x) => Math.round(x.spentFill * 100))).toEqual([100, 36, 0, 0, 0]);
+    // Every column is a full share: the fill is the part spent.
+    expect(b.map((x) => Math.round(x.fill * 100))).toEqual([100, 36, 0, 0, 0]);
+    expect(b.map((x) => x.overPart)).toEqual([0, 0, 0, 0, 0]);
     expect(b.some((x) => x.over)).toBe(false);
   });
 
-  it('shows the overspend above the share and lowers the weeks ahead', () => {
+  it('splits an overspent column between the share and the overspend, and lowers the weeks ahead', () => {
     const b = make(10_000);
-    expect(b[1]).toMatchObject({ shareCents: 7_000, spentCents: 10_000, overCents: 3_000, spentFill: 1, over: true });
-    expect(Math.round(b[1]!.overLevel * 100)).toBe(43);
+    // 100 spent of 70: the share is 70% of the column, the overspend the top 30%.
+    expect(b[1]).toMatchObject({ shareCents: 7_000, spentCents: 10_000, overCents: 3_000, over: true });
+    expect(b[1]!.fill).toBeCloseTo(0.7);
+    expect(b[1]!.overPart).toBeCloseTo(0.3);
     // 150 left over the 18 days after this week.
     expect(b.slice(2).map((x) => x.shareCents)).toEqual([5_833, 5_833, 3_334]);
-    expect(b[2]!.shareLevel).toBeLessThan(1);
   });
 });
 

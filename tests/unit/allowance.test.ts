@@ -96,6 +96,20 @@ describe('weeklyAllowance', () => {
     expect(a.allowanceCents).toBe(Math.floor(((95_110 - 5_000) * 7) / 25));
   });
 
+  it('sets an entry marked fixed aside, so the week it was paid in keeps its share', () => {
+    // December, 310 to spend: a 120 insurance premium on the 2nd, in a day-to-day category.
+    const premium = entry('2026-12-02', 12_000, { category_id: 'health' });
+    const counted = weeklyAllowance({ today: '2026-12-02', budgetCents: 31_000, entries: [premium], fixedCategories: none, bills: [] })!;
+    expect(counted.weekSpentCents).toBe(12_000);
+    expect(counted.weekLeftCents).toBeLessThan(0);
+    const marked = weeklyAllowance({ today: '2026-12-02', budgetCents: 31_000, entries: [{ ...premium, fixed: true }], fixedCategories: none, bills: [] })!;
+    expect(marked.fixed.loggedCents).toBe(12_000);
+    expect(marked.weekSpentCents).toBe(0);
+    // 190 left for day-to-day, shared by every day of the month: 1–6 Dec gets 6 of 31.
+    expect(marked.dailyBudgetCents).toBe(19_000);
+    expect(marked.allowanceCents).toBe(Math.floor((19_000 * 6) / 31));
+  });
+
   it('stops holding a fixed budget once rent is logged', () => {
     const fixed = new Map<string, number | null>([['rent', 150_000]]);
     const entries = [entry('2026-12-01', 155_000, { category_id: 'rent' })];

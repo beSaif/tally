@@ -83,6 +83,12 @@ export interface Entry {
   source: EntrySource;
   /** The recurring bill this entry paid, if any. */
   bill_id: string | null;
+  /**
+   * A fixed cost on its own (a yearly premium in a day-to-day category): set aside from the
+   * month's budget up front rather than counted in the week it was paid. Bills' payments and
+   * entries in a fixed category are fixed costs whatever this says.
+   */
+  fixed: boolean;
   created_at: number;
   updated_at: number;
 }
@@ -99,6 +105,8 @@ export interface NewEntry {
   note?: string | null;
   source: EntrySource;
   raw_input?: string | null;
+  /** See `Entry.fixed`; false when left out. */
+  fixed?: boolean;
 }
 
 export type EntryPatch = Partial<NewEntry>;

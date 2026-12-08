@@ -186,6 +186,9 @@ export const fr: Dict = {
   'entry.undo': 'Annuler',
   'entry.saveFailed': 'Impossible d’enregistrer. Réessayez.',
   'entry.deleteFailed': 'Impossible de supprimer. Réessayez.',
+  'entry.fixed': 'Charge fixe',
+  'entry.fixedHint': 'Retirée du budget du mois dès le départ : partagée par toutes les semaines au lieu de peser sur celle-ci.',
+  'entry.fixedByCategory': 'Sa catégorie est une charge fixe.',
 
   // ---- views (ledger | analytics) ----
   'nav.views': 'Vues',

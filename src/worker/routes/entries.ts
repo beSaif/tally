@@ -14,8 +14,8 @@ import { advanceBill, type PaymentRow, unpayTarget } from '../lib/bills';
 import { ensureRates, fillHomeCents, foreignDays, settleHomeCents } from '../lib/fx';
 
 const INSERT_ENTRY = `INSERT INTO entries
-  (id, user_id, amount_cents, currency, description, category_id, occurred_at, note, source, raw_input, created_at, updated_at)
-  VALUES (?, ?, ?, ?, ?, ${OWN_CATEGORY_SQL}, ?, ?, ?, ?, ?, ?)`;
+  (id, user_id, amount_cents, currency, description, category_id, occurred_at, note, source, raw_input, fixed, created_at, updated_at)
+  VALUES (?, ?, ?, ?, ?, ${OWN_CATEGORY_SQL}, ?, ?, ?, ?, ?, ?, ?)`;
 
 export const entriesRoutes = new Hono<AppEnv>();
 
@@ -52,6 +52,7 @@ entriesRoutes.post('/', requireUser, async (c) => {
         e.note || null,
         e.source,
         e.raw_input ?? null,
+        e.fixed ? 1 : 0,
         now,
         now,
       ),
@@ -89,6 +90,7 @@ entriesRoutes.patch('/:id', requireUser, async (c) => {
   if (patch.note !== undefined) set('note = ?', patch.note || null);
   if (patch.source !== undefined) set('source = ?', patch.source);
   if (patch.raw_input !== undefined) set('raw_input = ?', patch.raw_input);
+  if (patch.fixed !== undefined) set('fixed = ?', patch.fixed ? 1 : 0);
   const categories = needsCategoryNames(patch) ? await loadCategoryRefs(c.env, userId) : [];
   const categoryId = resolveCategoryId(patch, categories);
   if (categoryId !== undefined) set(`category_id = ${OWN_CATEGORY_SQL}`, categoryId, userId);

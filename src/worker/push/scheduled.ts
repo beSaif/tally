@@ -356,7 +356,7 @@ async function budgetData(env: Env, userId: string, today: string, from: string)
   const month = monthRange(today);
   const range = { from: from < month.from ? from : month.from, to: month.to };
   const [entriesRes, categoriesRes, billsRes] = await env.DB.batch([
-    env.DB.prepare('SELECT amount_cents, home_cents, currency, category_id, bill_id, occurred_at FROM entries WHERE user_id = ? AND occurred_at >= ? AND occurred_at <= ?').bind(
+    env.DB.prepare('SELECT amount_cents, home_cents, currency, category_id, bill_id, fixed, occurred_at FROM entries WHERE user_id = ? AND occurred_at >= ? AND occurred_at <= ?').bind(
       userId,
       ...occurredBounds(range),
     ),

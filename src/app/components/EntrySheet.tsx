@@ -25,6 +25,8 @@ function draftOf(e: Entry): EntryDraft {
     occurredAt: e.occurred_at,
     note: e.note ?? '',
     currency: e.currency,
+    // A bill's payment is a fixed cost already.
+    fixed: e.bill_id ? undefined : e.fixed,
   };
 }
 
@@ -37,6 +39,7 @@ function diff(e: Entry, d: EntryDraft): EntryPatch {
   if (d.occurredAt !== e.occurred_at) patch.occurred_at = d.occurredAt;
   const note = d.note.trim() || null;
   if (note !== (e.note ?? null)) patch.note = note;
+  if (d.fixed !== undefined && d.fixed !== e.fixed) patch.fixed = d.fixed;
   return patch;
 }
 

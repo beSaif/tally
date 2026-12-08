@@ -72,48 +72,44 @@ export interface Bottle {
   state: AllowanceWeek['state'];
   /** "5–11": the week's days, inside a month that is already named. */
   days: string;
-  /** How many days the week has: its column is as wide as that, so a short week looks short, not cut. */
-  dayCount: number;
   /** The week's share, as of its first day (for a week ahead, if every week before it spends its own). */
   shareCents: number;
   /** Day-to-day spending in the week; nothing yet for a week ahead. */
   spentCents: number;
   /** What it spent beyond its share (0 when under). */
   overCents: number;
-  /** The share's height, 0–1, against the month's largest share, so a smaller share looks smaller. */
-  shareLevel: number;
-  /** How much of the share is spent, 0–1. */
-  spentFill: number;
-  /** The overspend on the same scale; it rises above the share and is not capped here. */
-  overLevel: number;
+  /**
+   * How much of the column is what was spent within the share, 0–1. Every column is as tall as a
+   * full share: under it, the fill is the part spent; over it, the fill is the share's part of
+   * what was spent and the overspend takes the rest (`overPart`).
+   */
+  fill: number;
+  /** How much of the column is overspend, 0–1 (0 when under); fill + overPart is 1 when over. */
+  overPart: number;
   /** The week has spent more than its share. */
   over: boolean;
 }
 
 /**
- * One column per week of the month: its share as an outline, what it spent filling it, and any
- * overspend rising above it. They share a scale, the largest share of the month, so when a week
- * overspends, the shares of the weeks after it visibly shrink next to the ones before.
+ * One column per week of the month, all the same height: a full column is the week's whole share.
+ * Spending fills it; an overspend fills it to the top and takes the top part, in proportion to
+ * what was spent. The figures underneath say how large each share is.
  */
 export function bottles(a: Allowance): Bottle[] {
-  const share = (w: AllowanceWeek) => Math.max(0, w.allowanceCents);
-  // With nothing to share out, the spending alone sets the scale.
-  const scale = Math.max(0, ...a.weeks.map(share)) || Math.max(1, ...a.weeks.map((w) => w.spentCents));
   return a.weeks.map((w) => {
-    const shareCents = share(w);
+    const shareCents = Math.max(0, w.allowanceCents);
     const spent = w.state === 'ahead' ? 0 : Math.max(0, w.spentCents);
     const overCents = Math.max(0, spent - shareCents);
+    const overPart = overCents > 0 ? overCents / spent : 0;
     return {
       range: w.range,
       state: w.state,
       days: dayNumbers(w.range),
-      dayCount: daysBetween(w.range.from, w.range.to),
       shareCents,
       spentCents: spent,
       overCents,
-      shareLevel: Math.min(1, shareCents / scale),
-      spentFill: shareCents > 0 ? Math.min(1, spent / shareCents) : 0,
-      overLevel: overCents / scale,
+      fill: overCents > 0 ? 1 - overPart : shareCents > 0 ? spent / shareCents : 0,
+      overPart,
       over: overCents > 0,
     };
   });

@@ -9,6 +9,7 @@ import { lang, t } from '../i18n';
 import { cadenceLabel, dayOf, todayLocal, weekdayDayMonth, whenLabel } from '../lib/format';
 import { categories } from '../lib/store';
 import { CadenceChips, RepeatMark } from './BillBits';
+import { Toggle } from './Controls';
 
 export interface EntryDraft {
   amount: string;
@@ -20,6 +21,8 @@ export interface EntryDraft {
   /** Capture drafts only: the beat of a bill (null: a one-off expense). */
   repeat?: Cadence | null;
   mode?: BillMode;
+  /** Edit sheet only: kept out of weekly spending as a fixed cost (undefined: not offered, as for a bill's payment). */
+  fixed?: boolean;
 }
 
 export type DraftPatch = Partial<EntryDraft>;
@@ -120,7 +123,26 @@ export function EntryFields({ draft, onChange, autoFocus }: { draft: EntryDraft;
       <div>
         <input id={`${id}-n`} type="text" autocomplete="off" maxLength={500} placeholder={t('capture.optional')} value={draft.note} onInput={(e) => onChange({ note: e.currentTarget.value })} />
       </div>
+      {draft.fixed !== undefined ? <FixedField draft={draft} onChange={onChange} /> : null}
     </div>
+  );
+}
+
+/**
+ * The fixed-cost switch of one entry: a premium or a deposit paid in one go is set aside from the
+ * month's budget up front, so it lowers every week's share a little instead of sinking the week it
+ * was paid in. In a category that is a fixed cost it is on, and says why.
+ */
+function FixedField({ draft, onChange }: { draft: EntryDraft; onChange: (p: DraftPatch) => void }) {
+  const byCategory = draft.categoryId !== null && categories.value.some((c) => c.id === draft.categoryId && c.fixed === true);
+  return (
+    <>
+      <div>{t('entry.fixed')}</div>
+      <div class="fixed-field">
+        <Toggle checked={byCategory || draft.fixed === true} disabled={byCategory} label={t('entry.fixed')} onChange={(fixed) => onChange({ fixed })} />
+        <span class="note">{byCategory ? t('entry.fixedByCategory') : t('entry.fixedHint')}</span>
+      </div>
+    </>
   );
 }
 

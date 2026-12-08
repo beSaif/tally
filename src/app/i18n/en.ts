@@ -185,6 +185,9 @@ export const en = {
   'entry.undo': 'Undo',
   'entry.saveFailed': 'Could not save. Try again.',
   'entry.deleteFailed': 'Could not delete. Try again.',
+  'entry.fixed': 'Fixed cost',
+  'entry.fixedHint': 'Taken off the month’s budget up front, so it is shared by every week instead of landing on this one.',
+  'entry.fixedByCategory': 'Its category is a fixed cost.',
 
   // ---- views (ledger | analytics) ----
   'nav.views': 'Views',

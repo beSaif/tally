@@ -22,7 +22,7 @@ beforeEach(() => {
   budgetAlerts.mockResolvedValue(undefined);
 });
 
-const ENTRY_KEYS = ['amount_cents', 'bill_id', 'category_id', 'category_name', 'created_at', 'currency', 'description', 'home_cents', 'id', 'note', 'occurred_at', 'source', 'updated_at'];
+const ENTRY_KEYS = ['amount_cents', 'bill_id', 'category_id', 'category_name', 'created_at', 'currency', 'description', 'fixed', 'home_cents', 'id', 'note', 'occurred_at', 'source', 'updated_at'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const entry = (over: Partial<NewEntry> = {}): NewEntry => ({
@@ -90,6 +90,7 @@ describe('entries', () => {
       occurred_at: '2026-10-05T08:15',
       note: null,
       source: 'text',
+      fixed: false,
     });
     expect(e.id).toMatch(UUID);
     expect(e.created_at).toBeTypeOf('number');
@@ -295,6 +296,18 @@ describe('entries', () => {
     expect(empty.entry.updated_at).toBeGreaterThan(before);
 
     expect(await list(s, '2026-10-04', '2026-10-04')).toEqual([empty.entry]);
+  });
+
+  it('marks an entry a fixed cost on create and by patch, and clears it', async () => {
+    const s = await signup();
+    const [plain, premium] = await create(s, [entry(), entry({ description: 'Health insurance', amount_cents: 38_000, fixed: true })]);
+    expect(plain!.fixed).toBe(false);
+    expect(premium!.fixed).toBe(true);
+    const marked = (await (await patch(s, plain!.id, { fixed: true })).json()) as { entry: Entry };
+    expect(marked.entry.fixed).toBe(true);
+    const cleared = (await (await patch(s, premium!.id, { fixed: false })).json()) as { entry: Entry };
+    expect(cleared.entry.fixed).toBe(false);
+    expect((await patch(s, plain!.id, { fixed: 'yes' } as never)).status).toBe(400);
   });
 
   it('rejects bad patches and unknown ids', async () => {

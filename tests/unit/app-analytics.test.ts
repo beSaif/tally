@@ -14,6 +14,7 @@ const entry = (id: string, amount_cents: number, occurred_at: string): Entry => 
   note: null,
   source: 'text',
   bill_id: null,
+  fixed: false,
   created_at: 0,
   updated_at: 0,
 });
