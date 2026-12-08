@@ -22,7 +22,9 @@ describe('payment links', () => {
   it('is no payment without pay=1, a merchant and an amount', () => {
     expect(paymentFromQuery(new URLSearchParams({ merchant: 'Coop', amount: '1' }), now)).toBeNull();
     expect(paymentFromQuery(new URLSearchParams({ pay: '1', amount: '1' }), now)).toBeNull();
-    expect(paymentFromQuery(new URLSearchParams({ pay: '1', merchant: 'Coop' }), now)).toBeNull();
+    expect(paymentFromQuery(new URLSearchParams({ pay: '1', amount: '' }), now)).toBeNull();
+    // The whole payment as text, no amount of its own: still a payment.
+    expect(paymentFromQuery(new URLSearchParams({ pay: '1', merchant: 'Coop CHF 4.50' }), now)?.merchant).toBe('Coop CHF 4.50');
   });
 
   it('keeps the wall-clock minute of an ISO time', () => {
@@ -36,5 +38,6 @@ describe('payment links', () => {
     const p = captureOfPayment({ id: 'x', merchant: 'Coop', amount: '5', card: null, occurred_at: null, created_at: now.getTime() });
     expect(p.at).toBe('2026-12-08T18:05');
     expect(paymentText(p)).toBe('Coop 5');
+    expect(paymentText({ merchant: 'Coop CHF 5', amount: '' })).toBe('Coop CHF 5');
   });
 });

@@ -45,6 +45,10 @@ Mac:
    - Method: **POST** · Request Body: **JSON**
    - Fields (Text): `merchant` = *Shortcut Input › Merchant*, `amount` = *Shortcut Input ›
      Amount*. Optionally `card` = *Shortcut Input › Name* and `at` = *Current Date* (format: ISO 8601).
+   - If the editor offers no Merchant or Amount on *Shortcut Input* (it only lists file properties
+     when the shortcut is not built inside the automation), send one field instead:
+     `text` = *Shortcut Input* (Type: Text). Tally keeps it as the merchant line, with no amount of
+     its own, and the AI reads both out of it.
 3. **Get Dictionary Value**: Value for `open_url` in *Contents of URL*.
 4. **If** *Dictionary Value* **has any value** → **Open URLs** *Dictionary Value*.
 5. Shortcut details (ⓘ) → **Set Up** (Import Questions) → add a question for the URL of step 2:

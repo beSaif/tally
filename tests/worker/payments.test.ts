@@ -105,7 +105,20 @@ describe('Apple Pay payments', () => {
     await setPrefs(s, { inbox: true });
     expect((await send(url, { merchant: '', amount: '5' })).status).toBe(400);
     expect((await send(url, { merchant: 'Coop' })).status).toBe(400);
+    expect((await send(url, { text: '   ' })).status).toBe(400);
     expect(await pending(s)).toEqual([]);
+  });
+
+  it('takes the whole payment as one text when the shortcut cannot pick out merchant and amount', async () => {
+    const s = await signup();
+    const url = await link(s);
+    await setPrefs(s, { inbox: true, open: true });
+    const res = (await (await send(url, { text: 'Coop Pronto\nCHF 4.50\nVisa' })).json()) as PaymentIncoming;
+    expect(res.saved).toBe(true);
+    const list = await pending(s);
+    expect(list.map((p) => [p.merchant, p.amount])).toEqual([['Coop Pronto CHF 4.50 Visa', '']]);
+    const q = new URL(res.open_url ?? '').searchParams;
+    expect([q.get('merchant'), q.has('amount')]).toEqual(['Coop Pronto CHF 4.50 Visa', false]);
   });
 
   it('a new link replaces the old one; removing it stops it', async () => {
