@@ -9,10 +9,12 @@ import {
   apiMessageOf,
   failWith,
   isRecord,
+  parseArgs,
   parseJson,
   readBody,
   requireKey,
   requestJson,
+  requestStream,
   send,
   throwIfAborted,
   toAiError,
@@ -113,6 +115,47 @@ function readAnswer(data: unknown): GenerateResult {
   return { text, toolCalls, native: { provider: PROVIDER, content } };
 }
 
+/**
+ * Builds the Messages answer from its stream: content blocks open, grow by deltas (text, tool
+ * input JSON, thinking and its signature) and close; text deltas are passed on as they come.
+ */
+export function streamedMessage(onText: (delta: string) => void, ctx: PostContext): { push: (data: string) => void; result: () => unknown } {
+  const blocks: Json[] = [];
+  const json: string[] = [];
+  let stop: unknown;
+  return {
+    push(data) {
+      const ev = parseJson(data, PROVIDER);
+      if (!isRecord(ev)) return;
+      if (ev.type === 'error') {
+        const type = isRecord(ev.error) && typeof ev.error.type === 'string' ? ev.error.type : '';
+        throw ctx.fail(/overloaded|rate_limit/.test(type) ? 529 : 500, JSON.stringify(ev));
+      }
+      const i = typeof ev.index === 'number' ? ev.index : -1;
+      if (ev.type === 'content_block_start' && isRecord(ev.content_block) && i >= 0) {
+        blocks[i] = { ...ev.content_block };
+        json[i] = '';
+      } else if (ev.type === 'content_block_delta' && isRecord(ev.delta) && blocks[i]) {
+        const d = ev.delta;
+        const b = blocks[i] as Json;
+        if (d.type === 'text_delta' && typeof d.text === 'string') {
+          b.text = `${typeof b.text === 'string' ? b.text : ''}${d.text}`;
+          onText(d.text);
+        } else if (d.type === 'input_json_delta' && typeof d.partial_json === 'string') json[i] = `${json[i] ?? ''}${d.partial_json}`;
+        else if (d.type === 'thinking_delta' && typeof d.thinking === 'string') b.thinking = `${typeof b.thinking === 'string' ? b.thinking : ''}${d.thinking}`;
+        else if (d.type === 'signature_delta' && typeof d.signature === 'string') b.signature = `${typeof b.signature === 'string' ? b.signature : ''}${d.signature}`;
+      } else if (ev.type === 'content_block_stop' && blocks[i]?.type === 'tool_use') {
+        (blocks[i] as Json).input = json[i] ? parseArgs(json[i]) : {};
+      } else if (ev.type === 'message_delta' && isRecord(ev.delta) && ev.delta.stop_reason) {
+        stop = ev.delta.stop_reason;
+      }
+    },
+    result() {
+      return { content: blocks.filter(Boolean), stop_reason: stop };
+    },
+  };
+}
+
 function refusesTemperature(status: number, body: string): boolean {
   return status === 400 && /temperature/i.test(apiMessageOf(body) || body);
 }
@@ -132,13 +175,22 @@ export const anthropicAdapter: ProviderAdapter = {
     try {
       throwIfAborted(signal, PROVIDER);
       const key = requireKey(apiKey, PROVIDER);
-      const init = (withTemperature: boolean): RequestInit => ({ method: 'POST', headers: headersFor(key), body: JSON.stringify(buildBody(model, req, withTemperature)) });
+      const stream = Boolean(opts.onText) && !req.json;
+      const init = (withTemperature: boolean): RequestInit => ({
+        method: 'POST',
+        headers: headersFor(key),
+        body: JSON.stringify({ ...buildBody(model, req, withTemperature), ...(stream ? { stream: true } : {}) }),
+      });
       const retry = (status: number, body: string): RequestInit | undefined => {
         if (req.temperature === undefined || noTemperature.has(model) || !refusesTemperature(status, body)) return undefined;
         noTemperature.add(model);
         return init(false);
       };
-      return readAnswer(await requestJson(`${ANTHROPIC_API_BASE}/messages`, init(!noTemperature.has(model)), ctxFor(key, model, signal), retry));
+      const ctx = ctxFor(key, model, signal);
+      if (!stream) return readAnswer(await requestJson(`${ANTHROPIC_API_BASE}/messages`, init(!noTemperature.has(model)), ctx, retry));
+      const acc = streamedMessage(opts.onText ?? (() => {}), ctx);
+      await requestStream(`${ANTHROPIC_API_BASE}/messages`, init(!noTemperature.has(model)), ctx, (e) => acc.push(e.data), retry);
+      return readAnswer(acc.result());
     } catch (err) {
       throw toAiError(err, signal, apiKey, PROVIDER);
     }

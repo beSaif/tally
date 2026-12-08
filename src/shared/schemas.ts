@@ -130,3 +130,7 @@ export const geminiParseSchema = z.object({
   depth: z.enum(['quick', 'deep']).catch('quick'),
 });
 export type GeminiParseRaw = z.infer<typeof geminiParseSchema>;
+
+/** At most this many memories per person: the chat reads all of them into every prompt. */
+export const MAX_MEMORIES = 50;
+export const memoryInputSchema = z.object({ text: z.string().trim().min(1).max(300) });

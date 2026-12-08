@@ -15,6 +15,7 @@ import {
   readBody,
   requireKey,
   requestJson,
+  requestStream,
   send,
   throwIfAborted,
   toAiError,
@@ -116,6 +117,46 @@ function readAnswer(data: unknown): GenerateResult {
   return { text, toolCalls };
 }
 
+/**
+ * Builds the Chat Completions answer from its streamed chunks: content deltas are passed on as
+ * they come; tool calls arrive in pieces keyed by index and are put together.
+ */
+export function streamedMessage(onText: (delta: string) => void): { push: (data: string) => void; result: () => unknown } {
+  let content = '';
+  let finish: unknown;
+  let refusal = '';
+  const calls: Array<{ id?: string; name: string; args: string }> = [];
+  return {
+    push(data) {
+      if (data.trim() === '[DONE]') return;
+      const chunk = parseJson(data, PROVIDER);
+      if (isRecord(chunk) && isRecord(chunk.error)) throw new AiError('unknown', typeof chunk.error.message === 'string' ? chunk.error.message : 'OpenAI stream failed.', undefined, PROVIDER);
+      const choice = isRecord(chunk) && Array.isArray(chunk.choices) && isRecord(chunk.choices[0]) ? chunk.choices[0] : null;
+      if (!choice) return;
+      if (choice.finish_reason) finish = choice.finish_reason;
+      const delta = isRecord(choice.delta) ? choice.delta : {};
+      if (typeof delta.content === 'string' && delta.content) {
+        content += delta.content;
+        onText(delta.content);
+      }
+      if (typeof delta.refusal === 'string') refusal += delta.refusal;
+      for (const raw of Array.isArray(delta.tool_calls) ? delta.tool_calls : []) {
+        if (!isRecord(raw)) continue;
+        const i = typeof raw.index === 'number' ? raw.index : calls.length;
+        const call = (calls[i] ??= { name: '', args: '' });
+        if (typeof raw.id === 'string') call.id = raw.id;
+        const fn = isRecord(raw.function) ? raw.function : {};
+        if (typeof fn.name === 'string') call.name += fn.name;
+        if (typeof fn.arguments === 'string') call.args += fn.arguments;
+      }
+    },
+    result() {
+      const tool_calls = calls.filter(Boolean).map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.args } }));
+      return { choices: [{ message: { content, ...(refusal ? { refusal } : {}), ...(tool_calls.length ? { tool_calls } : {}) }, finish_reason: finish }] };
+    },
+  };
+}
+
 /** Reasoning models reject temperature (and others reject unknown params); say so once, then drop it. */
 function refusesTemperature(status: number, body: string): boolean {
   return status === 400 && /temperature|unsupported_value|Unsupported parameter/i.test(apiMessageOf(body) || body);
@@ -151,17 +192,22 @@ export const openaiAdapter: ProviderAdapter = {
     try {
       throwIfAborted(signal, PROVIDER);
       const key = requireKey(apiKey, PROVIDER);
+      const stream = Boolean(opts.onText) && !req.json;
       const init = (withTemperature: boolean): RequestInit => ({
         method: 'POST',
         headers: { ...authHeaders(key), 'Content-Type': 'application/json' },
-        body: JSON.stringify(buildBody(model, req, withTemperature)),
+        body: JSON.stringify({ ...buildBody(model, req, withTemperature), ...(stream ? { stream: true } : {}) }),
       });
       const retry = (status: number, body: string): RequestInit | undefined => {
         if (req.temperature === undefined || noTemperature.has(model) || !refusesTemperature(status, body)) return undefined;
         noTemperature.add(model);
         return init(false);
       };
-      return readAnswer(await requestJson(`${OPENAI_API_BASE}/chat/completions`, init(!noTemperature.has(model)), ctxFor(key, model, signal), retry));
+      const ctx = ctxFor(key, model, signal);
+      if (!stream) return readAnswer(await requestJson(`${OPENAI_API_BASE}/chat/completions`, init(!noTemperature.has(model)), ctx, retry));
+      const acc = streamedMessage(opts.onText ?? (() => {}));
+      await requestStream(`${OPENAI_API_BASE}/chat/completions`, init(!noTemperature.has(model)), ctx, (e) => acc.push(e.data), retry);
+      return readAnswer(acc.result());
     } catch (err) {
       throw toAiError(err, signal, apiKey, PROVIDER);
     }

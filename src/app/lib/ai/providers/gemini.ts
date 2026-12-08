@@ -5,7 +5,7 @@
 import type { AiErrorCode, CallOptions, ChatMessage, GenerateRequest, GenerateResult, KeyCheck, Part, ProviderAdapter, ToolCall } from '../types';
 import { AiError } from '../types';
 import { DEFAULT_MODELS } from '../models';
-import { apiMessageOf, failWith, isRecord, parseJson, readBody, redact, requireKey, requestJson, send, throwIfAborted, toAiError, type PostContext } from './http';
+import { apiMessageOf, failWith, isRecord, parseJson, readBody, redact, requireKey, requestJson, requestStream, send, throwIfAborted, toAiError, type PostContext } from './http';
 
 export const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const PROVIDER = 'gemini';
@@ -119,8 +119,8 @@ function readAnswer(data: unknown): GenerateResult {
 
 // ---------------------------------------------------------------- calls
 
-async function generateContent(model: string, key: string, body: Record<string, unknown>, signal: AbortSignal | undefined): Promise<GenerateResult> {
-  const url = `${GEMINI_API_BASE}/models/${encodeURIComponent(bareModel(model))}:generateContent`;
+async function generateContent(model: string, key: string, body: Record<string, unknown>, signal: AbortSignal | undefined, onText?: (delta: string) => void): Promise<GenerateResult> {
+  const base = `${GEMINI_API_BASE}/models/${encodeURIComponent(bareModel(model))}`;
   const init = (b: Record<string, unknown>): RequestInit => ({ method: 'POST', headers: headersFor(key), body: JSON.stringify(b) });
   const config = isRecord(body.generationConfig) ? body.generationConfig : {};
   const retry = (status: number, text: string): RequestInit | undefined => {
@@ -129,7 +129,33 @@ async function generateContent(model: string, key: string, body: Record<string, 
     const { thinkingConfig: _dropped, ...rest } = config;
     return init({ ...body, generationConfig: rest });
   };
-  return readAnswer(await requestJson(url, init(body), ctxFor(key, model, 'generate', signal), retry));
+  const ctx = ctxFor(key, model, 'generate', signal);
+  if (!onText) return readAnswer(await requestJson(`${base}:generateContent`, init(body), ctx, retry));
+  // Streamed: every chunk is a response of its own; its parts add up to the whole answer.
+  const parts: unknown[] = [];
+  let finishReason: unknown;
+  let promptFeedback: unknown;
+  await requestStream(
+    `${base}:streamGenerateContent?alt=sse`,
+    init(body),
+    ctx,
+    (e) => {
+      const chunk = parseJson(e.data, PROVIDER);
+      if (isRecord(chunk) && isRecord(chunk.error)) throw ctx.fail(Number(chunk.error.code) || 500, e.data);
+      if (isRecord(chunk) && chunk.promptFeedback) promptFeedback = chunk.promptFeedback;
+      const first = isRecord(chunk) && Array.isArray(chunk.candidates) && isRecord(chunk.candidates[0]) ? chunk.candidates[0] : null;
+      if (!first) return;
+      if (first.finishReason) finishReason = first.finishReason;
+      const got: unknown[] = isRecord(first.content) && Array.isArray(first.content.parts) ? first.content.parts : [];
+      for (const part of got) {
+        parts.push(part);
+        if (isRecord(part) && part.thought !== true && typeof part.text === 'string' && part.text) onText(part.text);
+      }
+    },
+    retry,
+  );
+  if (!parts.length && finishReason === undefined) return readAnswer({ promptFeedback });
+  return readAnswer({ candidates: [{ content: { role: 'model', parts }, finishReason }] });
 }
 
 /** An embedding-only model passes the GET but would fail every call; say so at setup time instead. */
@@ -174,7 +200,7 @@ export const geminiAdapter: ProviderAdapter = {
       throwIfAborted(signal, PROVIDER);
       const key = requireKey(apiKey, PROVIDER);
       // Thinking is off unless asked for: the budget-0 field is the fast path.
-      return await generateContent(model, key, buildBody(req, req.thinking !== 'on'), signal);
+      return await generateContent(model, key, buildBody(req, req.thinking !== 'on'), signal, req.json ? undefined : opts.onText);
     } catch (err) {
       throw toAiError(err, signal, apiKey, PROVIDER);
     }

@@ -159,7 +159,7 @@ describe('sendChat', () => {
     const [model, req] = generate.mock.calls[0]!;
     expect(model).toMatchObject({ provider: 'anthropic', model: 'claude-deep' });
     expect(req.thinking).toBe('on');
-    expect(req.maxTokens).toBe(1500);
+    expect(req.maxTokens).toBe(3000);
     expect(chat.value[1]).toMatchObject({ depth: 'deep', modelLabel: 'claude-deep' });
   });
 
@@ -217,29 +217,35 @@ describe('runTool', () => {
   const listEntries = vi.fn();
   const deps = { currency: 'CHF', api: { summary, listEntries, summaryMonths: vi.fn(), bills: vi.fn() } } as never;
   const call = (name: string, args: Record<string, unknown>) => ({ id: '1', name, args });
+  const content = async (c: ReturnType<typeof call>, d: never) => (await runTool(c, d)).content;
   beforeEach(() => listEntries.mockReset());
 
-  it('has the four tools', () => {
-    expect(CHAT_TOOLS.map((t) => t.name)).toEqual(['get_summary', 'list_entries', 'get_monthly_totals', 'list_bills']);
+  it('has the read, display, write and memory tools', () => {
+    expect(CHAT_TOOLS.map((t) => t.name)).toEqual([
+      'get_summary', 'list_entries', 'aggregate_entries', 'get_monthly_totals', 'list_bills', 'get_budgets',
+      'show_entries', 'show_chart', 'open_screen',
+      'add_entries', 'update_entries', 'delete_entries', 'save_bill', 'bill_action', 'set_budget',
+      'remember', 'forget',
+    ]);
   });
 
   it('rejects bad dates and unknown tools instead of throwing', async () => {
-    expect(await runTool(call('get_summary', { from: 'yesterday', to: '2026-11-30' }), deps)).toMatch(/^error: /);
-    expect(await runTool(call('list_entries', { from: '2026-02-30', to: '2026-03-01' }), deps)).toMatch(/^error: /);
-    expect(await runTool(call('get_monthly_totals', { from_month: '2026-13', to_month: '2026-11' }), deps)).toMatch(/^error: /);
-    expect(await runTool(call('nope', {}), deps)).toMatch(/^error: /);
+    expect(await content(call('get_summary', { from: 'yesterday', to: '2026-11-30' }), deps)).toMatch(/^error: /);
+    expect(await content(call('list_entries', { from: '2026-02-30', to: '2026-03-01' }), deps)).toMatch(/^error: /);
+    expect(await content(call('get_monthly_totals', { from_month: '2026-13', to_month: '2026-11' }), deps)).toMatch(/^error: /);
+    expect(await content(call('nope', {}), deps)).toMatch(/^error: /);
   });
 
   it('turns an API failure into an error string', async () => {
     const failing = { currency: 'CHF', api: { listEntries: async () => Promise.reject(new Error('boom')) } } as never;
-    expect(await runTool(call('list_entries', { from: '2026-11-01', to: '2026-11-30' }), failing)).toBe('error: boom');
+    expect(await content(call('list_entries', { from: '2026-11-01', to: '2026-11-30' }), failing)).toBe('error: boom');
   });
 
   it('swaps a reversed range and caps list_entries at 24 months', async () => {
     listEntries.mockResolvedValue({ entries: [] });
-    await runTool(call('list_entries', { from: '2026-11-30', to: '2026-11-01' }), deps);
+    await content(call('list_entries', { from: '2026-11-30', to: '2026-11-01' }), deps);
     expect(listEntries).toHaveBeenCalledWith('2026-11-01', '2026-11-30');
-    expect(await runTool(call('list_entries', { from: '2020-01-01', to: '2026-11-30' }), deps)).toMatch(/^error: .*24 months/);
+    expect(await content(call('list_entries', { from: '2020-01-01', to: '2026-11-30' }), deps)).toMatch(/^error: .*24 months/);
   });
 
   it('filters by category and search, newest first, one compact line each', async () => {
@@ -250,22 +256,22 @@ describe('runTool', () => {
         entry({ id: 'c', description: 'Tram', category_name: 'Transport' }),
       ],
     });
-    const out = await runTool(call('list_entries', { from: '2026-11-01', to: '2026-11-30', category: 'dining' }), deps);
+    const out = await content(call('list_entries', { from: '2026-11-01', to: '2026-11-30', category: 'dining' }), deps);
     const lines = out.split('\n');
-    expect(lines[1]).toBe('2026-11-03 14:20 · 12.40 CHF · Dining · Migros lunch | with Ana');
+    expect(lines[1]).toBe('[b] 2026-11-03 14:20 · 12.40 CHF · Dining · Migros lunch | with Ana');
     expect(lines[2]).toContain('Coffee');
     expect(out).not.toContain('Tram');
-    const found = await runTool(call('list_entries', { from: '2026-11-01', to: '2026-11-30', search: 'ana' }), deps);
+    const found = await content(call('list_entries', { from: '2026-11-01', to: '2026-11-30', search: 'ana' }), deps);
     expect(found).toContain('Migros lunch');
     expect(found).not.toContain('Coffee');
   });
 
   it('limits entries and says how many more', async () => {
     listEntries.mockResolvedValue({ entries: Array.from({ length: 5 }, (_, i) => entry({ id: String(i), occurred_at: `2026-11-0${i + 1}T10:00` })) });
-    const out = await runTool(call('list_entries', { from: '2026-11-01', to: '2026-11-30', limit: 2 }), deps);
+    const out = await content(call('list_entries', { from: '2026-11-01', to: '2026-11-30', limit: 2 }), deps);
     expect(out).toContain('…and 3 more');
     expect(out.split('\n')).toHaveLength(4);
-    const capped = await runTool(call('list_entries', { from: '2026-11-01', to: '2026-11-30', limit: 9999 }), deps);
+    const capped = await content(call('list_entries', { from: '2026-11-01', to: '2026-11-30', limit: 9999 }), deps);
     expect(capped).not.toContain('more');
   });
 });

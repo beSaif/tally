@@ -11,6 +11,7 @@ import { maskKeyTail } from '../lib/ai-settings';
 import { api } from '../lib/api';
 import { dayShortMonth } from '../lib/format';
 import { installed, installPrompt, promptInstall } from '../lib/install';
+import { forgetMemory, loadMemories, memories, memoriesLoaded } from '../lib/memory';
 import { currentSubscription, disablePush, enablePush, isIOS, permission, PushError, pushSupport, unsubscribeLocally } from '../lib/push';
 import { aiKeys, categories, forgetAiKey, replaceCategories, settings, signedOut, updateSettings, user } from '../lib/store';
 import { showToast } from '../lib/toast';
@@ -42,6 +43,7 @@ export default function Settings() {
         <h1 class="topline-title">{t('settings.title')}</h1>
       </header>
       <AiSection />
+      <MemorySection />
       <DefaultsSection />
       <CategoriesSection />
       <NotificationsSection />
@@ -57,6 +59,32 @@ export default function Settings() {
         </a>
       </Section>
     </main>
+  );
+}
+
+// ------------------------------------------------------------------ chat memory
+
+function MemorySection() {
+  useEffect(() => void loadMemories(), []);
+  const list = memories.value;
+  return (
+    <Section title={t('settings.memory')} id="set-memory">
+      <p class="note">{t('settings.memory.lead')}</p>
+      {list.length ? (
+        <ul class="memory-list">
+          {list.map((m) => (
+            <li key={m.id}>
+              <span>{m.text}</span>
+              <button type="button" class="ibtn ghost xs" aria-label={t('settings.memory.forget')} onClick={() => void forgetMemory(m.id).catch(saveFailed)}>
+                <IconTrash />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : memoriesLoaded.value ? (
+        <p class="note">{t('settings.memory.empty')}</p>
+      ) : null}
+    </Section>
   );
 }
 

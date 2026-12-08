@@ -50,7 +50,14 @@ export default function Overview() {
   const canGoNext = nextRange.from <= horizonDay(today, lastDay);
   const ahead = range.from > today;
   const [attempt, setAttempt] = useState(0);
-  const [open, setOpen] = useState<Open | null>(null);
+  // ?c=<category id> (or "other") opens that category's drill-down, as the chat's buttons do.
+  const [open, setOpen] = useState<Open | null>(() => {
+    const c = query.get('c');
+    return c ? { id: c === 'other' ? null : c } : null;
+  });
+  useEffect(() => {
+    if (!open && query.get('c')) setQuery({ c: null });
+  }, [open]);
   const [editing, setEditing] = useState<{ entry: Entry; from: Open } | null>(null);
   const language = lang.value;
 

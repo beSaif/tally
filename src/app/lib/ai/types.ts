@@ -106,7 +106,14 @@ export type GenerateResult = {
   native?: { provider: ProviderId; content: unknown };
 };
 
-export type CallOptions = { signal?: AbortSignal };
+export type CallOptions = {
+  signal?: AbortSignal;
+  /**
+   * Receives the answer's text as it arrives. Adapters that can stream ask the provider for a
+   * stream when this is set (never for a json request); the result is the same either way.
+   */
+  onText?: (delta: string) => void;
+};
 
 export interface ProviderAdapter {
   readonly id: ProviderId;

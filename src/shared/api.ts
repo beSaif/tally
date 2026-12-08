@@ -230,6 +230,17 @@ export interface MonthsSummary {
   months: MonthSummary[];
 }
 
+// ---- chat memory ----
+/** One thing the person asked the chat to remember. */
+export interface Memory {
+  id: string;
+  text: string;
+  created_at: number;
+}
+export interface MemoryInput {
+  text: string;
+}
+
 // ---- auth ----
 /** Why a Google sign-in came back to `/login` without a session (the `error` query parameter). */
 export type SignInError = 'cancelled' | 'failed' | 'signups_disabled';

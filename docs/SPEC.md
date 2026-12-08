@@ -343,6 +343,7 @@ bill_dismissals(user_id FK CASCADE, key (folded description '|' amount), created
 push_subscriptions(id PK, user_id FK CASCADE, endpoint UNIQUE, p256dh, auth, user_agent, lang 'en', tz 'UTC', created_at, last_seen_at, failures 0)
 notification_log(user_id FK CASCADE, kind, period_key, sent_at, PRIMARY KEY(user_id, kind, period_key)) INDEX(sent_at)
 reminder_skips(user_id FK CASCADE, day 'YYYY-MM-DD', PRIMARY KEY(user_id, day)) INDEX(day)
+memories(id PK, user_id FK CASCADE, text 1..300, created_at) INDEX(user_id, created_at) (0008: facts the chat was asked to remember, ≤ 50)
 ```
 
 A bill's occurrence k is `anchor` + k × cadence, clamped to the month's last day (a bill on the 31st falls on
@@ -390,6 +391,7 @@ request origin (else 403). `requireUser` middleware puts `{ id, email }` on `c.v
 | `POST /bills/suggestions/dismiss` | `{ key }` → 204 ("Not a bill"). |
 | `GET /summary/months?from=YYYY-MM&to=YYYY-MM` | → `MonthsSummary` = `{ months: [{ month, total_cents, count, by_category: [{ category_id, name, total_cents, count, fixed_cents }] }] }`, every month of the range oldest first (empty months included), at most 24. Categories within a month sorted like `/summary`. |
 | `GET /summary?from&to&prev_from?&prev_to?` | → `Summary` = `{ from, to, total_cents, count, by_category: [{ category_id, name, total_cents, count, fixed_cents, prev_total_cents? }], by_day: [{ day, total_cents, count }], previous?: { total_cents, count } }`. Categories sorted by `total_cents` desc; uncategorised as `{ category_id: null, name: null }`. `fixed_cents`: the part of the row that is a fixed cost on its own (entries marked fixed, bills' payments). |
+| `GET /memories` · `POST /memories` · `DELETE /memories/:id` | GET → `{ memories }` oldest first. POST `{ text }` (trimmed, 1..300) → 201 `{ memory }`; 400 `validation` at 50. DELETE → 204, 404 if not the user's. |
 | `GET /export.csv?from&to` | `text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="tally-<from>_<to>.csv"`. Header `date,time,amount,currency,description,category,note,source,id,home_amount,home_currency`; RFC 4180 quoting; amounts as `12.50` (`home_amount` empty while no rate is known); UTF-8 BOM. |
 | `GET /push/vapid-public-key` | → `{ key }` (base64url of the 65-byte uncompressed P-256 public key). |
 | `GET /push/subscriptions` | → `{ subscriptions: [{ id, endpoint, user_agent, lang, tz, created_at, last_seen_at }] }`. |
@@ -516,7 +518,20 @@ Errors map to the same codes on every provider (plus `audio_unsupported`); keys 
 2. Everything else goes to the **fast** model's single parse call, whose JSON now also carries `intent: log|ask` and `depth: quick|deep` (§7.4 schema). `log` → the confirm sheet as before. `ask` → the chat, on the fast model for `quick` and the deep model for `deep`.
 3. Voice with a fast model that cannot take audio is first transcribed by a provider that can (the fast one, else Gemini, else OpenAI); with none, `audio_unsupported`.
 
-**Chat (`/chat`, `lib/chat.ts`).** A conversation with follow-ups. The system prompt carries now, currency, language, categories and the month-to-date summary; the model fetches anything else with tools backed by the existing API: `get_summary`, `list_entries`, `get_monthly_totals`, `list_bills` (at most 8 tool rounds). Quick: fast model, thinking off, ≤3 sentences. Deep: deep model, thinking on, a direct answer, the key numbers and 2–4 suggestions grounded in the data. The composer has a Deep toggle; each answer shows "Quick · model" or "Deep · model".
+**Chat (`/chat`, `lib/chat.ts`).** A conversation with follow-ups that can also change things. The system prompt carries now, currency, language, categories, the month-to-date summary, the budget allowance, the chat memory and the action rules; the model fetches the rest with tools (`lib/chat-tools.ts`, at most 10 rounds; reads run together, writes one at a time). Quick: fast model, thinking off, short. Deep: deep model, thinking on, a direct answer, the key numbers and 2–4 suggestions grounded in the data. The composer has a Deep toggle; each answer shows "Quick · model" or "Deep · model".
+
+Tools come in four kinds:
+
+| Kind | Tools | What the person sees |
+| --- | --- | --- |
+| read | `get_summary`, `list_entries` (category, search, fixed costs filters), `aggregate_entries` (by category / merchant / weekday / day / week / month, exact sums, averages, shares), `get_monthly_totals`, `list_bills` (one bill's payments, suggestions), `get_budgets` | a step ("Added up by merchant") |
+| display | `show_entries`, `show_chart` (bars or columns, from exact totals), `open_screen` (Analytics with a category open, a bill, a report, Bills on a day, …) | a card under the answer |
+| write | `add_entries`, `update_entries`, `delete_entries`, `save_bill`, `bill_action` (pay, skip, delete), `set_budget` (month or category) | a proposal card; **nothing changes until Confirm**. List cards have a tick per row. Entry changes can be undone while the page lives |
+| memory | `remember`, `forget` | saved at once (`/api/memories`), with Undo; Settings → Chat memory lists them with Forget |
+
+Entries, bills and memories are referenced by an 8-character id in brackets that tool output shows; the app resolves it to the full id it has seen. When the person confirms, cancels or undoes a card, the next message tells the model so (`(Note from the app: …)`).
+
+Answers stream (Gemini `:streamGenerateContent?alt=sse`, OpenAI and Anthropic `stream: true`) with live steps; a finished answer folds its steps under "N steps". "- " lines render as a list. A photo in the composer goes to the model with the question (a receipt becomes an `add_entries` proposal); the mic records, transcribes (`pickTranscriber`) and sends. Conversations are kept on the device per account (`tally.chat.v2.<userId>`: the current one and up to 15 earlier ones under History, photos dropped, tool results trimmed).
 
 ## 8. Push notifications (first-class)
 
