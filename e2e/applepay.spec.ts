@@ -23,10 +23,9 @@ async function linkOf(page: Page): Promise<string> {
 test('set up in Settings, then queued payments are logged from Home', async ({ page }) => {
   await prepare(page, { withKey: true });
   await signUp(page, { settings: { setup_complete: true } });
-  await page.goto('/settings');
+  await page.goto('/settings/applepay');
 
-  const section = page.locator('section[aria-labelledby="set-applepay"]');
-  await section.scrollIntoViewIfNeeded();
+  const section = page.locator('.set-page');
   await expect(section.locator('.pay-setup')).toHaveCount(0);
   await section.getByRole('switch', { name: 'Review on Home' }).click();
   await expect(section.getByText('Set up on iPhone, once')).toBeVisible();

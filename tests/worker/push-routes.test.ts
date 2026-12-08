@@ -223,7 +223,7 @@ describe('push routes', () => {
       expect(call.headers.get('Authorization')).toContain(`, k=${env.VAPID_PUBLIC_KEY}`);
     }
     expect(await payloadsFor(calls, en)).toEqual([
-      { kind: 'test', title: 'Notifications are on', body: 'This is how Tally will nudge you.', url: '/settings', tag: 'test', lang: 'en' },
+      { kind: 'test', title: 'Notifications are on', body: 'This is how Tally will nudge you.', url: '/settings/notifications', tag: 'test', lang: 'en' },
     ]);
     expect(await payloadsFor(calls, fr)).toMatchObject([{ kind: 'test', title: 'Notifications activées', lang: 'fr' }]);
     // Both devices sit behind one push service: one VAPID signature (ECDSA is randomised) serves both.

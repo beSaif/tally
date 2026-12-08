@@ -52,7 +52,7 @@ export default function Chat() {
 
       {!hasAiKey.value ? (
         <p class="chat-nokey">
-          <a class="link" href="/settings" onClick={linkTo('/settings')}>
+          <a class="link" href="/settings/ai" onClick={linkTo('/settings/ai')}>
             {t('chat.noKey')}
           </a>
         </p>
@@ -143,7 +143,7 @@ function Turn({ turn, names }: { turn: ChatTurn; names: string[] }) {
       {turn.status === 'error' ? (
         <p class="err line chat-err">
           {t((turn.errorKey ?? 'gemini.unknown') as 'gemini.unknown', { model: turn.modelLabel ?? '' })}{' '}
-          <a class="link" href="/settings" onClick={linkTo('/settings')}>
+          <a class="link" href="/settings/ai" onClick={linkTo('/settings/ai')}>
             {t('gemini.openSettings')}
           </a>
         </p>

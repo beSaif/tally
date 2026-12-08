@@ -94,7 +94,7 @@ test('home: empty month without a budget, and the way to set one; ?compose=1 foc
   await page.getByLabel('Describe an expense').blur();
   await shot(page, 'screen-home-empty');
   await page.getByRole('link', { name: 'Set a monthly budget to see what you can spend each week →' }).click();
-  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page).toHaveURL(/\/settings\/general$/);
   await expect(page.getByLabel('Budget')).toBeFocused();
   await page.getByLabel('Budget').fill('3100');
   await page.getByLabel('Budget').press('Enter');
@@ -253,37 +253,56 @@ test('overview: a question asked before the totals load still sends the totals p
   await expect(page.locator('.ov-total')).not.toHaveClass(/pending/);
 });
 
-test('settings: every section', async ({ page }) => {
+test('settings: a list of pages, each one a tap away', async ({ page }) => {
   await prepare(page, { withKey: true });
   const account = await designAccount(page);
   await page.goto('/settings');
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
-  // Each provider's key: Gemini's set (only its last four shown), the others to add.
+  // Each row says what its page is set to now.
+  const row = (name: string) => page.locator('.set-row', { has: page.locator('.n', { hasText: new RegExp(`^${name}$`) }) });
+  await expect(row('AI')).toContainText('Gemini 2.5 Flash');
+  await expect(row('General')).toContainText(/CHF · 2.000 a month · Auto language/);
+  await expect(row('Categories')).toContainText('8 categories');
+  await expect(row('Notifications')).toContainText('Off on this device');
+  await expect(row('Apple Pay')).toContainText('Off');
+  await expect(row('Account')).toContainText(account.email);
+  await shot(page, 'screen-settings');
+
+  // General: the budget, and back to the list.
+  await row('General').click();
+  await expect(page).toHaveURL(/\/settings\/general$/);
+  await expect(page.getByRole('heading', { name: 'General' })).toBeVisible();
+  await expect(page.getByLabel('Budget')).toHaveValue('2 000.00');
+  await shot(page, 'screen-settings-general');
+  await page.getByRole('button', { name: '← Settings' }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+
+  // AI: each provider's key: Gemini's set (only its last four shown), the others to add.
+  await row('AI').click();
   const geminiRow = page.locator('.ai-keys li', { hasText: 'Google Gemini' });
   await expect(geminiRow).toContainText('•••• gQx4');
   await expect(page.locator('.ai-keys li').filter({ has: page.getByText('OpenAI', { exact: true }) })).toContainText('Not set');
-  await expect(page.getByLabel('Budget')).toHaveValue('2 000.00');
-  await expect(page.getByText(account.email)).toBeVisible();
-  await shot(page, 'screen-settings');
-  await shot(page, 'screen-settings-full', { fullPage: true });
-
-  // Categories: tap → confirm removal.
-  await page.getByRole('button', { name: 'Fun', exact: true }).click();
-  await expect(page.getByText('Remove Fun? Entries keep their history as Other.')).toBeVisible();
-  await page.getByRole('heading', { name: 'Categories' }).scrollIntoViewIfNeeded();
-  await shot(page, 'screen-settings-category-remove');
-  await page.locator('.confirm').getByRole('button', { name: 'Remove', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Fun', exact: true })).toHaveCount(0);
-
+  await shot(page, 'screen-settings-ai', { fullPage: true });
   // Change the key: the same live check as setup.
   await geminiRow.getByRole('button', { name: 'Change', exact: true }).click();
   await page.getByLabel('Google Gemini API key').fill('AIza-wrong-key-123456789');
   await expect(page.getByRole('status').filter({ hasText: 'Key rejected by the provider' })).toBeVisible();
-  await page.getByRole('heading', { name: 'AI' }).scrollIntoViewIfNeeded();
   await shot(page, 'screen-settings-key-change');
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 
+  // Categories: tap → confirm removal; the list's count follows.
+  await page.goto('/settings/categories');
+  await page.getByRole('button', { name: 'Fun', exact: true }).click();
+  await expect(page.getByText('Remove Fun? Entries keep their history as Other.')).toBeVisible();
+  await shot(page, 'screen-settings-category-remove');
+  await page.locator('.confirm').getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Fun', exact: true })).toHaveCount(0);
+  // Opened directly (not from the list): its back button says Back, and still lands on the list.
+  await page.getByRole('button', { name: '← Back' }).click();
+  await expect(row('Categories')).toContainText('7 categories');
+
   // Account: the Google address, no password to change.
+  await row('Account').click();
   await expect(page.getByText('With Google')).toBeVisible();
 
   // Delete account: confirmed by typing the email.
@@ -292,7 +311,6 @@ test('settings: every section', async ({ page }) => {
   await expect(forever).toBeDisabled();
   await page.getByLabel('Email', { exact: true }).fill(account.email.toUpperCase());
   await expect(forever).toBeEnabled();
-  await page.getByRole('heading', { name: 'Account' }).scrollIntoViewIfNeeded();
   await shot(page, 'screen-settings-delete');
   await forever.click();
   await expect(page).toHaveURL(/\/login$/);
@@ -302,7 +320,7 @@ test('settings: every section', async ({ page }) => {
 test('settings: a saved key is not checked again; a new one is checked once typing pauses, never per keystroke', async ({ page }) => {
   const { gemini } = await prepare(page, { withKey: true });
   await signUp(page, { settings: { setup_complete: true } });
-  await page.goto('/settings');
+  await page.goto('/settings/ai');
   // A key check asks for one model; the model pickers' list (GET …/models) is not a check.
   const checked = () =>
     gemini.requests
@@ -419,7 +437,7 @@ test.describe('notifications where push is not available', () => {
     });
     await prepare(page, { withKey: true });
     await designAccount(page);
-    await page.goto('/settings');
+    await page.goto('/settings/notifications');
     await expect(page.getByText('This browser cannot receive notifications.')).toBeVisible();
     await expect(page.getByRole('switch', { name: 'Notifications on this device' })).toHaveCount(0);
   });
@@ -431,10 +449,11 @@ test.describe('notifications where push is not available', () => {
       await prepare(page, { withKey: true });
       await designAccount(page);
       await page.goto('/settings');
+      // Installing is on the list itself; the notifications page says why it needs it.
+      await expect(page.getByText('In Safari, tap Share, then “Add to Home Screen”.')).toBeVisible();
+      await page.goto('/settings/notifications');
       await expect(page.getByText('On iPhone, add Tally to your Home Screen first, then enable notifications.')).toBeVisible();
       await expect(page.getByText('In Safari, tap Share, then “Add to Home Screen”, and open Tally from your Home Screen.')).toBeVisible();
-      await expect(page.getByText('In Safari, tap Share, then “Add to Home Screen”.')).toBeVisible();
-      await page.getByRole('heading', { name: 'Notifications' }).scrollIntoViewIfNeeded();
       await shot(page, 'screen-settings-ios');
     });
   });

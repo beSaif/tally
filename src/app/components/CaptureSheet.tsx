@@ -349,11 +349,11 @@ function Failure({ input, code }: { input: CaptureInput | null; code: CaptureErr
       {toSettings ? (
         <a
           class="link err-link"
-          href="/settings"
+          href="/settings/ai"
           onClick={(e) => {
             e.preventDefault();
             closeCapture();
-            navigate('/settings');
+            navigate('/settings/ai');
           }}
         >
           {t('gemini.openSettings')}
