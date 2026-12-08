@@ -88,16 +88,24 @@ export interface Bottle {
   overPart: number;
   /** The week has spent more than its share. */
   over: boolean;
+  /**
+   * Its colour: `ok` within its share (this week: no faster than its days so far allow), `pace`
+   * this week within its share but spending ahead of its days, `over` past its share, `plan` a week
+   * still ahead.
+   */
+  status: 'ok' | 'pace' | 'over' | 'plan';
 }
 
 /**
  * One column per week of the month, all the same height: a full column is the week's whole share.
  * Spending fills it; an overspend fills it to the top and takes the top part, in proportion to
- * what was spent. The figures underneath say how large each share is.
+ * what was spent. Its status picks the colour: on pace, ahead of pace, over. The figures
+ * underneath say how large each share is.
  */
 export function bottles(a: Allowance): Bottle[] {
   return a.weeks.map((w) => {
     const shareCents = Math.max(0, w.allowanceCents);
+    const weekDays = daysBetween(w.range.from, w.range.to);
     const spent = w.state === 'ahead' ? 0 : Math.max(0, w.spentCents);
     const overCents = Math.max(0, spent - shareCents);
     const overPart = overCents > 0 ? overCents / spent : 0;
@@ -111,8 +119,15 @@ export function bottles(a: Allowance): Bottle[] {
       fill: overCents > 0 ? 1 - overPart : shareCents > 0 ? spent / shareCents : 0,
       overPart,
       over: overCents > 0,
+      status: w.state === 'ahead' ? 'plan' : overCents > 0 ? 'over' : w.state === 'current' && spent > paced(shareCents, weekDays, a.daysLeft) ? 'pace' : 'ok',
     };
   });
+}
+
+/** What this week may have spent by the end of today: its share over the days gone, today included. */
+function paced(shareCents: number, weekDays: number, daysLeft: number): number {
+  const gone = Math.min(weekDays, Math.max(1, weekDays - daysLeft + 1));
+  return (shareCents * gone) / weekDays;
 }
 
 function dayNumbers(range: DayRange): string {

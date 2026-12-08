@@ -25,6 +25,9 @@ test('home: the month against its budget, its weeks as spent against their share
   // The first week's overspend rises above its share, in the accent.
   await expect(page.locator('.bottle.past.over .spill')).toHaveCount(1);
   await expect(page.locator('.bottle.current .spill')).toHaveCount(0);
+  // Monday: 22.40 of the 27 one day allows, so this week is green; the first week went over, red.
+  await expect(page.locator('.bottle.current')).toHaveClass(/\bok\b/);
+  await expect(page.locator('.bottle.past')).toHaveClass(/\bover\b/);
   // Only the latest three entries.
   await expect(page.locator('.entries li')).toHaveCount(3);
   await expect(page.locator('.entries li').first()).toHaveText(/18:05\s*TPG ticket\s*Transport\s*3\.00/);
@@ -110,7 +113,7 @@ test('home: a week overspent shows the overspend inside its column and lowers th
   ]);
   await page.goto('/');
   // 300 left over 27 days: 77.77 for this week, and 200 spent; 100 left for the 20 days after it.
-  await expect(page.locator('.bottles-head .acc')).toHaveText('123 over this week');
+  await expect(page.locator('.bottles-head .wk-over')).toHaveText('123 over this week');
   await expect(page.locator('.bottle.current')).toHaveClass(/over/);
   await expect(page.locator('.bottle .b-amt')).toHaveText(['700', '200', '35', '35', '30']);
   await expect(page.locator('.bottle .b-of')).toHaveText(['/129', '/77']);

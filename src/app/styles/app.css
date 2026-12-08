@@ -334,9 +334,6 @@ button.link {
   flex-wrap: wrap;
   gap: 4px 12px;
 }
-.bottles-head .lbl.ink {
-  color: var(--ink);
-}
 .bottles {
   display: grid;
   grid-auto-flow: column;
@@ -381,7 +378,6 @@ button.link {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--acc);
   color: #fff;
   font-family: var(--mono);
   font-feature-settings: 'tnum' 1;
@@ -390,18 +386,28 @@ button.link {
   white-space: nowrap;
   overflow: hidden;
 }
+/* Traffic light: green on pace, amber ahead of pace, red over; this week has an ink outline. */
+.bottle.ok .water {
+  background: var(--ok);
+}
+.bottle.pace .water {
+  background: var(--warn);
+}
+.bottle.over .water {
+  background: color-mix(in srgb, var(--err) 35%, var(--bg));
+}
+.bottle.over .spill {
+  background: var(--err);
+}
+.bottle.over .glass {
+  border-color: var(--err);
+}
 .bottle.current .glass {
   border-color: var(--ink);
-}
-.bottle.current .water {
-  background: var(--ink);
 }
 /* Weeks ahead are a plan, not a record. */
 .bottle.ahead .glass {
   border-style: dashed;
-}
-.bottle.over .glass {
-  border-color: var(--acc);
 }
 .bottle .b-days,
 .bottle .b-amt,
@@ -430,8 +436,16 @@ button.link {
 .bottle.current .b-days {
   color: var(--ink);
 }
-.bottle.over .b-amt {
-  color: var(--acc);
+.bottle.over .b-amt,
+.bottles-head .wk-over {
+  color: var(--err);
+}
+.bottle.pace .b-amt,
+.bottles-head .wk-pace {
+  color: var(--warn);
+}
+.bottles-head .wk-ok {
+  color: var(--ink);
 }
 .bottles-note {
   display: block;

@@ -20,8 +20,9 @@ const MIN_OVER = 20;
 
 /**
  * One column per week of the month, under the month's total, all the same height: a full column
- * is the week's share. What it spent fills it (ink, as in the month's bar); an overspend fills it
- * to the top, takes the top part in the accent and says by how much. Every column is the same
+ * is the week's share. What it spent fills it, green on pace, amber when this week spends ahead of
+ * its days, red over its share: then it fills to the top and the overspend takes the top part,
+ * saying by how much. Weeks ahead are a grey dashed outline. Every column is the same
  * width. Tap them for how it is worked out.
  */
 export function WeekBottles({ a, onExplain }: { a: Allowance; onExplain: () => void }) {
@@ -43,7 +44,7 @@ export function WeekBottles({ a, onExplain }: { a: Allowance; onExplain: () => v
         <span class="bottles-head" aria-hidden="true">
           <span class="lbl">{t('week.bottles')}</span>
           {current && !usedUp ? (
-            <span class={`lbl${current.over ? ' acc' : ' ink'}`}>
+            <span class={`lbl wk-${current.status}`}>
               {current.over ? t('week.overBy', { amount: formatBudget(wholeUp(current.overCents)) }) : t('week.leftNow', { amount: formatBudget(wholeDown(current.shareCents - current.spentCents)) })}
             </span>
           ) : null}
@@ -53,7 +54,7 @@ export function WeekBottles({ a, onExplain }: { a: Allowance; onExplain: () => v
             // The overspend gets room for its amount, but never the whole column.
             const over = b.over ? Math.min(HEIGHT - 8, Math.max(MIN_OVER, Math.round(b.overPart * HEIGHT))) : 0;
             return (
-              <span key={b.range.from} class={`bottle ${b.state}${b.over ? ' over' : ''}`}>
+              <span key={b.range.from} class={`bottle ${b.state} ${b.status}`}>
                 <span class="glass" style={{ height: `${HEIGHT}px` }}>
                   {b.over ? (
                     <>
