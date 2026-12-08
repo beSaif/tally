@@ -47,7 +47,7 @@ test('ledger | analytics switch: one tap each way, back returns to the ledger', 
 
   await page.getByRole('tablist', { name: 'Views' }).getByRole('tab', { name: 'Ledger' }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.locator('.hero-num')).toHaveText('1 284.60');
+  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
 
   // Analytics remembers the period it was left on.
   await page.getByRole('tablist', { name: 'Views' }).getByRole('tab', { name: 'Analytics' }).click();

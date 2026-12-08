@@ -26,12 +26,10 @@ test('switching to French in Settings translates every screen', async ({ page })
 
   // Home: labels, dates and French typography (narrow no-break space before %).
   await page.getByRole('button', { name: '← Retour' }).click();
-  await expect(page.getByRole('heading', { name: 'Dépensé ce mois-ci' })).toBeVisible();
-  await expect(page.locator('.hero .meta-row span').first()).toHaveText(`64${NNBSP}% de 2${NNBSP}000`);
-  await expect(page.getByText('26 jours restants')).toBeVisible();
+  await expect(page.locator('.hero .meta-row')).toHaveText(new RegExp(`64${NNBSP}% de 2${NNBSP}000\\s*26 jours restants`));
+  await expect(page.locator('.bottles-head')).toHaveText(/Ce mois, semaine par semaine\s*Reste 168 cette semaine/);
+  await expect(page.getByRole('heading', { name: 'Dernières dépenses' })).toBeVisible();
   await expect(page.locator('.daygrp').nth(0)).toContainText('Aujourd’hui');
-  await expect(page.locator('.daygrp').nth(1)).toContainText('Hier');
-  await expect(page.locator('.daygrp').nth(2)).toContainText('sam. 03');
   await expect(page.getByRole('tablist', { name: 'Vues' }).getByRole('tab', { selected: true })).toHaveText('Journal');
   await expect(page.getByLabel('Décrivez une dépense')).toHaveAttribute('placeholder', 'Café 4.50 — ou dites-le');
   await shot(page, 'fr-home');

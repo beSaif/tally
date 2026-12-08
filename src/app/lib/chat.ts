@@ -4,18 +4,22 @@
  * provider-neutral messages that make follow-ups work. Capture hands questions here via openChat.
  */
 import { signal } from '@preact/signals';
+import { weeklyAllowance, type Allowance } from '@shared/allowance';
 import type { Category } from '@shared/api';
-import { addMonths, toLocalMinute } from '@shared/dates';
+import { addMonths, toLocalMinute, weekdayOf } from '@shared/dates';
 import { formatAmount } from '@shared/money';
 import { lang } from '../i18n';
 import { navigate } from '../router';
 import { generate } from './ai/client';
+import { allowanceInput } from './allowance-view';
+import { bills, billsLoaded } from './bills';
+import { months } from './ledger';
 import { prettyModel } from './ai-settings';
 import { AiError, type AiErrorCode, type ChatMessage, type ResolvedModel, type ToolDef } from './ai/types';
 import { api } from './api';
 import { CHAT_TOOLS, runTool, summaryText } from './chat-tools';
 import { routeText } from './route';
-import { categories, currency, modelCandidates } from './store';
+import { categories, currency, modelCandidates, settings } from './store';
 
 export type Depth = 'quick' | 'deep';
 
@@ -79,15 +83,51 @@ function patch(id: string, change: Partial<Extract<ChatTurn, { role: 'assistant'
 
 const categoryLine = (c: Category) => `${c.name}${c.fixed ? ' (fixed cost)' : ''}${c.budget_cents != null ? ` (monthly budget ${formatAmount(c.budget_cents)})` : ''}`;
 
+/**
+ * This week's allowance from the same signals the app shows it from, so "how much can I spend this
+ * week?" gets the app's number. Null without a budget, or before the current month is loaded.
+ */
+export function currentAllowance(today: string): Allowance | null {
+  // The same input as Home's (lib/allowance-view), so chat and the app never disagree.
+  const input = allowanceInput({
+    today,
+    block: months.value[0],
+    budgetCents: settings.value?.budget_cents ?? null,
+    categories: categories.value,
+    bills: bills.value,
+    billsLoaded: billsLoaded.value,
+    currency: currency.value,
+  });
+  return input ? weeklyAllowance(input) : null;
+}
+
+const dayLabel = (day: string) => `${(WEEKDAYS[weekdayOf(day)] ?? '').slice(0, 3)} ${day}`;
+
+/** One line for the system prompt: the week's allowance, what is spent and left of it, and the fixed costs set aside. */
+export function allowanceLine(a: Allowance, cur: string): string {
+  const f = (cents: number) => `${formatAmount(cents)} ${cur}`;
+  const { fixed } = a;
+  return [
+    `This week (${dayLabel(a.week.from)} to ${dayLabel(a.week.to)}) the person can spend ${f(a.allowanceCents)}`,
+    `; spent so far this week ${f(a.weekSpentCents)}, ${a.weekLeftCents >= 0 ? `left ${f(a.weekLeftCents)}` : `over by ${f(-a.weekLeftCents)}`}`,
+    `, ${f(a.perDayCents)} per day for the ${a.daysLeft} day${a.daysLeft === 1 ? '' : 's'} left including today.`,
+    ` Monthly budget ${f(a.budgetCents)}; fixed costs set aside first: ${f(fixed.totalCents)}`,
+    ` (logged ${f(fixed.loggedCents)}, bills still due ${f(fixed.dueCents)}, unused fixed-category budgets ${f(fixed.reservedCents)}).`,
+    ' What is left is shared evenly over the days left in the month; use these numbers for "how much can I spend this week".',
+  ].join('');
+}
+
 export function buildSystemPrompt(depth: Depth, now: Date, preload: string | null, canEscalate = false): string {
   const minute = toLocalMinute(now);
   const cur = currency.value;
   const language = lang.value === 'fr' ? 'French' : 'English';
   const cats = categories.value.map(categoryLine).join(', ') || '(none)';
+  const allowance = currentAllowance(minute.slice(0, 10));
   return [
     "You are Tally's money assistant. You talk with one person about their own expenses.",
     `Now: ${WEEKDAYS[now.getDay()] ?? ''} ${minute.slice(0, 10)} ${minute.slice(11)} (${Intl.DateTimeFormat().resolvedOptions().timeZone}). Currency: ${cur}. Reply in ${language}.`,
     `Categories: ${cats}.`,
+    ...(allowance ? [allowanceLine(allowance, cur)] : []),
     'Rules:',
     '- Use the tools to get numbers. Never invent or estimate amounts; if the data cannot answer, say so.',
     `- Write amounts like ${formatAmount(128460)} ${cur}: two decimals and the currency code.`,

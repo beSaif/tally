@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Entry } from '@shared/api';
+import type { Bill, Entry, Settings } from '@shared/api';
 import { formatAmount } from '@shared/money';
 
 const generate = vi.fn();
@@ -14,10 +14,12 @@ vi.mock('@app/router', () => ({ navigate: vi.fn() }));
 // The store touches the DOM at import time (document language).
 vi.stubGlobal('document', { documentElement: {} });
 
-const { chat, clearModelCooldowns, resetChat, sendChat } = await import('@app/lib/chat');
+const { buildSystemPrompt, chat, clearModelCooldowns, resetChat, sendChat } = await import('@app/lib/chat');
+const { months } = await import('@app/lib/ledger');
+const { bills, billsLoaded } = await import('@app/lib/bills');
 const { DEFAULT_MODELS } = await import('@app/lib/ai/models');
 const { runTool, CHAT_TOOLS } = await import('@app/lib/chat-tools');
-const { aiKeys, modelPrefs } = await import('@app/lib/store');
+const { aiKeys, categories, modelPrefs, settings } = await import('@app/lib/store');
 const { AiError } = await import('@app/lib/ai/types');
 
 const month = { from: '2026-11-01', to: '2026-11-30', total_cents: 128460, count: 9, by_category: [{ category_id: 'c1', name: 'Dining', total_cents: 50000, count: 4 }], by_day: [], last_day: null };
@@ -265,5 +267,46 @@ describe('runTool', () => {
     expect(out.split('\n')).toHaveLength(4);
     const capped = await runTool(call('list_entries', { from: '2026-11-01', to: '2026-11-30', limit: 9999 }), deps);
     expect(capped).not.toContain('more');
+  });
+});
+
+describe('this week’s allowance in the system prompt', () => {
+  const MON_NOON = new Date(2026, 11, 7, 12, 0); // Monday 7 Dec 2026, local
+  const fill = (blockKey: string) => {
+    settings.value = { budget_cents: 31_000, currency: 'CHF' } as Settings;
+    categories.value = [];
+    billsLoaded.value = true;
+    bills.value = [{ id: 'b1', currency: 'CHF', amount_cents: 1_000, category_id: null, cadence: 'monthly', anchor: '2026-12-20', next_due: '2026-12-20' } as Bill];
+    months.value = [
+      {
+        key: blockKey,
+        from: `${blockKey}-01`,
+        to: `${blockKey}-31`,
+        status: 'ready',
+        loaded: true,
+        entries: [entry({ id: 'a', amount_cents: 6_000, home_cents: null, occurred_at: '2026-12-02T12:00' }), entry({ id: 'b', amount_cents: 1_200, home_cents: null, occurred_at: '2026-12-07T09:00' })],
+      },
+    ];
+  };
+
+  it('gives the week’s allowance, what is left and per day, and the fixed costs set aside', () => {
+    fill('2026-12');
+    // 310 less the 10.00 bill due on the 20th, less 60 spent before the week: 240 over 25 days, 7 of them this week.
+    const prompt = buildSystemPrompt('quick', MON_NOON, null);
+    expect(prompt).toContain(
+      `This week (Mon 2026-12-07 to Sun 2026-12-13) the person can spend 67.20 CHF; spent so far this week 12.00 CHF, left 55.20 CHF, 7.88 CHF per day for the 7 days left including today.`,
+    );
+    expect(prompt).toContain('Monthly budget 310.00 CHF; fixed costs set aside first: 10.00 CHF (logged 0.00 CHF, bills still due 10.00 CHF, unused fixed-category budgets 0.00 CHF).');
+  });
+
+  it('is left out without a budget, before the current month is loaded, or before the bills have synced', () => {
+    fill('2026-11');
+    expect(buildSystemPrompt('quick', MON_NOON, null)).not.toContain('This week');
+    fill('2026-12');
+    billsLoaded.value = false;
+    expect(buildSystemPrompt('quick', MON_NOON, null)).not.toContain('This week');
+    fill('2026-12');
+    settings.value = { budget_cents: null, currency: 'CHF' } as Settings;
+    expect(buildSystemPrompt('quick', MON_NOON, null)).not.toContain('This week');
   });
 });

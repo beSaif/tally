@@ -1,7 +1,8 @@
 /**
- * Dashboard (desktop home): the month at a glance. Hero total with budget and pace stats, running
- * spend vs last month, top categories, this month's entries and the bills coming up. It reads the
- * same ledger/bills state as the phone Home and renders inside the desktop shell, so it has no
+ * Dashboard (desktop home): the month at a glance. The hero card has the month's total against its
+ * budget and, with one, its weeks as bottles of what each has left to spend; then pace stats,
+ * running spend vs last month, top categories, the latest entries and the bills coming up. It reads
+ * the same ledger/bills state as the phone Home and renders inside the desktop shell, so it has no
  * topline; the composer lives in the page head.
  */
 import { useEffect, useState } from 'preact/hooks';
@@ -9,15 +10,19 @@ import type { BillSuggestion, Entry, Summary } from '@shared/api';
 import { comparableRange, daysBetween, monthRange, previousRange } from '@shared/dates';
 import { formatAmount } from '@shared/money';
 import { lang, t } from '../i18n';
+import { allowance } from '../lib/allowance';
+import { latestEntries } from '../lib/allowance-view';
 import { api, isAbortError } from '../lib/api';
 import { bills, loadSuggestions, nextLabel, syncBills } from '../lib/bills';
 import { capture, composerFocusRequest } from '../lib/capture';
 import { cumulative, projectMonth, upcomingBills } from '../lib/dashboard';
-import { arrowPercent, comparedLabel, deltaPercent, elapsedDays, monthLongYear, sumCents, todayLocal } from '../lib/format';
+import { arrowPercent, comparedLabel, deltaPercent, elapsedDays, monthLongYear, sumCents } from '../lib/format';
 import { freshIds, loadCurrentMonth, months } from '../lib/ledger';
 import { currency, settings } from '../lib/store';
+import { today as todaySignal } from '../lib/today';
 import { onAppVisible } from '../lib/visible';
 import { linkTo, navigate, route, setQuery } from '../router';
+import AllowanceSheet from '../components/AllowanceSheet';
 import { analyticsUrl } from '../components/AppTopline';
 import BillSheet from '../components/BillSheet';
 import CaptureSheet from '../components/CaptureSheet';
@@ -28,16 +33,20 @@ import EntrySheet from '../components/EntrySheet';
 import Hero from '../components/Hero';
 import HomeBills from '../components/HomeBills';
 import SpendChart from '../components/SpendChart';
+import { BudgetPrompt, WeekBottles, WeekPending } from '../components/WeekHero';
 
 const TOP_CATEGORIES = 6;
 const UPCOMING = 5;
+/** Entries in the "This month" card; Transactions has them all. */
+const RECENT = 6;
 
 export default function Dashboard() {
   const [open, setOpen] = useState<Entry | null>(null);
   const [keeping, setKeeping] = useState<BillSuggestion | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [prevSummary, setPrevSummary] = useState<Summary | null>(null);
-  const today = todayLocal();
+  const [explaining, setExplaining] = useState(false);
+  const today = todaySignal.value;
   const language = lang.value;
   const compose = route.value.query.get('compose');
 
@@ -53,7 +62,7 @@ export default function Dashboard() {
       void loadCurrentMonth();
       void syncBills();
     });
-  }, []);
+  }, [today]);
 
   useEffect(() => {
     if (compose !== '1') return;
@@ -100,6 +109,15 @@ export default function Dashboard() {
   const upcoming = upcomingBills(bills.value, today, UPCOMING);
   const isEmpty = current?.status === 'ready' && entries.length === 0;
   const reportsFor = analyticsUrl();
+  const a = allowance.value;
+  const hasBudget = budgetCents !== null && budgetCents > 0;
+  const stats = (
+    <ul class="dash-stats">
+      {delta !== null ? <li>{t('dash.vsLast', { delta: t('overview.delta', { delta: arrowPercent(delta) }), period: comparedWith })}</li> : null}
+      {elapsed > 0 && entries.length > 0 ? <li>{t('dash.dailyAvg', { amount: formatAmount(Math.round(total / elapsed)) })}</li> : null}
+      {projected !== null ? <li>{t('dash.projected', { amount: formatAmount(projected) })}</li> : null}
+    </ul>
+  );
 
   return (
     <main class={`screen screen--list dashboard${capture.value.kind !== 'idle' ? ' capturing' : ''}`}>
@@ -111,13 +129,17 @@ export default function Dashboard() {
         <Composer />
       </div>
 
-      <section class="card dash-hero">
-        <Hero totalCents={total} budgetCents={budgetCents} currency={currency.value} today={today} />
-        <ul class="dash-stats">
-          {delta !== null ? <li>{t('dash.vsLast', { delta: t('overview.delta', { delta: arrowPercent(delta) }), period: comparedWith })}</li> : null}
-          {elapsed > 0 && entries.length > 0 ? <li>{t('dash.dailyAvg', { amount: formatAmount(Math.round(total / elapsed)) })}</li> : null}
-          {projected !== null ? <li>{t('dash.projected', { amount: formatAmount(projected) })}</li> : null}
-        </ul>
+      <section class={`card dash-hero${hasBudget ? ' dash-week' : ''}`}>
+        <div class="dash-hero-main">
+          <Hero totalCents={total} budgetCents={hasBudget ? budgetCents : null} currency={currency.value} today={today} />
+          {hasBudget ? null : <BudgetPrompt />}
+        </div>
+        {hasBudget ? (
+          <div class="dash-week-side">
+            {/* Not worked out yet (the month or the bills are loading, or cannot sync): no bottles rather than wrong ones. */}
+            {a ? <WeekBottles a={a} onExplain={() => setExplaining(true)} /> : <WeekPending busy={!current?.loaded} />}
+          </div>
+        ) : null}
       </section>
 
       <div class="dash-grid">
@@ -125,6 +147,8 @@ export default function Dashboard() {
           <section class="card">
             <div class="card-head">
               <h2 class="lbl card-title">{t('dash.chartTitle')}</h2>
+              {/* The month's pace sits with the chart it describes, away from the week's per-day figure. */}
+              {stats}
             </div>
             {sum ? (
               <SpendChart
@@ -157,7 +181,7 @@ export default function Dashboard() {
               </p>
             ) : null}
             {isEmpty ? <p class="dash-note">{t('home.empty')}</p> : null}
-            {entries.length > 0 ? <EntryList entries={entries} today={today} currency={currency.value} fresh={freshIds.value} onOpen={setOpen} /> : null}
+            {entries.length > 0 ? <EntryList entries={latestEntries(entries, RECENT)} totalsFrom={entries} today={today} currency={currency.value} fresh={freshIds.value} onOpen={setOpen} /> : null}
           </section>
 
         </div>
@@ -204,6 +228,7 @@ export default function Dashboard() {
       </div>
 
       <CaptureSheet />
+      {explaining && a ? <AllowanceSheet a={a} currency={currency.value} onClose={() => setExplaining(false)} /> : null}
       {open ? <EntrySheet key={open.id} entry={open} onClose={() => setOpen(null)} /> : null}
       {keeping ? <BillSheet key={keeping.key} target={{ kind: 'keep', suggestion: keeping }} onClose={() => setKeeping(null)} /> : null}
     </main>

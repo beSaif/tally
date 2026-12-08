@@ -31,6 +31,39 @@
   text-align: right;
 }
 
+/* With a budget: the month on the left, its weeks as bottles beside it. */
+.dashboard .dash-week {
+  align-items: stretch;
+}
+.dashboard .dash-week-side {
+  flex: 1 1 0;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.dashboard .dash-week-side .bottles-sec {
+  margin-top: 0;
+}
+.dashboard .dash-week .week-pending {
+  height: 140px;
+}
+/* The month's pace, in the chart card's head. */
+.dashboard .card-head .dash-stats {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  justify-content: flex-end;
+  font-size: 11.5px;
+}
+.dashboard .dash-hero-main {
+  flex: 1 1 auto;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 /* Two independent columns (main: chart + entries; side: categories + bills), so a short card never
    leaves a gap beside a tall one. The side column keeps a readable minimum on the 72px-rail widths. */
 .dashboard .dash-grid {

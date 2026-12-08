@@ -28,7 +28,9 @@ straight from your browser, and nobody but you ever sees your receipts.
   become several entries.
 - A confirm sheet shows what Gemini understood (amount, what, category, when, note) before
   anything is saved.
-- Month total with budget progress and entries grouped by day, one tap away from Analytics:
+- Month total with budget progress, and the month's weeks as bottles of what each has left to
+  spend once fixed costs and bills are set aside (overspend and the weeks ahead shrink); the
+  latest entries, with the full list a tap away. One tap away from Analytics:
   spending by category with shares and like-for-like changes (the first five days of this month
   against the first five of last), fixed costs apart from day-to-day spending, and a drill-down
   into any category with its last six months against their average, its own monthly budget and
@@ -39,8 +41,7 @@ straight from your browser, and nobody but you ever sees your receipts.
 - Recurring bills: say "Netflix 18.90 every month on the 15th" and it becomes a bill. Tally spots
   the same price on a steady beat in your past entries and offers to keep it, a calendar shows
   what is paid and still to pay (tap a day and say a bill to put it there), and each bill either
-  logs itself on the day or asks you first. Home shows the next bill, anything due, and the
-  whole month's entries by day.
+  logs itself on the day or asks you first. Home shows the next bill and anything due.
 - Ask your data in plain language: "how much on coffee this month?"
 - Push notifications: a daily reminder, alerts at 50 / 80 / 100 % of the budget and of each
   category budget, a Monday summary and a first-of-month report.

@@ -15,7 +15,7 @@ import { currentSubscription, disablePush, enablePush, isIOS, permission, PushEr
 import { aiKeys, categories, forgetAiKey, replaceCategories, settings, signedOut, updateSettings, user } from '../lib/store';
 import { showToast } from '../lib/toast';
 import { describeUserAgent } from '../lib/ua';
-import { back, linkTo, navigate } from '../router';
+import { back, linkTo, navigate, route, setQuery } from '../router';
 import AddChip from '../components/AddChip';
 import { Section, Toggle } from '../components/Controls';
 import DefaultsFields from '../components/DefaultsFields';
@@ -118,6 +118,16 @@ function DefaultsSection() {
   const s = settings.value;
   const [budget, setBudget] = useState(s?.budget_cents ? formatAmount(s.budget_cents) : '');
   useEffect(() => setBudget(s?.budget_cents ? formatAmount(s.budget_cents) : ''), [s?.budget_cents]);
+  // "Set a monthly budget" (Home) and the allowance sheet land here: the budget field, ready to type.
+  const focus = route.value.query.get('focus');
+  useEffect(() => {
+    // The field is there once settings are: wait for them rather than dropping the request.
+    if (focus !== 'budget' || !s) return;
+    const field = document.getElementById('set-budget');
+    field?.scrollIntoView({ block: 'center' });
+    field?.focus({ preventScroll: true });
+    setQuery({ focus: null });
+  }, [focus, s]);
   if (!s) return null;
 
   const save = (input: Parameters<typeof updateSettings>[0]) => updateSettings(input).catch(saveFailed);

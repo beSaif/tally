@@ -6,24 +6,50 @@
 import { expect, test } from '@playwright/test';
 import { designAccount, prepare, seedEntries, shot, signUp, TEST_KEY, uniqueEmail, uniqueSub } from './support/fixtures';
 
-test('home (A.1): month total, budget, days left, day groups; earlier months; refetch when visible', async ({ page }) => {
+test('home: the month against its budget, its weeks as bottles, the latest entries; tap the bottles for how it adds up', async ({ page }) => {
   await prepare(page, { withKey: true });
   await designAccount(page);
   await page.goto('/');
-  await expect(page.locator('.hero-num')).toHaveText('1 284.60');
-  await expect(page.locator('.hero .meta-row')).toHaveText(/64% of 2 000\s*26 days left/);
-  await expect(page.locator('.hero .fill')).toHaveAttribute('style', /width: 64%/);
-  await expect(page.locator('.daygrp').nth(0)).toHaveText(/Today\s*22\.40/);
-  await expect(page.locator('.daygrp').nth(1)).toHaveText(/Yesterday\s*68\.20/);
+  // The month first, as it always was.
+  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
+  await expect(page.locator('.hero .meta-row')).toHaveText(/64% of 2\s000\s*26 days left/);
+  // Monday 5 October: 2 000 less the 1 262.20 spent before today is 737.80 over 27 days, 7 of them
+  // this week (191.28, 22.40 spent); the weeks ahead hold their share. 1–4 Oct overspent, so every
+  // bottle is under half of an even week's (1 760 × 7/31 = 397.42).
+  await expect(page.locator('.bottles-head')).toHaveText(/This month, week by week\s*168 left this week/);
+  await expect(page.locator('.bottle .b-days')).toHaveText(['1–4', '5–11', '12–18', '19–25', '26–31']);
+  await expect(page.locator('.bottle .b-amt')).toHaveText(['–', '168', '191', '191', '163']);
+  await expect(page.locator('.bottle.current .water')).toHaveAttribute('style', /height: 42%/);
+  // Only the latest three entries.
+  await expect(page.locator('.entries li')).toHaveCount(3);
   await expect(page.locator('.entries li').first()).toHaveText(/18:05\s*TPG ticket\s*Transport\s*3\.00/);
   await expect(page.getByRole('tablist', { name: 'Views' }).getByRole('tab', { selected: true })).toHaveText('Ledger');
-  // The whole month shows as one plain list, older days included.
-  await expect(page.locator('.daygrp').nth(2)).toHaveText(/Sat 03\s*349\.40/);
-  await expect(page.getByRole('button', { name: /^Earlier this month/ })).toHaveCount(0);
   await shot(page, 'screen-home');
   await shot(page, 'screen-home-full', { fullPage: true });
 
-  // Earlier months load under a month header, one at a time.
+  // The bottles explain themselves.
+  await page.getByRole('button', { name: /^This month, week by week/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'This week' });
+  // Four lines down to the tapped number.
+  await expect(sheet.locator('.calc li')).toHaveText([
+    /Left this month when the week began\s*737\.80/,
+    /This week’s share\s*191\.28/,
+    /Spent this week\s*−22\.40/,
+    /Left this week\s*168\.88/,
+  ]);
+  await shot(page, 'screen-home-allowance');
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(sheet).toBeHidden();
+
+  // The whole list is one tap away, with earlier months under a month header, one at a time.
+  await page.getByRole('link', { name: 'All entries →' }).click();
+  await expect(page).toHaveURL(/\/transactions$/);
+  await expect(page.getByRole('heading', { name: 'October 2026 · 1 284.60' })).toBeVisible();
+  await expect(page.locator('.daygrp:not(.month-head)').nth(0)).toHaveText(/Today\s*22\.40/);
+  await expect(page.locator('.daygrp:not(.month-head)').nth(1)).toHaveText(/Yesterday\s*68\.20/);
+  await expect(page.locator('.daygrp:not(.month-head)').nth(2)).toHaveText(/Sat 03\s*349\.40/);
+  await expect(page.getByLabel('Describe an expense')).toBeVisible();
+  await shot(page, 'screen-ledger');
   await page.getByRole('button', { name: 'Show September →' }).click();
   await expect(page.getByRole('heading', { name: 'September 2026 · 1 102.30' })).toBeVisible();
   await page.getByRole('heading', { name: 'September 2026 · 1 102.30' }).scrollIntoViewIfNeeded();
@@ -38,10 +64,15 @@ test('home (A.1): month total, budget, days left, day groups; earlier months; re
   await page.waitForTimeout(2100);
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.locator('.entries li', { hasText: 'Pharmacy' })).toContainText('12.50');
-  await expect(page.locator('.hero-num')).toHaveText('1 297.10');
+  await expect(page.getByRole('heading', { name: 'October 2026 · 1 297.10' })).toBeVisible();
+
+  // Back to Home, where this week has 12.50 less left.
+  await page.getByRole('button', { name: '← Back' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator('.bottle.current .b-amt')).toHaveText('156');
 });
 
-test('home: empty month without a budget; ?compose=1 focuses the composer', async ({ page }) => {
+test('home: empty month without a budget, and the way to set one; ?compose=1 focuses the composer', async ({ page }) => {
   await prepare(page, { withKey: true });
   await signUp(page, { settings: { setup_complete: true } });
   await page.goto('/?compose=1');
@@ -50,27 +81,48 @@ test('home: empty month without a budget; ?compose=1 focuses the composer', asyn
   await expect(page.getByText('Nothing logged yet. Type a line or tap the mic.')).toBeVisible();
   await expect(page.locator('.hero .meta-row')).toHaveText('26 days left');
   await expect(page.locator('.hero .track')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^Show / })).toHaveCount(0);
+  await expect(page.locator('.bottles')).toHaveCount(0);
   await page.getByLabel('Describe an expense').blur();
   await shot(page, 'screen-home-empty');
+  await page.getByRole('link', { name: 'Set a monthly budget to see what you can spend each week →' }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByLabel('Budget')).toBeFocused();
+  await page.getByLabel('Budget').fill('3100');
+  await page.getByLabel('Budget').press('Enter');
+  await expect(page.getByLabel('Budget')).toHaveValue('3 100.00');
+  await page.getByRole('button', { name: '← Back' }).click();
+  // 3 100 over the 27 days left, 7 of them this week.
+  await expect(page.locator('.bottles-head')).toContainText('803 left this week');
 });
 
-test('home: over budget turns the bar orange', async ({ page }) => {
+test('home: a week overspent empties its bottle and lowers the ones ahead; a month over budget says so', async ({ page }) => {
   await prepare(page, { withKey: true });
   await signUp(page, { settings: { setup_complete: true, budget_cents: 100_000 } });
-  await seedEntries(page, [{ amount_cents: 128_460, description: 'Rent share', category: 'Home', occurred_at: '2026-10-01T09:00', source: 'manual' }]);
+  await seedEntries(page, [
+    { amount_cents: 70_000, description: 'Rent share', category: 'Home', occurred_at: '2026-10-01T09:00', source: 'manual' },
+    { amount_cents: 20_000, description: 'New phone', category: 'Shopping', occurred_at: '2026-10-05T10:00', source: 'manual' },
+  ]);
   await page.goto('/');
-  await expect(page.locator('.hero .meta-row')).toHaveText(/128% of 1 000/);
+  // 300 left over 27 days: 77.77 for this week, and 200 spent; 100 left for the 20 days after it.
+  await expect(page.locator('.bottles-head .acc')).toHaveText('123 over this week');
+  await expect(page.locator('.bottle.current')).toHaveClass(/over/);
+  await expect(page.locator('.bottle .b-amt')).toHaveText(['–', '0', '35', '35', '30']);
+  await shot(page, 'screen-home-over');
+  await seedEntries(page, [{ amount_cents: 28_460, description: 'Dentist', category: 'Health', occurred_at: '2026-10-02T09:00', source: 'manual' }]);
+  await page.reload();
+  // Nothing left of the month: every bottle is empty and it says until when.
   await expect(page.locator('.hero .fill')).toHaveClass(/acc/);
+  await expect(page.locator('.bottle .b-amt')).toHaveText(['–', '0', '0', '0', '0']);
+  await expect(page.locator('.bottles-note')).toHaveText('Nothing left to spend until 1 Nov');
+  await shot(page, 'screen-home-month-over');
 });
 
-test('home: an entry saved into last month leaves this month alone and shows under "Show September →"', async ({ page }) => {
+test('ledger: an entry saved into last month leaves this month alone and shows under "Show September →"', async ({ page }) => {
   await prepare(page, { withKey: true });
   await signUp(page, { settings: { setup_complete: true } });
-  await page.goto('/');
+  await page.goto('/transactions');
   const empty = page.getByText('Nothing logged yet. Type a line or tap the mic.');
   await expect(empty).toBeVisible();
-  const total = (await page.locator('.hero-num').textContent()) ?? '';
   // A new account with an empty month: nothing further back to show yet.
   await expect(page.getByRole('button', { name: /^Show / })).toHaveCount(0);
 
@@ -83,12 +135,16 @@ test('home: an entry saved into last month leaves this month alone and shows und
   await sheet.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(sheet).toBeHidden();
 
-  // October's list and total are unchanged; the way to September appears and leads to the entry.
+  // October stays empty; the way to September appears and leads to the entry.
   await expect(empty).toBeVisible();
-  await expect(page.locator('.hero-num')).toHaveText(total);
   await page.getByRole('button', { name: 'Show September →' }).click();
   await expect(page.getByRole('heading', { name: 'September 2026 · 4.50' })).toBeVisible();
   await expect(page.locator('section.month .entries li')).toHaveText(/08:15\s*Coffee\s*Dining\s*4\.50/);
+
+  // Home's total is unchanged.
+  await page.goto('/');
+  await expect(page.locator('.hero-num')).toHaveText('0.00');
+  await expect(empty).toBeVisible();
 });
 
 test('overview (A.3 + C.3): month, week, year, previous periods, deltas, ask', async ({ page }) => {
@@ -284,7 +340,7 @@ test('install: Settings uses the captured prompt; the first log offers it once',
   await prepare(page, { withKey: true });
   await designAccount(page);
   await page.goto('/');
-  await expect(page.locator('.hero-num')).toHaveText('1 284.60');
+  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
   // What Chromium fires when the app is installable (it does not, headless).
   await page.evaluate(() => {
     const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {

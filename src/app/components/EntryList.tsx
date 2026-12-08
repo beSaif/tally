@@ -12,18 +12,21 @@ interface Props {
   onOpen: (entry: Entry) => void;
   /** Off where every entry has the same category (Analytics drill-down). */
   showCategory?: boolean;
+  /** The whole list when only some of it is shown (the latest few): each day's total counts all of that day. */
+  totalsFrom?: readonly Entry[];
 }
 
 /** Day groups (TODAY / YESTERDAY / SUN 04) with their totals, newest first (design A.1). */
-export default function EntryList({ entries, today, currency, fresh, onOpen, showCategory = true }: Props) {
+export default function EntryList({ entries, today, currency, fresh, onOpen, showCategory = true, totalsFrom }: Props) {
   const language = lang.value;
+  const totals = totalsFrom ? new Map(groupByDay(totalsFrom).map((g) => [g.day, g.totalCents])) : null;
   return (
     <>
       {groupByDay(entries).map((g) => (
         <section key={g.day} class="day">
           <h3 class="daygrp">
             <span>{dayLabel(g.day, today, language)}</span>
-            <span>{formatAmount(g.totalCents)}</span>
+            <span>{formatAmount(totals?.get(g.day) ?? g.totalCents)}</span>
           </h3>
           <ul class="entries">
             {g.entries.map((e) => (

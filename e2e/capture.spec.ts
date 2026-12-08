@@ -19,7 +19,7 @@ async function home(page: Page): Promise<{ gemini: MockGemini }> {
   const { gemini } = await prepare(page, { withKey: true });
   await designAccount(page);
   await page.goto('/');
-  await expect(page.locator('.hero-num')).toHaveText('1 284.60');
+  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
   return { gemini };
 }
 
@@ -131,7 +131,7 @@ test('text: thinking, one entry, edit and cancel, save; Escape and the focus tra
   await sheet.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(composer(page)).toHaveValue('');
-  await expect(page.locator('.hero-num')).toHaveText('1 305.60');
+  await expect(page.locator('.hero .hero-num')).toHaveText('1 305.60');
 });
 
 test('batch: three entries, untick one, edit all, log two (C.2)', async ({ page }) => {
@@ -327,7 +327,8 @@ test('entry sheet: edit, delete with confirm, undo (§3.7)', async ({ page }) =>
   await sheet.getByLabel('Amount').fill('16.40');
   await sheet.getByLabel('What').fill('Migros lunch, two');
   await sheet.getByRole('radio', { name: 'Other' }).click();
-  await sheet.getByLabel('When').fill('2026-10-04T12:40');
+  // Late yesterday, so it is still among the latest entries Home shows.
+  await sheet.getByLabel('When').fill('2026-10-04T21:00');
   await sheet.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(sheet).toBeHidden();
   const moved = page.locator('.entries li', { hasText: 'Migros lunch, two' });
@@ -336,7 +337,7 @@ test('entry sheet: edit, delete with confirm, undo (§3.7)', async ({ page }) =>
   // It moved to yesterday's group.
   await expect(page.locator('section.day').nth(1)).toContainText('Migros lunch, two');
   const [edited] = (await listEntries(page, '2026-10-04', '2026-10-04')).filter((e) => e.description === 'Migros lunch, two');
-  expect(edited).toMatchObject({ amount_cents: 1640, category_id: null, occurred_at: '2026-10-04T12:40' });
+  expect(edited).toMatchObject({ amount_cents: 1640, category_id: null, occurred_at: '2026-10-04T21:00' });
 
   await moved.click();
   await sheet.getByRole('button', { name: 'Delete entry' }).click();

@@ -94,6 +94,31 @@ export const fr: Dict = {
   'home.showMonth': 'Voir {month} →',
   'home.monthEmpty': 'Rien de noté.',
   'home.loadFailed': 'Impossible de charger vos dépenses.',
+  'home.setBudget': 'Fixez un budget mensuel pour voir ce que vous pouvez dépenser chaque semaine →',
+  'home.latest': 'Dernières dépenses',
+  'home.allEntries': 'Toutes les dépenses →',
+
+  // ---- weekly allowance ----
+  'week.left': 'Reste cette semaine',
+  'week.bottles': 'Ce mois, semaine par semaine',
+  'week.leftNow': 'Reste {amount} cette semaine',
+  'week.overBy': '{amount} de trop cette semaine',
+  'week.bottlePast': '{dates} : terminée',
+  'week.bottleNow': '{dates} : reste {amount}',
+  'week.bottleOver': '{dates} : {amount} de trop',
+  'week.bottleAhead': '{dates} : {amount}',
+  'week.over': 'Dépassé cette semaine',
+  'week.explain': 'Comment c’est calculé',
+  'week.title': 'Cette semaine',
+  'week.monthLeft': 'Reste du mois au début de la semaine',
+  'week.share': 'Part de cette semaine',
+  'week.spentThisWeek': 'Dépensé cette semaine',
+  'week.how': 'Les factures et les charges fixes sont mises de côté d’abord. Dépensez moins cette semaine et la suivante aura plus.',
+  'week.changeBudget': 'Modifier le budget →',
+  'week.monthOverNote': 'Plus rien à dépenser jusqu’au {date}',
+
+  // ---- ledger (phone) ----
+  'ledger.title': 'Dépenses',
 
   // ---- composer ----
   'composer.label': 'Décrivez une dépense',
@@ -432,7 +457,7 @@ export const fr: Dict = {
   'dash.categories': 'Où est parti l’argent',
   'dash.noCategories': 'Rien à répartir pour l’instant.',
   'dash.openAnalytics': 'Ouvrir l’analyse →',
-  'dash.recent': 'Ce mois-ci',
+  'dash.recent': 'Dernières dépenses',
   'dash.allTransactions': 'Toutes les transactions →',
   'dash.upcoming': 'À venir',
   'dash.noBills': 'Pas encore de factures. Dites-en une, comme « Netflix 18.90 chaque mois ».',

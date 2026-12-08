@@ -7,12 +7,16 @@
  *   cron gets up to four tries, and a run picks up what an earlier one left undone.
  * - notification_log holds one claim per period and zone (`2026-10-05@Europe/Zurich`): each group
  *   of devices gets a message once, and devices elsewhere get theirs when their own hour comes.
+ * - With a monthly budget, the Monday summary also says what the new week may spend
+ *   (shared/allowance.ts), as of that Monday in the zone's local time.
  * - A Workers Free invocation may make 50 D1 queries. The run counts its own and, past
  *   QUERY_BUDGET, leaves the rest to the next run in the window.
  */
 import type { PushPayload, ResolvedLanguage } from '@shared/api';
+import { weeklyAllowance, type AllowanceBill, type AllowanceEntry } from '@shared/allowance';
 import { MONTHLY_HOUR, WEEKLY_HOUR } from '@shared/constants';
 import { addDays, addMonths, dueDay, isoWeekKey, monthRange, weekdayOf, zonedParts, type DayRange } from '@shared/dates';
+import { spentCents } from '@shared/money';
 import type { Env } from '../env';
 import { meteredDb, QueryMeter } from '../lib/d1-meter';
 import type { SettingsRow } from '../lib/db';
@@ -259,10 +263,33 @@ async function sendWeekly(run: Run, item: Due): Promise<void> {
   // The window opens on a Monday: last week is the Monday–Sunday that ended yesterday.
   const stats = await periodStats(run.env, settings.user_id, { from: addDays(day, -7), to: addDays(day, -1) });
   if (stats.count === 0) return;
-  const previousTotalCents = await periodTotal(run.env, settings.user_id, { from: addDays(day, -14), to: addDays(day, -8) });
+  const previous = { from: addDays(day, -14), to: addDays(day, -8) };
+  let previousTotalCents: number;
+  let allowanceCents: number | null = null;
+  if (settings.budget_cents !== null && settings.budget_cents > 0) {
+    const budget = await budgetData(run.env, settings.user_id, day, previous.from);
+    previousTotalCents = budget.entries.reduce((n, e) => {
+      const d = e.occurred_at.slice(0, 10);
+      return d >= previous.from && d <= previous.to ? n + spentCents(e) : n;
+    }, 0);
+    const month = monthRange(day);
+    const allowance = weeklyAllowance({
+      today: day,
+      budgetCents: settings.budget_cents,
+      currency: settings.currency,
+      // The month's own entries only, so a bill in another currency converts as it does in the app.
+      entries: budget.entries.filter((e) => e.occurred_at.slice(0, 10) >= month.from),
+      fixedCategories: budget.fixedCategories,
+      bills: budget.bills,
+    });
+    // What is left, not the allowance: a week that joined a short end of the month began last Monday.
+    allowanceCents = allowance ? Math.max(0, allowance.weekLeftCents) : null;
+  } else {
+    previousTotalCents = await periodTotal(run.env, settings.user_id, previous);
+  }
   await deliverOnce(run, item, (lang): PushPayload => ({
     kind: 'weekly',
-    ...weeklyText(lang, { totalCents: stats.totalCents, currency: settings.currency, count: stats.count, top: stats.top, previousTotalCents }),
+    ...weeklyText(lang, { totalCents: stats.totalCents, currency: settings.currency, count: stats.count, top: stats.top, previousTotalCents, allowanceCents }),
     url: '/overview?p=week',
     tag: 'weekly',
     lang,
@@ -310,6 +337,38 @@ async function periodStats(env: Env, userId: string, range: DayRange): Promise<P
     totalCents: results.reduce((n, r) => n + r.total_cents, 0),
     count: results.reduce((n, r) => n + r.count, 0),
     top: { name: first?.name ?? null, totalCents: first?.total_cents ?? 0 },
+  };
+}
+
+interface BudgetData {
+  /** From `from` (or the month's first day, if earlier) to the month's last day. */
+  entries: AllowanceEntry[];
+  fixedCategories: Map<string, number | null>;
+  bills: AllowanceBill[];
+}
+
+/**
+ * What the week's allowance needs (shared/allowance.ts), in one batch: the month's entries (from
+ * `from` on when that is earlier, so the week before's total comes with them), the fixed
+ * categories and the bills. Three queries.
+ */
+async function budgetData(env: Env, userId: string, today: string, from: string): Promise<BudgetData> {
+  const month = monthRange(today);
+  const range = { from: from < month.from ? from : month.from, to: month.to };
+  const [entriesRes, categoriesRes, billsRes] = await env.DB.batch([
+    env.DB.prepare('SELECT amount_cents, home_cents, currency, category_id, bill_id, occurred_at FROM entries WHERE user_id = ? AND occurred_at >= ? AND occurred_at <= ?').bind(
+      userId,
+      ...occurredBounds(range),
+    ),
+    env.DB.prepare('SELECT id, budget_cents FROM categories WHERE user_id = ? AND fixed = 1').bind(userId),
+    env.DB.prepare('SELECT id, amount_cents, currency, category_id, cadence, anchor, next_due FROM bills WHERE user_id = ?').bind(userId),
+  ]);
+  // batch() takes one row type for all its statements, hence the casts.
+  const categories = (categoriesRes?.results ?? []) as Array<{ id: string; budget_cents: number | null }>;
+  return {
+    entries: (entriesRes?.results ?? []) as AllowanceEntry[],
+    fixedCategories: new Map(categories.map((c) => [c.id, c.budget_cents])),
+    bills: (billsRes?.results ?? []) as AllowanceBill[],
   };
 }
 

@@ -42,6 +42,20 @@ describe('notification texts', () => {
     expect(weeklyText('fr', { ...week, top: { name: null, totalCents: 10_530 } }).body).toMatch(/^Autre en tête/);
   });
 
+  it('weekly summary: with a budget, ends with the new week’s allowance in whole units', () => {
+    const week = { totalCents: 25_690, currency: 'CHF', count: 12, top: { name: 'Groceries', totalCents: 10_530 }, previousTotalCents: 0 };
+    expect(weeklyText('en', { ...week, allowanceCents: 8_299 }).body).toBe('Groceries led at 41% · 12 entries · This week: 82 CHF to spend');
+    expect(weeklyText('en', { ...week, allowanceCents: 123_400, previousTotalCents: 23_790 }).body).toBe(
+      `Groceries led at 41% · +8% vs the week before · This week: 1${NNBSP}234 CHF to spend`,
+    );
+    expect(weeklyText('en', { ...week, allowanceCents: 0 }).body).toBe('Groceries led at 41% · 12 entries · This week: nothing left to spend');
+    expect(weeklyText('en', { ...week, allowanceCents: 99 }).body).toMatch(/· This week: nothing left to spend$/);
+    expect(weeklyText('en', { ...week, allowanceCents: null })).toEqual(weeklyText('en', week));
+
+    expect(weeklyText('fr', { ...week, allowanceCents: 8_299 }).body).toBe(`Groceries en tête avec 41${NNBSP}% · 12 dépenses · Cette semaine${NNBSP}: 82 CHF à dépenser`);
+    expect(weeklyText('fr', { ...week, allowanceCents: 0 }).body).toMatch(new RegExp(`· Cette semaine${NNBSP}: plus rien à dépenser$`));
+  });
+
   it('monthly report: against the budget, or with the entry count', () => {
     const month = { month: 9, totalCents: 128_460, currency: 'CHF', count: 38, top: { name: 'Groceries', totalCents: 41_230 }, budgetCents: 200_000 };
     expect(monthlyText('en', month)).toEqual({ title: `September: 1${NNBSP}284.60 CHF`, body: '64% of your budget · Groceries 412.30 led' });
@@ -60,6 +74,8 @@ describe('notification texts', () => {
       budgetText('fr', { threshold: 80, spentCents: 1, budgetCents: 2, currency: 'CHF', daysLeft: 3 }).title,
       weeklyText('fr', { totalCents: 100, currency: 'CHF', count: 1, top: { name: 'X', totalCents: 100 }, previousTotalCents: 50 }).title,
       weeklyText('fr', { totalCents: 100, currency: 'CHF', count: 1, top: { name: 'X', totalCents: 100 }, previousTotalCents: 50 }).body,
+      weeklyText('fr', { totalCents: 100, currency: 'CHF', count: 1, top: { name: 'X', totalCents: 100 }, previousTotalCents: 50, allowanceCents: 8_200 }).body,
+      weeklyText('fr', { totalCents: 100, currency: 'CHF', count: 1, top: { name: 'X', totalCents: 100 }, previousTotalCents: 50, allowanceCents: 0 }).body,
       monthlyText('fr', { month: 1, totalCents: 100, currency: 'CHF', count: 1, top: { name: 'X', totalCents: 100 }, budgetCents: 1000 }).title,
       monthlyText('fr', { month: 1, totalCents: 100, currency: 'CHF', count: 1, top: { name: 'X', totalCents: 100 }, budgetCents: 1000 }).body,
     ];

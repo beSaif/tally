@@ -120,7 +120,7 @@ export async function payloadsFor(calls: CapturedPush[], sub: Subscriber): Promi
 /** Storage is shared by the tests of one file, so suites that scan every user start clean. */
 export async function resetDb(): Promise<void> {
   await env.DB.batch(
-    ['notification_log', 'reminder_skips', 'push_subscriptions', 'entries', 'categories', 'settings', 'sessions', 'users'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
+    ['notification_log', 'reminder_skips', 'push_subscriptions', 'entries', 'bills', 'categories', 'settings', 'sessions', 'users'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
   );
 }
 
@@ -159,6 +159,32 @@ export async function setSettings(userId: string, settings: SettingsSeed): Promi
 export async function addCategory(userId: string, name: string): Promise<string> {
   const id = crypto.randomUUID();
   await env.DB.prepare('INSERT INTO categories (id, user_id, name, position, created_at) VALUES (?, ?, ?, 0, ?)').bind(id, userId, name, Date.now()).run();
+  return id;
+}
+
+/** A category flagged as a fixed cost, with an optional monthly budget. */
+export async function addFixedCategory(userId: string, name: string, budgetCents: number | null = null): Promise<string> {
+  const id = await addCategory(userId, name);
+  await env.DB.prepare('UPDATE categories SET fixed = 1, budget_cents = ? WHERE id = ?').bind(budgetCents, id).run();
+  return id;
+}
+
+export interface BillSeed {
+  amount_cents: number;
+  cadence: 'weekly' | 'monthly' | 'quarterly' | 'yearly';
+  anchor: string;
+  next_due: string;
+  category_id?: string | null;
+}
+
+export async function addBill(userId: string, bill: BillSeed): Promise<string> {
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  await env.DB.prepare(
+    "INSERT INTO bills (id, user_id, amount_cents, currency, description, category_id, cadence, anchor, next_due, mode, created_at, updated_at) VALUES (?, ?, ?, 'CHF', 'Bill', ?, ?, ?, ?, 'ask', ?, ?)",
+  )
+    .bind(id, userId, bill.amount_cents, bill.category_id ?? null, bill.cadence, bill.anchor, bill.next_due, now, now)
+    .run();
   return id;
 }
 

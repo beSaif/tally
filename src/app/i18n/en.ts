@@ -93,6 +93,31 @@ export const en = {
   'home.showMonth': 'Show {month} →',
   'home.monthEmpty': 'Nothing logged.',
   'home.loadFailed': 'Could not load your entries.',
+  'home.setBudget': 'Set a monthly budget to see what you can spend each week →',
+  'home.latest': 'Latest',
+  'home.allEntries': 'All entries →',
+
+  // ---- weekly allowance ----
+  'week.left': 'Left this week',
+  'week.bottles': 'This month, week by week',
+  'week.leftNow': '{amount} left this week',
+  'week.overBy': '{amount} over this week',
+  'week.bottlePast': '{dates}: done',
+  'week.bottleNow': '{dates}: {amount} left',
+  'week.bottleOver': '{dates}: {amount} over',
+  'week.bottleAhead': '{dates}: {amount}',
+  'week.over': 'Over this week',
+  'week.explain': 'How this is worked out',
+  'week.title': 'This week',
+  'week.monthLeft': 'Left this month when the week began',
+  'week.share': 'This week’s share',
+  'week.spentThisWeek': 'Spent this week',
+  'week.how': 'Bills and fixed costs are taken out first. Spend less this week and next week gets more.',
+  'week.changeBudget': 'Change the budget →',
+  'week.monthOverNote': 'Nothing left to spend until {date}',
+
+  // ---- ledger (phone) ----
+  'ledger.title': 'Entries',
 
   // ---- composer ----
   'composer.label': 'Describe an expense',
@@ -431,7 +456,7 @@ export const en = {
   'dash.categories': 'Where it went',
   'dash.noCategories': 'Nothing to break down yet.',
   'dash.openAnalytics': 'Open analytics →',
-  'dash.recent': 'This month',
+  'dash.recent': 'Latest',
   'dash.allTransactions': 'All transactions →',
   'dash.upcoming': 'Coming up',
   'dash.noBills': 'No bills yet. Say one, like “Netflix 18.90 every month”.',

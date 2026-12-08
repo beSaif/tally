@@ -41,6 +41,8 @@ export interface WeeklyTextInput {
   top: TopCategory;
   /** Total of the week before; 0 when nothing was logged then. */
   previousTotalCents: number;
+  /** The new week's allowance (shared/allowance.ts); absent without a monthly budget. */
+  allowanceCents?: number | null;
 }
 
 export interface MonthlyTextInput {
@@ -67,6 +69,8 @@ interface Dict {
   weeklyTitle(amount: string, currency: string): string;
   weeklyLed(name: string, share: number): string;
   weeklyDelta(deltaPct: number): string;
+  weeklyAllowance(amount: string, currency: string): string;
+  weeklyNoAllowance: string;
   monthlyTitle(month: string, amount: string, currency: string): string;
   monthlyLed(name: string, amount: string): string;
   ofBudget(pct: number): string;
@@ -88,6 +92,8 @@ const en: Dict = {
   weeklyTitle: (amount, currency) => `Last week: ${amount} ${currency}`,
   weeklyLed: (name, share) => `${name} led at ${share}%`,
   weeklyDelta: (d) => (d === 0 ? 'same as the week before' : `${signed(d, en.percent)} vs the week before`),
+  weeklyAllowance: (amount, currency) => `This week: ${amount} ${currency} to spend`,
+  weeklyNoAllowance: 'This week: nothing left to spend',
   monthlyTitle: (month, amount, currency) => `${month}: ${amount} ${currency}`,
   monthlyLed: (name, amount) => `${name} ${amount} led`,
   ofBudget: (pct) => `${pct}% of your budget`,
@@ -108,6 +114,8 @@ const fr: Dict = {
   weeklyTitle: (amount, currency) => `Semaine passée${NNBSP}: ${amount} ${currency}`,
   weeklyLed: (name, share) => `${name} en tête avec ${share}${NNBSP}%`,
   weeklyDelta: (d) => (d === 0 ? 'comme la semaine d’avant' : `${signed(d, fr.percent)} par rapport à la semaine d’avant`),
+  weeklyAllowance: (amount, currency) => `Cette semaine${NNBSP}: ${amount} ${currency} à dépenser`,
+  weeklyNoAllowance: `Cette semaine${NNBSP}: plus rien à dépenser`,
   monthlyTitle: (month, amount, currency) => `${month}${NNBSP}: ${amount} ${currency}`,
   monthlyLed: (name, amount) => `${name} en tête avec ${amount}`,
   ofBudget: (pct) => `${pct}${NNBSP}% du budget`,
@@ -144,12 +152,21 @@ export function categoryBudgetText(lang: ResolvedLanguage, input: BudgetTextInpu
   };
 }
 
-/** "Last week: 256.90 CHF" · "Groceries led at 41% · 12 entries" (or the change against the week before). */
+/**
+ * "Last week: 256.90 CHF" · "Groceries led at 41% · 12 entries" (or the change against the week
+ * before), then with a monthly budget " · This week: 82 CHF to spend".
+ */
 export function weeklyText(lang: ResolvedLanguage, input: WeeklyTextInput): NotificationText {
   const d = dict(lang);
   const led = d.weeklyLed(categoryName(d, input.top), percentOf(input.top.totalCents, input.totalCents));
   const tail = input.previousTotalCents > 0 ? d.weeklyDelta(percentOf(input.totalCents - input.previousTotalCents, input.previousTotalCents)) : d.entries(input.count);
-  return { title: d.weeklyTitle(formatAmount(input.totalCents), input.currency), body: `${led} · ${tail}` };
+  const parts = [led, tail];
+  if (input.allowanceCents !== undefined && input.allowanceCents !== null) {
+    // Whole units, rounded down: a notification is no place for cents, and never promise more than there is.
+    const whole = Math.floor(input.allowanceCents / 100) * 100;
+    parts.push(whole > 0 ? d.weeklyAllowance(formatBudget(whole), input.currency) : d.weeklyNoAllowance);
+  }
+  return { title: d.weeklyTitle(formatAmount(input.totalCents), input.currency), body: parts.join(' · ') };
 }
 
 /** "September: 1 284.60 CHF" · "64% of your budget · Groceries 412.30 led" (no budget: "… led · 38 entries"). */
