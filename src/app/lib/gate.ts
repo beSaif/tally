@@ -19,6 +19,9 @@ export interface GateResult {
   redirect?: string;
 }
 
+/** Settings' pages (screens/Settings.tsx SETTINGS_PAGES), kept here so the gate stays free of UI code. */
+export const SETTINGS_PAGE_IDS: readonly string[] = ['ai', 'general', 'categories', 'notifications', 'applepay', 'account'];
+
 const APP_SCREENS: Record<string, Screen> = { '/': 'home', '/transactions': 'transactions', '/overview': 'overview', '/report': 'report', '/settings': 'settings', '/bills': 'bills', '/chat': 'chat' };
 
 export function gate({ path, authed, hasKey, setupComplete }: GateInput): GateResult {
@@ -30,6 +33,9 @@ export function gate({ path, authed, hasKey, setupComplete }: GateInput): GateRe
   if (!hasKey || !setupComplete) {
     return p === '/setup' ? { screen: 'setup' } : { screen: 'setup', redirect: '/setup' };
   }
+  // Settings' own pages: /settings/ai, /settings/general, …; an unknown one goes to the list.
+  const sub = /^\/settings\/([a-z]+)$/.exec(p)?.[1];
+  if (sub !== undefined) return SETTINGS_PAGE_IDS.includes(sub) ? { screen: 'settings' } : { screen: 'settings', redirect: '/settings' };
   const screen = APP_SCREENS[p];
   return screen ? { screen } : { screen: 'home', redirect: '/' };
 }

@@ -278,12 +278,13 @@ Same `.sheet` as the confirm sheet, pre-filled in edit mode (Amount, What, Categ
 
 ### 3.8 Settings
 
-`.topline` "← BACK" / "SETTINGS". Sections separated by `.daygrp`-style headers (mono 10.5px uppercase, ink rule). Rows use `.kv` (label left, value/control right).
+`/settings` is a short list, one row per page with what it is set to now and a chevron: **AI** (the fast model in effect, or "No key yet"), **General** (currency · budget a month · language), **Categories** (count), **Notifications** (on/off on this device), **Apple Pay** (which switches are on), **Account** (email); then Install (when not installed) and the About links. Each row opens `/settings/<ai|general|categories|notifications|applepay|account>` (an unknown one redirects to the list) with a big title and its controls; its back button reads "← Settings" when the list was the page before, else "← Back" (history back, falling back to the list). On desktop the list stays in a left column and the page shows beside it (`/settings` shows AI). Deep links: the budget prompt → `/settings/general?focus=budget`, AI key errors → `/settings/ai`, the test notification → `/settings/notifications`. Rows inside pages use `.kv` (label left, value/control right).
 
-1. **Gemini** — API key (masked; "Change" `.pill` opens an inline field with the same live check as setup; "Remove" clears it from this device) · Model (text input, default `gemini-2.5-flash`; the check uses it) · link "Get a key at aistudio.google.com →" · note "Your key is stored only in this browser."
-2. **Defaults** — Currency, Language, Budget (same controls as setup; save on change via `PUT /api/settings`).
+1. **AI** (`/settings/ai`) — API key (masked; "Change" `.pill` opens an inline field with the same live check as setup; "Remove" clears it from this device) · Model (text input, default `gemini-2.5-flash`; the check uses it) · link "Get a key at aistudio.google.com →" · note "Your key is stored only in this browser." · **Chat memory**: what the chat was asked to remember, each with Forget (§7.7).
+2. **General** (`/settings/general`) — Currency, Language, Budget (same controls as setup; save on change via `PUT /api/settings`).
 3. **Categories** — `.chips` of `.pill.on`; tap → inline "Remove Dining? Entries keep their history as Other." confirm; "+ Add". Replacing via `PUT /api/categories`.
 4. **Notifications** (§8) — a master row "Notifications on this device" with a toggle (`.pill` ON/OFF style switch) → permission + subscribe. When the browser does not support push, show the reason ("This browser cannot receive notifications." / iOS not installed: "On iPhone, add Tally to your Home Screen first, then enable notifications." with a short how-to). When on: rows **Daily reminder** (toggle) + **Reminder time** (`<input type=time>`) + **Only if nothing was logged** (toggle) · **Budget alerts** (toggle; "At 50%, 80% and 100% of your budget") · **Weekly summary** (toggle; "Monday morning") · **Monthly report** (toggle; "First day of the month") · **Send a test notification** (`.btn`) · **Devices**: list of subscriptions (user agent summary, "this device" pill, trash to remove).
+4a. **Apple Pay** (§3.11) — **Review on Home** (`apple_pay.inbox`) and **Open Tally to confirm** (`apple_pay.open`) toggles. With either on: a "Working · last payment received …" line once the shortcut has been heard from, then three steps: add the shortcut ("Add shortcut" copies the person's link and opens `APPLE_PAY_SHORTCUT_URL`; without one, "Copy your Tally link" and the five build steps), the Transaction automation, a test payment. "Make a new link" replaces the key.
 5. **Account** — Email · Sign-in "With Google" · **Log out** (`.btn`) · **Delete account** (`.btn` with `--err` text; confirm by typing the email, which the server checks as well).
 6. **Install** — shown when not running standalone: Android/desktop: `.btn` "Install Tally" (uses the captured `beforeinstallprompt`); iOS: the Share → "Add to Home Screen" how-to.
 7. **About** — "Tally v{version}", link to the GitHub repo, link "Privacy policy →" to `/privacy`; "Design round 01" link to `/design/` is **not** shipped (design folder is not part of the build).
@@ -297,6 +298,14 @@ Same `.sheet` as the confirm sheet, pre-filled in edit mode (Amount, What, Categ
 - Keyboard: Enter sends in the composer; Escape closes sheets; sheets trap focus.
 - Accessibility: all icon buttons have `aria-label`s; the wave is `aria-hidden`; colour is never the only signal (text labels accompany orange states).
 - Multi-device: on `visibilitychange` → visible, refetch the current month and settings.
+
+### 3.11 Apple Pay (iOS Shortcuts)
+
+No web app can read Wallet or other apps' notifications, so an iOS Shortcuts "Transaction" automation hands each Apple Pay payment over: it runs the shared "Log to Tally" shortcut, which POSTs `{ merchant, amount }` to the person's link (`/api/payments/incoming/<key>`) and opens `open_url` from the answer when there is one. One shortcut serves both settings, so switching between them needs nothing on the phone; with both off the Worker answers `{ saved: false, open_url: null }` and nothing happens.
+
+- **Review on Home**: the payment is queued; Home (and the desktop Dashboard) shows "N Apple Pay payments to review", newest first, three then "Show all". A row opens the capture sheet; × dismisses it. Logging it removes it from the queue.
+- **Open Tally to confirm**: `open_url` is `/?pay=1&merchant&amount[&card][&at][&pid]` (`pid` when it was queued too). Home reads it once settings are in, clears it from the address, and opens the capture sheet; with the setting off it only toasts. iOS opens it in Safari, not the Home Screen app (Settings says so).
+- Either way the payment goes through the capture flow as text "`merchant amount`" with the source label "Apple Pay": the AI picks the category and description; the time is the payment's (the shortcut's `at`, else when it arrived); exactly one entry, never a bill, never a chat question.
 
 ## 4. Internationalisation (EN / FR)
 
@@ -343,7 +352,7 @@ bill_dismissals(user_id FK CASCADE, key (folded description '|' amount), created
 push_subscriptions(id PK, user_id FK CASCADE, endpoint UNIQUE, p256dh, auth, user_agent, lang 'en', tz 'UTC', created_at, last_seen_at, failures 0)
 notification_log(user_id FK CASCADE, kind, period_key, sent_at, PRIMARY KEY(user_id, kind, period_key)) INDEX(sent_at)
 reminder_skips(user_id FK CASCADE, day 'YYYY-MM-DD', PRIMARY KEY(user_id, day)) INDEX(day)
-memories(id PK, user_id FK CASCADE, text 1..300, created_at) INDEX(user_id, created_at) (0008: facts the chat was asked to remember, ≤ 50)
+memories(id PK, user_id FK CASCADE, text 1..300, created_at) INDEX(user_id, created_at) (0009: facts the chat was asked to remember, ≤ 50)
 ```
 
 A bill's occurrence k is `anchor` + k × cadence, clamped to the month's last day (a bill on the 31st falls on
@@ -393,6 +402,10 @@ request origin (else 403). `requireUser` middleware puts `{ id, email }` on `c.v
 | `GET /summary?from&to&prev_from?&prev_to?` | → `Summary` = `{ from, to, total_cents, count, by_category: [{ category_id, name, total_cents, count, fixed_cents, prev_total_cents? }], by_day: [{ day, total_cents, count }], previous?: { total_cents, count } }`. Categories sorted by `total_cents` desc; uncategorised as `{ category_id: null, name: null }`. `fixed_cents`: the part of the row that is a fixed cost on its own (entries marked fixed, bills' payments). |
 | `GET /memories` · `POST /memories` · `DELETE /memories/:id` | GET → `{ memories }` oldest first. POST `{ text }` (trimmed, 1..300) → 201 `{ memory }`; 400 `validation` at 50. DELETE → 204, 404 if not the user's. |
 | `GET /export.csv?from&to` | `text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="tally-<from>_<to>.csv"`. Header `date,time,amount,currency,description,category,note,source,id,home_amount,home_currency`; RFC 4180 quoting; amounts as `12.50` (`home_amount` empty while no rate is known); UTF-8 BOM. |
+| `POST /payments/incoming/:key` (or `POST /payments/incoming` with `Authorization: Bearer <key>`) | The shortcut; no session or Origin. `{ merchant (1..120), amount: string\|number, card?, at? (ISO; its wall-clock minute is kept) }`, or `{ text (1..1000) }` in place of merchant and amount (the whole payment as text, kept as the merchant with an empty amount) → `{ saved, open_url }` (201 when queued, else 200). Unknown or malformed key → 401. Queues only with `apple_pay.inbox`, at most 100 waiting (429). |
+| `GET /payments` | → `{ payments: [{ id, merchant, amount, card, occurred_at, created_at }] }`, newest first. |
+| `DELETE /payments/:id` | → 204 (logged or dismissed); 404 if not the user's. |
+| `GET /payments/link` · `POST /payments/link` · `DELETE /payments/link` | → `{ url, created_at, last_used_at }`; POST makes a new key (201), replacing the old; DELETE removes it (204). The key is stored as is so the link can be copied again: it can only hand over payments, never read data. |
 | `GET /push/vapid-public-key` | → `{ key }` (base64url of the 65-byte uncompressed P-256 public key). |
 | `GET /push/subscriptions` | → `{ subscriptions: [{ id, endpoint, user_agent, lang, tz, created_at, last_seen_at }] }`. |
 | `POST /push/subscribe` | `{ subscription: { endpoint, keys: { p256dh, auth } }, user_agent?, lang, tz }` → 200 `{ id }` (upsert on endpoint; re-subscribing updates keys/lang/tz/`last_seen_at`; an account keeps at most 10 devices, the least recently seen are dropped). |
@@ -527,7 +540,7 @@ Tools come in four kinds:
 | read | `get_summary`, `list_entries` (category, search, fixed costs filters), `aggregate_entries` (by category / merchant / weekday / day / week / month, exact sums, averages, shares), `get_monthly_totals`, `list_bills` (one bill's payments, suggestions), `get_budgets` | a step ("Added up by merchant") |
 | display | `show_entries`, `show_chart` (bars or columns, from exact totals), `open_screen` (Analytics with a category open, a bill, a report, Bills on a day, …) | a card under the answer |
 | write | `add_entries`, `update_entries`, `delete_entries`, `save_bill`, `bill_action` (pay, skip, delete), `set_budget` (month or category) | a proposal card; **nothing changes until Confirm**. List cards have a tick per row. Entry changes can be undone while the page lives |
-| memory | `remember`, `forget` | saved at once (`/api/memories`), with Undo; Settings → Chat memory lists them with Forget |
+| memory | `remember`, `forget` | saved at once (`/api/memories`), with Undo; Settings → AI → Chat memory lists them with Forget |
 
 Entries, bills and memories are referenced by an 8-character id in brackets that tool output shows; the app resolves it to the full id it has seen. When the person confirms, cancels or undoes a card, the next message tells the model so (`(Note from the app: …)`).
 

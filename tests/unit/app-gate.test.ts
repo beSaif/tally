@@ -31,6 +31,9 @@ describe('gate', () => {
     expect(gate({ path: '/overview', ...ready })).toEqual({ screen: 'overview' });
     expect(gate({ path: '/report', ...ready })).toEqual({ screen: 'report' });
     expect(gate({ path: '/settings', ...ready })).toEqual({ screen: 'settings' });
+    expect(gate({ path: '/settings/applepay', ...ready })).toEqual({ screen: 'settings' });
+    expect(gate({ path: '/settings/general/', ...ready })).toEqual({ screen: 'settings' });
+    expect(gate({ path: '/settings/nope', ...ready })).toEqual({ screen: 'settings', redirect: '/settings' });
     expect(gate({ path: '/bills', ...ready })).toEqual({ screen: 'bills' });
     expect(gate({ path: '/chat', ...ready })).toEqual({ screen: 'chat' });
     expect(gate({ path: '/chat', ...stranger })).toEqual({ screen: 'login', redirect: '/login' });

@@ -9,9 +9,9 @@ import { designAccount, prepare, shot, TEST_KEY, uniqueEmail, uniqueSub } from '
 const NNBSP = ' ';
 
 async function chooseFrench(page: Page): Promise<void> {
-  await page.goto('/settings');
+  await page.goto('/settings/general');
   await page.getByLabel('Language').selectOption('fr');
-  await expect(page.getByRole('heading', { name: 'Réglages' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Général' })).toBeVisible();
 }
 
 test('switching to French in Settings translates every screen', async ({ page }) => {
@@ -19,9 +19,12 @@ test('switching to French in Settings translates every screen', async ({ page })
   await designAccount(page);
   await chooseFrench(page);
   await expect(page.getByLabel('Langue')).toHaveValue('fr');
-  await expect(page.getByRole('heading', { name: 'Préférences' })).toBeVisible();
-  await expect(page.getByText('Notifications sur cet appareil')).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+  // Opened directly, so its back button says Back and goes to the list.
+  await page.getByRole('button', { name: '← Retour' }).click();
+  await expect(page.getByRole('heading', { name: 'Réglages' })).toBeVisible();
+  await expect(page.locator('.set-list')).toContainText('Désactivées sur cet appareil');
+  await expect(page.locator('.set-list')).toContainText('8 catégories');
   await shot(page, 'fr-settings', { fullPage: true });
 
   // Home: labels, dates and French typography (narrow no-break space before %).

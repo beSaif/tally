@@ -32,6 +32,7 @@ import EntryList from '../components/EntryList';
 import EntrySheet from '../components/EntrySheet';
 import Hero from '../components/Hero';
 import HomeBills from '../components/HomeBills';
+import HomePayments, { usePaymentLink } from '../components/HomePayments';
 import SpendChart from '../components/SpendChart';
 import { BudgetPrompt, WeekBottles, WeekPending } from '../components/WeekHero';
 
@@ -63,6 +64,8 @@ export default function Dashboard() {
       void syncBills();
     });
   }, [today]);
+
+  usePaymentLink();
 
   useEffect(() => {
     if (compose !== '1') return;
@@ -207,6 +210,7 @@ export default function Dashboard() {
                 {t('dash.calendar')}
               </a>
             </div>
+            <HomePayments />
             <HomeBills onKeep={setKeeping} />
             {upcoming.length > 0 ? (
               <ul class="dash-bills">

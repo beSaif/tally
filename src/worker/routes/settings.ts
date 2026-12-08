@@ -45,6 +45,8 @@ settingsRoutes.put('/', requireUser, async (c) => {
     const value = input.notifications?.[key];
     if (value !== undefined) set(NOTIFICATION_COLUMNS[key], value);
   }
+  if (input.apple_pay?.open !== undefined) set('pay_open', input.apple_pay.open);
+  if (input.apple_pay?.inbox !== undefined) set('pay_inbox', input.apple_pay.inbox);
   // Strictly increasing even when two writes land in the same millisecond: clients compare it.
   sets.push('updated_at = MAX(?, updated_at + 1)');
   values.push(nowMs());

@@ -250,6 +250,20 @@ describe('routing what is typed or said', () => {
     expect(ai.openChat).not.toHaveBeenCalled();
   });
 
+  it('an Apple Pay payment is logged at the moment it was paid, never sent to the chat', async () => {
+    const { capture, composerText, submitPayment } = await withKeys({ gemini: 'g' });
+    ai.parseExpenses.mockResolvedValueOnce({ ...logged, intent: 'ask', entries: [{ ...oneEntry, description: 'Coop', repeat: 'monthly' }, oneEntry] });
+    composerText.value = 'half-typed';
+    submitPayment({ id: 'p1', merchant: 'Coop', amount: 'CHF 23.40', card: null, at: '2026-12-08T09:15' });
+    await settle();
+    expect(ai.parseExpenses.mock.calls[0]?.[1]).toEqual({ kind: 'text', text: 'Coop CHF 23.40' });
+    expect(ai.openChat).not.toHaveBeenCalled();
+    expect(capture.value).toMatchObject({ kind: 'result', drafts: [{ description: 'Coop', occurredAt: '2026-12-08T09:15', repeat: null }] });
+    expect((capture.value as { drafts: unknown[] }).drafts).toHaveLength(1);
+    // What was being typed stays where it was.
+    expect(composerText.value).toBe('half-typed');
+  });
+
   it('voice with only an Anthropic key cannot be heard', async () => {
     const { capture, finishRecording, startRecording } = await withKeys({ anthropic: 'a' });
     ai.acceptsAudio.mockReturnValue(false);

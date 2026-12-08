@@ -34,7 +34,18 @@ export interface Settings {
   model: string;
   setup_complete: boolean;
   notifications: NotificationPrefs;
+  apple_pay: ApplePayPrefs;
   updated_at: number;
+}
+
+/**
+ * Apple Pay payments from an iOS Shortcuts "Transaction" automation, which sends each payment to
+ * `POST /api/payments/incoming/<key>`. inbox: it waits on Home to be reviewed. open: the shortcut
+ * is told to open Tally with it ready to confirm. Both off: Tally quietly ignores it.
+ */
+export interface ApplePayPrefs {
+  open: boolean;
+  inbox: boolean;
 }
 
 export type SettingsInput = Partial<{
@@ -44,7 +55,46 @@ export type SettingsInput = Partial<{
   model: string;
   setup_complete: boolean;
   notifications: Partial<NotificationPrefs>;
+  apple_pay: Partial<ApplePayPrefs>;
 }>;
+
+// ---- Apple Pay payments ----
+/** A payment a shortcut queued, waiting on Home to be logged or dismissed (`GET /api/payments`). */
+export interface Payment {
+  id: string;
+  merchant: string;
+  /** As the shortcut sent it: "CHF 23.40", "23,40 €", "23.4". */
+  amount: string;
+  card: string | null;
+  /** 'YYYY-MM-DDTHH:MM' local, when the shortcut sent a time; else the app uses created_at. */
+  occurred_at: string | null;
+  created_at: number;
+}
+
+/** `POST /api/payments/incoming/<key>` (or with `Authorization: Bearer <key>`), sent by the shortcut. */
+export interface PaymentInput {
+  merchant: string;
+  amount: string | number;
+  card?: string | null;
+  /** When it was paid: ISO 8601 ('2026-12-08T14:32:00+01:00'); its wall-clock time is kept. */
+  at?: string | null;
+}
+
+/** What the shortcut gets back: whether the payment was queued, and a page to open, if any. */
+export interface PaymentIncoming {
+  saved: boolean;
+  /** Set when "Open Tally to confirm" is on: the shortcut opens it. */
+  open_url: string | null;
+}
+
+/** `GET /api/payments/link` and `POST` (a new one): the link the shortcut sends payments to. */
+export interface PaymentLink {
+  /** Null until one is made. */
+  url: string | null;
+  created_at: number | null;
+  /** When the shortcut last sent a payment: proof the setup works. */
+  last_used_at: number | null;
+}
 
 export interface Category {
   id: string;

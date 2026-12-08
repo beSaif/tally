@@ -28,7 +28,25 @@ export const settingsInputSchema = z.object({
   model: z.string().trim().min(1).max(80).optional(),
   setup_complete: z.boolean().optional(),
   notifications: notificationPrefsSchema.partial().optional(),
+  apple_pay: z.object({ open: z.boolean(), inbox: z.boolean() }).partial().optional(),
 });
+
+/** What a shortcut sends to queue a payment. Lenient on shape: Shortcuts' types vary by locale. */
+/**
+ * One Apple Pay payment from the shortcut: `merchant` and `amount` when the shortcut can pick them
+ * out, or the whole payment as one `text` (what Shortcut Input gives as Text) for the AI to read.
+ */
+export const paymentInputSchema = z
+  .object({
+    merchant: z.string().trim().min(1).max(120).optional(),
+    amount: z.union([z.number().min(0).max(10_000_000), z.string().trim().min(1).max(40)]).optional(),
+    text: z.string().trim().min(1).max(1000).optional(),
+    card: z.string().trim().max(80).nullable().optional(),
+    at: z.string().trim().max(40).nullable().optional(),
+  })
+  .refine((p) => p.text !== undefined || (p.merchant !== undefined && p.amount !== undefined), {
+    message: 'Send merchant and amount, or text',
+  });
 
 export const categoriesInputSchema = z.object({
   categories: z.array(z.object({ id: z.string().uuid().optional(), name: z.string().trim().min(1).max(40) })).max(60),

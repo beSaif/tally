@@ -17,9 +17,16 @@ const read = (): Route => ({ path: location.pathname, query: new URLSearchParams
 const depth = (): number => (history.state as HistoryState | null)?.depth ?? 0;
 
 export const route = signal<Route>(read());
+/** The path shown before the current one (null at start): lets a page name where its back button goes. */
+export const previousPath = signal<string | null>(null);
+
+function show(next: Route): void {
+  if (next.path !== route.value.path) previousPath.value = route.value.path;
+  route.value = next;
+}
 
 window.addEventListener('popstate', () => {
-  route.value = read();
+  show(read());
 });
 
 export function navigate(to: string, opts: { replace?: boolean } = {}): void {
@@ -32,7 +39,7 @@ export function navigate(to: string, opts: { replace?: boolean } = {}): void {
     history.pushState({ depth: depth() + 1 } satisfies HistoryState, '', next);
     window.scrollTo(0, 0);
   }
-  route.value = read();
+  show(read());
 }
 
 /** Updates the query string in place (no new history entry). */

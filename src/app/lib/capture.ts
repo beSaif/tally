@@ -17,6 +17,7 @@ import { BAR_COUNT, LevelMeter, loudness, voiceprint } from './bars';
 import { createBill, nextLabel } from './bills';
 import { amountInputValue, todayLocal } from './format';
 import { addEntries } from './ledger';
+import { clearPayment, paymentText, type PaymentCapture } from './payments';
 import { showToast } from './toast';
 import { aiKeys, categoryIdFor, categoryNames, currency, resolveModel } from './store';
 import { lang, t, type TKey } from '../i18n';
@@ -30,7 +31,7 @@ const MAX_HISTORY = 3600;
 export type CaptureMode = 'voice' | 'text' | 'photo';
 
 export type CaptureInput =
-  | { mode: 'text'; text: string }
+  | { mode: 'text'; text: string; payment?: PaymentCapture }
   | { mode: 'voice'; blob: Blob; durationMs: number; wave: number[] | null }
   | { mode: 'photo'; blob: Blob; thumbUrl: string };
 
@@ -183,6 +184,12 @@ export function submitText(text: string): void {
   void run({ mode: 'text', text: trimmed });
 }
 
+/** An Apple Pay payment (a link, or one queued on Home): its merchant and amount go through the AI like typed text. */
+export function submitPayment(payment: PaymentCapture): void {
+  if (capture.value.kind !== 'idle') return;
+  void run({ mode: 'text', text: paymentText(payment), payment });
+}
+
 export function submitPhoto(file: Blob): void {
   if (capture.value.kind !== 'idle') return;
   void run({ mode: 'photo', blob: file, thumbUrl: URL.createObjectURL(file) });
@@ -235,8 +242,8 @@ function handOffToChat(question: string, depth: Depth): void {
 async function run(input: CaptureInput): Promise<void> {
   inflight?.abort();
   inflight = null;
-  // An explicit "/deep …" or "ask: …" never reaches the logging model.
-  if (input.mode === 'text') {
+  // An explicit "/deep …" or "ask: …" never reaches the logging model. (A payment is never a question.)
+  if (input.mode === 'text' && !input.payment) {
     const routed = routeText(input.text);
     if (routed) {
       handOffToChat(routed.question, routed.depth);
@@ -278,7 +285,8 @@ async function run(input: CaptureInput): Promise<void> {
     if (inflight !== ctrl) return;
     inflight = null;
     const question = input.mode === 'voice' ? result.transcript : input.mode === 'text' ? input.text : '';
-    if (result.intent === 'ask' && question) {
+    const payment = input.mode === 'text' ? input.payment : undefined;
+    if (result.intent === 'ask' && question && !payment) {
       handOffToChat(question, result.depth);
       return;
     }
@@ -286,15 +294,19 @@ async function run(input: CaptureInput): Promise<void> {
       capture.value = { kind: 'empty', input, transcript: result.transcript, reply: result.reply };
       return;
     }
-    if (input.mode === 'text') {
+    if (input.mode === 'text' && !payment) {
       restoreText = input.text;
       composerText.value = '';
     }
+    // A payment's time is known: it was when the card was tapped, whatever the AI made of it.
+    // And one payment is one entry, whatever the AI read into a merchant's name.
+    const parsed = payment ? result.entries.slice(0, 1) : result.entries;
+    const drafts = parsed.map(toDraft).map((d) => (payment ? { ...d, occurredAt: payment.at, repeat: null } : d));
     capture.value = {
       kind: 'result',
       input,
       transcript: result.transcript,
-      drafts: result.entries.map(toDraft),
+      drafts,
       editing: [],
       before: null,
       saving: false,
@@ -428,6 +440,9 @@ export async function saveCapture(): Promise<boolean> {
   restoreText = null;
   releaseInput(s.input);
   capture.value = { kind: 'idle' };
+  // A queued payment leaves the queue once logged. Logged already: a failure here is not the person's problem.
+  const paymentId = s.input.mode === 'text' ? s.input.payment?.id : null;
+  if (paymentId) void clearPayment(paymentId).catch(() => undefined);
   const first = done[0];
   if (done.length === 1 && first) {
     showToast({ text: t(first.paid ? 'bills.savedPaid' : 'bills.saved', { name: first.name, date: nextLabel(first.next) }) });

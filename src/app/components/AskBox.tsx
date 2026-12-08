@@ -52,7 +52,7 @@ export default function AskBox({ periodLabel, range, summary }: { periodLabel: s
   if (!hasAiKey.value || !fast) {
     return (
       <p class="ask-nokey">
-        <a class="link" href="/settings" onClick={linkTo('/settings')}>
+        <a class="link" href="/settings/ai" onClick={linkTo('/settings/ai')}>
           {t('overview.askNoKey')}
         </a>
       </p>

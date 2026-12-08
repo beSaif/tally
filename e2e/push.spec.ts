@@ -108,7 +108,7 @@ async function clickNotification(context: BrowserContext, tag: string, action: s
 }
 
 async function enableOnThisDevice(page: Page): Promise<NonNullable<Awaited<ReturnType<typeof fakePushState>>['sub']>> {
-  await page.goto('/settings');
+  await page.goto('/settings/notifications');
   await page.getByRole('switch', { name: 'Notifications on this device' }).click();
   await expect(page.getByText('This device', { exact: true })).toBeVisible();
   const { sub } = await fakePushState(page);
@@ -141,19 +141,19 @@ test('a test notification is encrypted for this device and shown by the service 
   if (!delivery) throw new Error('nothing delivered');
   expect(delivery.headers.ttl).toBe('3600');
   const payload = decryptDelivery(delivery.body, sub);
-  expect(payload).toEqual({ kind: 'test', title: 'Notifications are on', body: 'This is how Tally will nudge you.', url: '/settings', tag: 'test', lang: 'en' });
+  expect(payload).toEqual({ kind: 'test', title: 'Notifications are on', body: 'This is how Tally will nudge you.', url: '/settings/notifications', tag: 'test', lang: 'en' });
 
   await deliverPush(page, payload);
   await expect.poll(() => shown(page, 'test')).toHaveLength(1);
   const [notification] = await shown(page, 'test');
-  expect(notification).toMatchObject({ title: 'Notifications are on', body: 'This is how Tally will nudge you.', lang: 'en', data: { url: '/settings', kind: 'test' } });
+  expect(notification).toMatchObject({ title: 'Notifications are on', body: 'This is how Tally will nudge you.', lang: 'en', data: { url: '/settings/notifications', kind: 'test' } });
   expect(notification?.icon).toMatch(/\/icons\/icon-192\.png$/);
   expect(notification?.badge).toMatch(/\/icons\/badge-96\.png$/);
 
   // Clicking it brings the open window to the page it names, in-app.
   await page.goto('/');
   await clickNotification(context, 'test', '');
-  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page).toHaveURL(/\/settings\/notifications$/);
   expect(await shown(page, 'test')).toHaveLength(0);
 });
 
@@ -245,13 +245,13 @@ test('deleting the account: a failed deletion leaves notifications on, a success
     (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal', message: 'not now' } }) }),
     { times: 1 },
   );
+  await page.goto('/settings/account');
   await page.getByRole('button', { name: 'Delete account' }).click();
   await page.getByLabel('Email', { exact: true }).fill(account.email);
   await page.getByRole('button', { name: 'Delete forever' }).click();
   await expect(page.getByText('Could not save. Try again.')).toBeVisible();
   expect((await fakePushState(page)).sub?.endpoint).toBe(sub.endpoint);
   expect((await listed()).map((s) => s.endpoint)).toEqual([sub.endpoint]);
-  await expect(page.getByRole('switch', { name: 'Notifications on this device' })).toHaveAttribute('aria-checked', 'true');
 
   await page.getByRole('button', { name: 'Delete forever' }).click();
   await expect(page).toHaveURL(/\/login$/);

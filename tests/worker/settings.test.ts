@@ -17,6 +17,7 @@ const DEFAULTS: Omit<Settings, 'updated_at'> = {
     weekly: true,
     monthly: true,
   },
+  apple_pay: { open: false, inbox: false },
 };
 
 async function get(s: Session): Promise<Settings> {

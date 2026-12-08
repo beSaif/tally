@@ -272,8 +272,8 @@ test('remembers a fact, uses it next time, and Settings lists it', async ({ page
   await settled(page);
   await expect(lastAnswer(page).locator('.chat-answer')).toContainText('Payday is the 25th');
   await shot(page, 'chat-17-memory');
-  await page.goto('/settings');
-  const section = page.locator('section', { has: page.locator('#set-memory') });
+  await page.goto('/settings/ai');
+  const section = page.locator('section.set-section', { has: page.locator('#set-memory') });
   await expect(section).toContainText('Salary lands on the 25th of each month');
   await section.scrollIntoViewIfNeeded();
   await shot(page, 'chat-18-settings-memory');

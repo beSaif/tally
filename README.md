@@ -45,11 +45,14 @@ straight from your browser, and nobody but you ever sees your receipts.
   the same price on a steady beat in your past entries and offers to keep it, a calendar shows
   what is paid and still to pay (tap a day and say a bill to put it there), and each bill either
   logs itself on the day or asks you first. Home shows the next bill and anything due.
+- Apple Pay on iPhone: a Shortcuts automation hands every Apple Pay payment to Tally, which
+  either queues it on Home to review or opens straight to the confirm sheet (your choice in
+  Settings, one shortcut for both). See [docs/APPLE_PAY.md](docs/APPLE_PAY.md).
 - A chat that works on your data: ask in plain language ("how much on coffee this month?"), get
   exact sums by category, merchant or weekday, charts and entry lists, and a button to the right
   screen. Ask it to log, fix, delete, set up a bill or a budget and it proposes the change on a
   card: nothing is saved until you confirm, and changes to entries can be undone. Send a receipt
-  photo or talk to it. It remembers what you tell it to (listed in Settings) and keeps earlier
+  photo or talk to it. It remembers what you tell it to (listed in Settings → AI) and keeps earlier
   chats on the device.
 - Push notifications: a daily reminder, alerts at 50 / 80 / 100 % of the budget and of each
   category budget, a Monday summary and a first-of-month report.
