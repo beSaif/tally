@@ -4,8 +4,10 @@ import { meteredDb, QueryMeter } from '../../src/worker/lib/d1-meter';
 import { QUERY_BUDGET, runScheduled } from '../../src/worker/push/scheduled';
 import { fromB64url } from '../../src/worker/push/webpush';
 import {
+  addBill,
   addCategory,
   addEntries,
+  addFixedCategory,
   addSubscription,
   logKeys,
   makeSubscriber,
@@ -231,7 +233,7 @@ describe('weekly summary', () => {
       { amount_cents: 8000, occurred_at: '2026-10-01T12:30', category_id: dining },
       { amount_cents: 7160, occurred_at: '2026-09-30T07:45', category_id: transport },
       // This week: not part of the summary.
-      { amount_cents: 99_900, occurred_at: '2026-10-05T08:00', category_id: dining },
+      { amount_cents: 9_990, occurred_at: '2026-10-05T08:00', category_id: dining },
     ]);
     const en = await makeSubscriber(endpoint('weekly-en'));
     const fr = await makeSubscriber(endpoint('weekly-fr'));
@@ -304,6 +306,84 @@ describe('weekly summary', () => {
     const calls = mockPushService(201);
     await runScheduled(env, MON_0905_LOCAL);
     expect((await payloadsFor(calls, en))[0]).toMatchObject({ title: 'Last week: 256.90 CHF', body: 'Groceries led at 41% · +8% vs the week before' });
+  });
+
+  // October 2026 with a 3 000 budget: rent (a fixed category, 1 500 budget, not logged yet) and a
+  // 50.00 phone bill due on the 20th come off first, leaving 1 450; 125.30 went on 1–4 Oct, so
+  // 1 324.70 is shared by the 27 days from Monday 5th: 7 of them make 343.44 for the week.
+  // Monday morning's 99.90 is this week's spending: it leaves the allowance alone and 243.54 of it.
+  async function budgetedWeeklyUser() {
+    const user = await weeklyUser({ budget_cents: 300_000 });
+    const rent = await addFixedCategory(user.userId, 'Rent', 150_000);
+    await addBill(user.userId, { amount_cents: 5_000, cadence: 'monthly', anchor: '2026-10-20', next_due: '2026-10-20' });
+    // Rent paid in August: another month, so it does not count.
+    await addEntries(user.userId, [{ amount_cents: 150_000, occurred_at: '2026-08-31T12:00', category_id: rent }]);
+    return user;
+  }
+
+  it('adds the new week’s allowance when there is a monthly budget', async () => {
+    const { en, fr } = await budgetedWeeklyUser();
+    const calls = mockPushService(201);
+    await runScheduled(env, MON_0905_LOCAL);
+    expect(await payloadsFor(calls, en)).toEqual([
+      {
+        kind: 'weekly',
+        title: 'Last week: 256.90 CHF',
+        body: 'Groceries led at 41% · 4 entries · This week: 243 CHF to spend',
+        url: '/overview?p=week',
+        tag: 'weekly',
+        lang: 'en',
+      },
+    ]);
+    expect((await payloadsFor(calls, fr))[0]).toMatchObject({
+      title: `Semaine passée${NNBSP}: 256.90 CHF`,
+      body: `Groceries en tête avec 41${NNBSP}% · 4 dépenses · Cette semaine${NNBSP}: 243 CHF à dépenser`,
+    });
+  });
+
+  it('still compares with the week before when there is a budget', async () => {
+    const { userId, en } = await budgetedWeeklyUser();
+    await addEntries(userId, [{ amount_cents: 23_790, occurred_at: '2026-09-27T20:00' }]); // Sunday of the week before
+    const calls = mockPushService(201);
+    await runScheduled(env, MON_0905_LOCAL);
+    expect((await payloadsFor(calls, en))[0]?.body).toBe('Groceries led at 41% · +8% vs the week before · This week: 243 CHF to spend');
+  });
+
+  it('gives what is left when the week began last Monday (a month ending on a Monday)', async () => {
+    // Monday 31 Aug 2026 joins the week of the 24th: 110.00 was left for it, 50.00 went on the 25th.
+    const userId = await seedUser({ budget_cents: 31_000 });
+    await addEntries(userId, [
+      { amount_cents: 20_000, occurred_at: '2026-08-10T12:00' },
+      { amount_cents: 5_000, occurred_at: '2026-08-25T12:00' },
+    ]);
+    const sub = await makeSubscriber(endpoint('weekly-edge'));
+    await addSubscription(userId, sub, { tz: 'Europe/Zurich', lang: 'en' });
+    const calls = mockPushService(201);
+    await runScheduled(env, new Date('2026-08-31T07:05:00Z'));
+    expect((await payloadsFor(calls, sub))[0]?.body).toMatch(/ · This week: 60 CHF to spend$/);
+  });
+
+  it('says so when the month’s budget is already gone', async () => {
+    const { userId, en } = await budgetedWeeklyUser();
+    await addEntries(userId, [{ amount_cents: 200_000, occurred_at: '2026-10-02T12:00' }]); // also last week's: Other leads
+    const calls = mockPushService(201);
+    await runScheduled(env, MON_0905_LOCAL);
+    expect((await payloadsFor(calls, en))[0]?.body).toMatch(/ · This week: nothing left to spend$/);
+  });
+
+  it('costs two queries more with a budget than without', async () => {
+    await weeklyUser();
+    const metered = async () => {
+      const meter = new QueryMeter();
+      mockPushService(201);
+      await runScheduled({ ...env, DB: meteredDb(env.DB, meter) }, MON_0905_LOCAL);
+      vi.restoreAllMocks();
+      return meter.used;
+    };
+    const without = await metered();
+    await resetDb();
+    await budgetedWeeklyUser();
+    expect(await metered()).toBe(without + 2);
   });
 
   it('is skipped for an empty week, outside Monday 09:00–09:59, or when turned off', async () => {

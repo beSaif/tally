@@ -216,3 +216,19 @@ export function cadenceLabel(cadence: Cadence, anchor: string, language: Resolve
   if (cadence === 'yearly') return translate(language, 'bills.on.yearly', { date: dayShortMonth(anchor, language) });
   return translate(language, cadence === 'monthly' ? 'bills.on.monthly' : 'bills.on.quarterly', { nth: ordinalDay(d, language) });
 }
+
+/** "Mon 7 – Sun 13 Dec" / "lun. 7 – dim. 13 déc."; one day alone is "Tue 1 Dec". */
+export function weekSpanLabel(range: DayRange, language: ResolvedLanguage): string {
+  if (range.from === range.to) return weekdayDayMonth(range.from, language);
+  const a = parseDay(range.from);
+  const b = parseDay(range.to);
+  if (a.m !== b.m || a.y !== b.y) return `${weekdayDayMonth(range.from, language)} – ${weekdayDayMonth(range.to, language)}`;
+  const p = parts(dayToDate(range.from), language, { weekday: 'short', day: 'numeric' });
+  return `${`${p.weekday ?? ''} ${p.day ?? ''}`.trim()} – ${weekdayDayMonth(range.to, language)}`;
+}
+
+/** Milliseconds from `now` to the next local midnight (a DST day is 23 or 25 hours long). */
+export function msToNextDay(now: Date): number {
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
+  return Math.max(0, next.getTime() - now.getTime());
+}

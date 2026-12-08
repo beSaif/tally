@@ -14,6 +14,7 @@ import Bills from './screens/Bills';
 import Chat from './screens/Chat';
 import Dashboard from './screens/Dashboard';
 import Home from './screens/Home';
+import Ledger from './screens/Ledger';
 import Overview from './screens/Overview';
 import Privacy from './screens/Privacy';
 import Report from './screens/Report';
@@ -64,7 +65,7 @@ function Routed() {
         <ScreenView screen={result.screen} />
       )}
       <ToastHost
-        withComposer={!desktop && (result.screen === 'home' || (result.screen === 'bills' && !r.query.get('id')) || (result.screen === 'overview' && hasAiKey.value))}
+        withComposer={!desktop && (result.screen === 'home' || result.screen === 'transactions' || (result.screen === 'bills' && !r.query.get('id')) || (result.screen === 'overview' && hasAiKey.value))}
       />
     </>
   );
@@ -79,7 +80,7 @@ function ScreenView({ screen }: { screen: Screen }) {
     case 'setup':
       return <Setup />;
     case 'transactions':
-      return isDesktop.value ? <Transactions /> : <Home />;
+      return isDesktop.value ? <Transactions /> : <Ledger />;
     case 'overview':
       return <Overview />;
     case 'report':

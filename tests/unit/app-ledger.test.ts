@@ -17,7 +17,7 @@ function entry(occurred_at: string, amount_cents = 100): Entry {
 }
 
 function block(key: string, from: string, to: string, entries: Entry[] = []): MonthBlock {
-  return { key, from, to, entries, status: 'ready' };
+  return { key, from, to, entries, status: 'ready', loaded: true };
 }
 
 /** A fresh ledger for an account created on `createdAt` (local time). */

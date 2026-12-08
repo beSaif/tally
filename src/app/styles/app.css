@@ -317,6 +317,181 @@ button.link {
   max-width: 26ch;
 }
 
+/* ---------- home: the month's weeks as bottles ---------- */
+.bottles-sec {
+  margin-top: 26px;
+}
+.bottles-btn {
+  display: block;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.bottles-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.bottles-head .lbl.ink {
+  color: var(--ink);
+}
+.bottles {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 14px;
+}
+.bottle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+/* A glass with a rounded base; the water rises from the bottom to what the week has. */
+.bottle .glass {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 44px;
+  height: 96px;
+  border: 1.5px solid var(--faint);
+  border-radius: 5px 5px 12px 12px;
+  overflow: hidden;
+}
+.bottle .water {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--mute);
+  transition: height 0.4s ease;
+}
+.bottle.current .glass {
+  border-color: var(--ink);
+}
+.bottle.current .water {
+  background: var(--ink);
+}
+.bottle.past .glass {
+  border-style: dashed;
+  border-color: var(--line);
+}
+.bottle.over .glass {
+  border-color: var(--acc);
+}
+.bottle .b-days,
+.bottle .b-amt {
+  font-family: var(--mono);
+  font-feature-settings: 'tnum' 1;
+  white-space: nowrap;
+}
+.bottle .b-days {
+  font-size: 10.5px;
+  color: var(--mute);
+}
+.bottle .b-amt {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.bottle.past .b-amt {
+  color: var(--faint);
+}
+.bottle.current .b-days {
+  color: var(--ink);
+}
+.bottle.over .b-amt {
+  color: var(--acc);
+}
+.bottles-note {
+  display: block;
+  margin-top: 12px;
+  font-family: var(--mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--acc);
+}
+.week-pending {
+  height: 150px;
+}
+/* No budget yet: a quiet way to set one. */
+.link.nudge.budget-nudge {
+  margin-top: 0;
+  font-family: var(--sans);
+  font-size: 13px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ink2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  max-width: 34ch;
+  line-height: 1.4;
+}
+.home-sec {
+  margin-top: 30px;
+}
+.sec-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.sec-link {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink);
+  text-decoration: none;
+  padding: 6px 0;
+  margin: -6px 0;
+}
+.home-latest .day:first-of-type .daygrp {
+  margin-top: 8px;
+}
+
+/* The phone's full list: its first month header sits under the topline. */
+.ledger .month:first-of-type .month-head {
+  margin-top: 18px;
+}
+
+/* ---------- the allowance sheet ---------- */
+.calc {
+  margin-top: 14px;
+}
+.calc li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.calc li .mono {
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.calc li.sum {
+  font-weight: 500;
+  border-top: 1px solid var(--ink);
+  margin-top: -1px;
+}
+.calc-how {
+  margin-top: 14px;
+  max-width: 52ch;
+}
+.calc-links {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 18px;
+}
+
 /* the composer's placeholder keeps the design's 14.5px; typed text stays 16px for iOS */
 .composer .cbox input::placeholder {
   font-size: 14.5px;
@@ -1290,6 +1465,9 @@ body.has-sheet .toast {
   flex-direction: column;
   gap: 10px;
   margin-bottom: 4px;
+}
+.home .home-bills:not(:empty) {
+  margin-top: 24px;
 }
 .home-bills:empty {
   display: none;

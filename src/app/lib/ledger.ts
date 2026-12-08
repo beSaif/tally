@@ -16,6 +16,8 @@ export interface MonthBlock {
   to: string;
   entries: Entry[];
   status: 'loading' | 'ready' | 'error';
+  /** It has loaded from the server at least once: until then it may hold only entries saved here. */
+  loaded: boolean;
 }
 
 export const months = signal<MonthBlock[]>([]);
@@ -54,7 +56,7 @@ async function fill(key: string, from: string, to: string): Promise<void> {
   try {
     const { entries } = await api.listEntries(from, to);
     if (gen !== generation) return;
-    patchBlock(key, (b) => ({ ...b, entries: sortEntries(entries), status: 'ready' }));
+    patchBlock(key, (b) => ({ ...b, entries: sortEntries(entries), status: 'ready', loaded: true }));
   } catch {
     if (gen !== generation) return;
     // Keep what we had on a failed refresh; only a first load shows the error state.
@@ -75,7 +77,7 @@ export async function loadCurrentMonth(): Promise<void> {
   if (list[0]?.key !== key) {
     const follows = list[0]?.key === monthKeyOf(addMonths(from, -1));
     if (!follows) generation++;
-    months.value = [{ key, from, to, entries: [], status: 'loading' }, ...(follows ? list : [])];
+    months.value = [{ key, from, to, entries: [], status: 'loading', loaded: false }, ...(follows ? list : [])];
   }
   await fill(key, from, to);
 }
@@ -87,7 +89,7 @@ export async function loadOlderMonth(): Promise<void> {
   if (!last || last.status === 'loading') return;
   const { from, to } = monthRange(addMonths(last.from, -1));
   const key = monthKeyOf(from);
-  months.value = [...list, { key, from, to, entries: [], status: 'loading' }];
+  months.value = [...list, { key, from, to, entries: [], status: 'loading', loaded: false }];
   await fill(key, from, to);
 }
 

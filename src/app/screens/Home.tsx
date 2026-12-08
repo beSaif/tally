@@ -1,19 +1,23 @@
 /**
- * Home (design A.1, spec §3.3): month total, what bills need, the month's entries by day, earlier
- * months on request, composer, capture & entry sheets.
+ * Home (phone): the month's total against its budget, then its weeks as bottles of what each has
+ * left to spend (tap them for how it is worked out); then what bills need and the latest few
+ * entries. The whole list is a tap away (/transactions, Ledger). Without a budget, where to set one.
  */
 import { useEffect, useState } from 'preact/hooks';
 import type { BillSuggestion, Entry } from '@shared/api';
-import { formatAmount } from '@shared/money';
-import { lang, t } from '../i18n';
+import { t } from '../i18n';
+import { allowance } from '../lib/allowance';
+import { latestEntries } from '../lib/allowance-view';
 import { capture, composerFocusRequest } from '../lib/capture';
 import { loadSuggestions, syncBills } from '../lib/bills';
-import { monthLong, monthLongYear, sumCents, todayLocal } from '../lib/format';
+import { monthKeyOf, sumCents } from '../lib/format';
 import { offerInstallOnce } from '../lib/install';
-import { freshIds, loadCurrentMonth, loadOlderMonth, months, nextOlderMonth, type MonthBlock } from '../lib/ledger';
+import { freshIds, loadCurrentMonth, months } from '../lib/ledger';
 import { currency, settings } from '../lib/store';
+import { today as todaySignal } from '../lib/today';
 import { onAppVisible } from '../lib/visible';
-import { route, setQuery } from '../router';
+import { linkTo, route, setQuery } from '../router';
+import AllowanceSheet from '../components/AllowanceSheet';
 import AppTopline from '../components/AppTopline';
 import BillSheet from '../components/BillSheet';
 import CaptureSheet from '../components/CaptureSheet';
@@ -22,12 +26,16 @@ import EntryList from '../components/EntryList';
 import EntrySheet from '../components/EntrySheet';
 import Hero from '../components/Hero';
 import HomeBills from '../components/HomeBills';
+import { BudgetPrompt, WeekBottles, WeekPending } from '../components/WeekHero';
+
+/** Entries shown on Home; the rest are on /transactions. */
+const LATEST = 3;
 
 export default function Home() {
   const [open, setOpen] = useState<Entry | null>(null);
   const [keeping, setKeeping] = useState<BillSuggestion | null>(null);
-  const today = todayLocal();
-  const language = lang.value;
+  const [explaining, setExplaining] = useState(false);
+  const today = todaySignal.value;
   const compose = route.value.query.get('compose');
 
   useEffect(() => {
@@ -39,7 +47,8 @@ export default function Home() {
       void loadCurrentMonth();
       void syncBills();
     });
-  }, []);
+    // A new day (midnight, or back on a later day): the month may have turned and bills come due.
+  }, [today]);
 
   useEffect(() => {
     if (compose !== '1') return;
@@ -52,22 +61,37 @@ export default function Home() {
     if (freshIds.value.size > 0) offerInstallOnce();
   }, [freshIds.value]);
 
-  const blocks = months.value;
-  const current = blocks[0];
-  const older = blocks.slice(1);
-  const total = current ? sumCents(current.entries) : 0;
-  const nextMonth = nextOlderMonth.value;
-  const isEmpty = current?.status === 'ready' && current.entries.length === 0;
+  const block = months.value[0];
+  // Only this month's entries count here (the list may still hold last month's for a moment).
+  const current = block && block.key === monthKeyOf(today) ? block : undefined;
+  const entries = current?.entries ?? [];
+  const total = sumCents(entries);
+  const budget = settings.value?.budget_cents ?? null;
+  const hasBudget = budget !== null && budget > 0;
+  const a = allowance.value;
+  const isEmpty = current?.status === 'ready' && entries.length === 0;
+  const failed = block?.status === 'error' && block.entries.length === 0;
+  const latest = latestEntries(entries, LATEST);
 
   return (
     <main class={`screen screen--list home${capture.value.kind !== 'idle' ? ' capturing' : ''}`}>
       <AppTopline view="ledger" />
 
-      <Hero totalCents={total} budgetCents={settings.value?.budget_cents ?? null} currency={currency.value} today={today} />
+      <Hero totalCents={total} budgetCents={hasBudget ? budget : null} currency={currency.value} today={today} />
+      {hasBudget ? (
+        a ? (
+          <WeekBottles a={a} onExplain={() => setExplaining(true)} />
+        ) : failed ? null : (
+          // The month or the bills are not in yet (offline, the bills cannot sync): no bottles rather than wrong ones.
+          <WeekPending busy={!current?.loaded} />
+        )
+      ) : (
+        <BudgetPrompt />
+      )}
 
       <HomeBills onKeep={setKeeping} />
 
-      {current?.status === 'error' && current.entries.length === 0 ? (
+      {failed ? (
         <div class="empty">
           <p>
             {t('home.loadFailed')}{' '}
@@ -77,45 +101,30 @@ export default function Home() {
           </p>
         </div>
       ) : null}
-      {isEmpty ? (
-        <div class="empty">
-          <p>{t('home.empty')}</p>
-        </div>
-      ) : null}
-      {current && current.entries.length > 0 ? <EntryList entries={current.entries} today={today} currency={currency.value} fresh={freshIds.value} onOpen={setOpen} /> : null}
 
-      {older.map((b) => (
-        <OlderMonth key={b.key} block={b} today={today} onOpen={setOpen} />
-      ))}
-
-      {nextMonth ? (
-        <button type="button" class="more" onClick={() => void loadOlderMonth()}>
-          {t('home.showMonth', { month: monthLong(nextMonth, language) })}
-        </button>
+      {current && !failed && (current.status === 'ready' || latest.length > 0) ? (
+        <section class="home-sec home-latest">
+          <div class="sec-head">
+            <h2 class="lbl">{t('home.latest')}</h2>
+            <a class="sec-link" href="/transactions" onClick={linkTo('/transactions')}>
+              {t('home.allEntries')}
+            </a>
+          </div>
+          {isEmpty ? (
+            <div class="empty">
+              <p>{t('home.empty')}</p>
+            </div>
+          ) : (
+            <EntryList entries={latest} totalsFrom={entries} today={today} currency={currency.value} fresh={freshIds.value} onOpen={setOpen} />
+          )}
+        </section>
       ) : null}
 
       <Composer />
       <CaptureSheet />
+      {explaining && a ? <AllowanceSheet a={a} currency={currency.value} onClose={() => setExplaining(false)} /> : null}
       {open ? <EntrySheet key={open.id} entry={open} onClose={() => setOpen(null)} /> : null}
       {keeping ? <BillSheet key={keeping.key} target={{ kind: 'keep', suggestion: keeping }} onClose={() => setKeeping(null)} /> : null}
     </main>
-  );
-}
-
-function OlderMonth({ block, today, onOpen }: { block: MonthBlock; today: string; onOpen: (e: Entry) => void }) {
-  const language = lang.value;
-  return (
-    <section class="month">
-      <h2 class="daygrp month-head">
-        <span>
-          {monthLongYear(block.from, language)}
-          {block.status === 'ready' ? ` · ${formatAmount(sumCents(block.entries))}` : ''}
-        </span>
-      </h2>
-      {block.status === 'loading' ? <p class="month-note">{t('common.loading')}</p> : null}
-      {block.status === 'error' ? <p class="month-note">{t('home.loadFailed')}</p> : null}
-      {block.status === 'ready' && block.entries.length === 0 ? <p class="month-note">{t('home.monthEmpty')}</p> : null}
-      {block.entries.length > 0 ? <EntryList entries={block.entries} today={today} currency={currency.value} fresh={freshIds.value} onOpen={onOpen} /> : null}
-    </section>
   );
 }
