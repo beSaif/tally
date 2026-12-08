@@ -103,7 +103,7 @@ export const fr: Dict = {
   'week.bottles': 'Ce mois, semaine par semaine',
   'week.leftNow': 'Reste {amount} cette semaine',
   'week.overBy': '{amount} de trop cette semaine',
-  'week.bottlePast': '{dates} : terminée',
+  'week.bottlePast': '{dates} : {spent} dépensés sur {share}',
   'week.bottleNow': '{dates} : reste {amount}',
   'week.bottleOver': '{dates} : {amount} de trop',
   'week.bottleAhead': '{dates} : {amount}',

@@ -102,7 +102,7 @@ export const en = {
   'week.bottles': 'This month, week by week',
   'week.leftNow': '{amount} left this week',
   'week.overBy': '{amount} over this week',
-  'week.bottlePast': '{dates}: done',
+  'week.bottlePast': '{dates}: spent {spent} of {share}',
   'week.bottleNow': '{dates}: {amount} left',
   'week.bottleOver': '{dates}: {amount} over',
   'week.bottleAhead': '{dates}: {amount}',

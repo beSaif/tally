@@ -61,22 +61,26 @@ describe('bottles', () => {
   const make = (spent: number) =>
     bottles(weeklyAllowance({ today: '2026-12-09', budgetCents: 31_000, entries: [steady, entry('2026-12-08T12:00', spent)], fixedCategories: new Map(), bills: [] })!);
 
-  it('drains past weeks, empties this one as it is spent, fills the weeks ahead with their share', () => {
+  it('keeps what past weeks spent, fills this one as it is spent, outlines the shares ahead', () => {
     const b = make(2_500);
     expect(b.map((x) => x.days)).toEqual(['1–6', '7–13', '14–20', '21–27', '28–31']);
+    expect(b.map((x) => x.dayCount)).toEqual([6, 7, 7, 7, 4]);
     expect(b.map((x) => x.state)).toEqual(['past', 'current', 'ahead', 'ahead', 'ahead']);
-    expect(b.map((x) => x.cents)).toEqual([0, 4_500, 7_000, 7_000, 4_000]);
-    // One scale for the month: a full seven-day week is a full bottle.
-    expect(b.map((x) => Math.round(x.level * 100))).toEqual([0, 64, 100, 100, 57]);
+    expect(b.map((x) => x.shareCents)).toEqual([6_000, 7_000, 7_000, 7_000, 4_000]);
+    expect(b.map((x) => x.spentCents)).toEqual([6_000, 2_500, 0, 0, 0]);
+    // One scale for the month: the largest share is full height.
+    expect(b.map((x) => Math.round(x.shareLevel * 100))).toEqual([86, 100, 100, 100, 57]);
+    expect(b.map((x) => Math.round(x.spentFill * 100))).toEqual([100, 36, 0, 0, 0]);
     expect(b.some((x) => x.over)).toBe(false);
   });
 
-  it('lowers the weeks ahead as soon as this one overspends', () => {
+  it('shows the overspend above the share and lowers the weeks ahead', () => {
     const b = make(10_000);
-    expect(b[1]).toMatchObject({ cents: 0, level: 0, over: true });
+    expect(b[1]).toMatchObject({ shareCents: 7_000, spentCents: 10_000, overCents: 3_000, spentFill: 1, over: true });
+    expect(Math.round(b[1]!.overLevel * 100)).toBe(43);
     // 150 left over the 18 days after this week.
-    expect(b.slice(2).map((x) => x.cents)).toEqual([5_833, 5_833, 3_334]);
-    expect(b[2]!.level).toBeLessThan(1);
+    expect(b.slice(2).map((x) => x.shareCents)).toEqual([5_833, 5_833, 3_334]);
+    expect(b[2]!.shareLevel).toBeLessThan(1);
   });
 });
 

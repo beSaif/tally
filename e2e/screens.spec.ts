@@ -6,7 +6,7 @@
 import { expect, test } from '@playwright/test';
 import { designAccount, prepare, seedEntries, shot, signUp, TEST_KEY, uniqueEmail, uniqueSub } from './support/fixtures';
 
-test('home: the month against its budget, its weeks as bottles, the latest entries; tap the bottles for how it adds up', async ({ page }) => {
+test('home: the month against its budget, its weeks as spent against their share, the latest entries; tap the bottles for how it adds up', async ({ page }) => {
   await prepare(page, { withKey: true });
   await designAccount(page);
   await page.goto('/');
@@ -14,12 +14,17 @@ test('home: the month against its budget, its weeks as bottles, the latest entri
   await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
   await expect(page.locator('.hero .meta-row')).toHaveText(/64% of 2\s000\s*26 days left/);
   // Monday 5 October: 2 000 less the 1 262.20 spent before today is 737.80 over 27 days, 7 of them
-  // this week (191.28, 22.40 spent); the weeks ahead hold their share. 1–4 Oct overspent, so every
-  // bottle is under half of an even week's (1 760 × 7/31 = 397.42).
+  // this week (191.28, 22.40 spent); the weeks ahead hold their share. 1–4 Oct spent 1 022 of its
+  // 227, so every share after it is under half of an even week's (1 760 × 7/31 = 397.42).
+  // Past and current weeks read spent / share; weeks ahead, their share.
   await expect(page.locator('.bottles-head')).toHaveText(/This month, week by week\s*168 left this week/);
   await expect(page.locator('.bottle .b-days')).toHaveText(['1–4', '5–11', '12–18', '19–25', '26–31']);
-  await expect(page.locator('.bottle .b-amt')).toHaveText(['–', '168', '191', '191', '163']);
-  await expect(page.locator('.bottle.current .water')).toHaveAttribute('style', /height: 42%/);
+  await expect(page.locator('.bottle .b-amt')).toHaveText(['1 022', '22', '191', '191', '163']);
+  await expect(page.locator('.bottle .b-of')).toHaveText(['/227', '/191']);
+  await expect(page.locator('.bottle.current .water')).toHaveAttribute('style', /height: 12%/);
+  // The first week's overspend rises above its share, in the accent.
+  await expect(page.locator('.bottle.past.over .spill')).toHaveCount(1);
+  await expect(page.locator('.bottle.current .spill')).toHaveCount(0);
   // Only the latest three entries.
   await expect(page.locator('.entries li')).toHaveCount(3);
   await expect(page.locator('.entries li').first()).toHaveText(/18:05\s*TPG ticket\s*Transport\s*3\.00/);
@@ -66,10 +71,11 @@ test('home: the month against its budget, its weeks as bottles, the latest entri
   await expect(page.locator('.entries li', { hasText: 'Pharmacy' })).toContainText('12.50');
   await expect(page.getByRole('heading', { name: 'October 2026 · 1 297.10' })).toBeVisible();
 
-  // Back to Home, where this week has 12.50 less left.
+  // Back to Home, where this week has spent 12.50 more.
   await page.getByRole('button', { name: '← Back' }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.locator('.bottle.current .b-amt')).toHaveText('156');
+  await expect(page.locator('.bottle.current .b-amt')).toHaveText('35');
+  await expect(page.locator('.bottles-head')).toContainText('156 left this week');
 });
 
 test('home: empty month without a budget, and the way to set one; ?compose=1 focuses the composer', async ({ page }) => {
@@ -95,7 +101,7 @@ test('home: empty month without a budget, and the way to set one; ?compose=1 foc
   await expect(page.locator('.bottles-head')).toContainText('803 left this week');
 });
 
-test('home: a week overspent empties its bottle and lowers the ones ahead; a month over budget says so', async ({ page }) => {
+test('home: a week overspent shows the overspend above its share and lowers the ones ahead; a month over budget says so', async ({ page }) => {
   await prepare(page, { withKey: true });
   await signUp(page, { settings: { setup_complete: true, budget_cents: 100_000 } });
   await seedEntries(page, [
@@ -106,13 +112,15 @@ test('home: a week overspent empties its bottle and lowers the ones ahead; a mon
   // 300 left over 27 days: 77.77 for this week, and 200 spent; 100 left for the 20 days after it.
   await expect(page.locator('.bottles-head .acc')).toHaveText('123 over this week');
   await expect(page.locator('.bottle.current')).toHaveClass(/over/);
-  await expect(page.locator('.bottle .b-amt')).toHaveText(['–', '0', '35', '35', '30']);
+  await expect(page.locator('.bottle .b-amt')).toHaveText(['700', '200', '35', '35', '30']);
+  await expect(page.locator('.bottle .b-of')).toHaveText(['/129', '/77']);
+  await expect(page.locator('.bottle.current .spill')).toBeVisible();
   await shot(page, 'screen-home-over');
   await seedEntries(page, [{ amount_cents: 28_460, description: 'Dentist', category: 'Health', occurred_at: '2026-10-02T09:00', source: 'manual' }]);
   await page.reload();
-  // Nothing left of the month: every bottle is empty and it says until when.
+  // Nothing left of the month: no share ahead, and it says until when.
   await expect(page.locator('.hero .fill')).toHaveClass(/acc/);
-  await expect(page.locator('.bottle .b-amt')).toHaveText(['–', '0', '0', '0', '0']);
+  await expect(page.locator('.bottle.ahead .b-amt')).toHaveText(['0', '0', '0']);
   await expect(page.locator('.bottles-note')).toHaveText('Nothing left to spend until 1 Nov');
   await shot(page, 'screen-home-month-over');
 });

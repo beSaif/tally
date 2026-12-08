@@ -72,35 +72,55 @@ export interface Bottle {
   state: AllowanceWeek['state'];
   /** "5–11": the week's days, inside a month that is already named. */
   days: string;
-  /** What the week has: nothing once it is over, what is left of it now, its share for one ahead. */
-  cents: number;
-  /** How full its bottle is, 0–1, on one scale for the whole month so a smaller share looks smaller. */
-  level: number;
-  /** This week has spent more than its share. */
+  /** How many days the week has: its column is as wide as that, so a short week looks short, not cut. */
+  dayCount: number;
+  /** The week's share, as of its first day (for a week ahead, if every week before it spends its own). */
+  shareCents: number;
+  /** Day-to-day spending in the week; nothing yet for a week ahead. */
+  spentCents: number;
+  /** What it spent beyond its share (0 when under). */
+  overCents: number;
+  /** The share's height, 0–1, against the month's largest share, so a smaller share looks smaller. */
+  shareLevel: number;
+  /** How much of the share is spent, 0–1. */
+  spentFill: number;
+  /** The overspend on the same scale; it rises above the share and is not capped here. */
+  overLevel: number;
+  /** The week has spent more than its share. */
   over: boolean;
 }
 
 /**
- * One bottle per week of the month. They share a scale: a full seven-day week of the month's
- * day-to-day budget spread evenly (or the largest share, if one is bigger), so when a week
- * overspends, the weeks after it visibly hold less.
+ * One column per week of the month: its share as an outline, what it spent filling it, and any
+ * overspend rising above it. They share a scale, the largest share of the month, so when a week
+ * overspends, the shares of the weeks after it visibly shrink next to the ones before.
  */
 export function bottles(a: Allowance): Bottle[] {
-  const monthDays = daysBetween(a.month.from, a.month.to);
-  const even = Math.max(0, Math.floor((a.dailyBudgetCents * 7) / monthDays));
-  const has = (w: AllowanceWeek) => (w.state === 'past' ? 0 : w.state === 'current' ? Math.max(0, w.allowanceCents - w.spentCents) : w.allowanceCents);
-  const scale = Math.max(even, ...a.weeks.map((w) => (w.state === 'past' ? 0 : w.allowanceCents)));
+  const share = (w: AllowanceWeek) => Math.max(0, w.allowanceCents);
+  // With nothing to share out, the spending alone sets the scale.
+  const scale = Math.max(0, ...a.weeks.map(share)) || Math.max(1, ...a.weeks.map((w) => w.spentCents));
   return a.weeks.map((w) => {
-    const cents = has(w);
-    const from = parseDay(w.range.from).d;
-    const to = parseDay(w.range.to).d;
+    const shareCents = share(w);
+    const spent = w.state === 'ahead' ? 0 : Math.max(0, w.spentCents);
+    const overCents = Math.max(0, spent - shareCents);
     return {
       range: w.range,
       state: w.state,
-      days: from === to ? String(from) : `${from}–${to}`,
-      cents,
-      level: scale > 0 ? Math.min(1, cents / scale) : 0,
-      over: w.state === 'current' && w.spentCents > w.allowanceCents,
+      days: dayNumbers(w.range),
+      dayCount: daysBetween(w.range.from, w.range.to),
+      shareCents,
+      spentCents: spent,
+      overCents,
+      shareLevel: Math.min(1, shareCents / scale),
+      spentFill: shareCents > 0 ? Math.min(1, spent / shareCents) : 0,
+      overLevel: overCents / scale,
+      over: overCents > 0,
     };
   });
+}
+
+function dayNumbers(range: DayRange): string {
+  const from = parseDay(range.from).d;
+  const to = parseDay(range.to).d;
+  return from === to ? String(from) : `${from}–${to}`;
 }

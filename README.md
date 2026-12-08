@@ -28,8 +28,9 @@ straight from your browser, and nobody but you ever sees your receipts.
   become several entries.
 - A confirm sheet shows what Gemini understood (amount, what, category, when, note) before
   anything is saved.
-- Month total with budget progress, and the month's weeks as bottles of what each has left to
-  spend once fixed costs and bills are set aside (overspend and the weeks ahead shrink); the
+- Month total with budget progress, and the month's weeks as columns of what each spent against
+  its share of what is left once fixed costs and bills are set aside (an overspend rises above the
+  share in orange, and the weeks ahead shrink); the
   latest entries, with the full list a tap away. One tap away from Analytics:
   spending by category with shares and like-for-like changes (the first five days of this month
   against the first five of last), fixed costs apart from day-to-day spending, and a drill-down

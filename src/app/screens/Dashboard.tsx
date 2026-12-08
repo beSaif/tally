@@ -1,6 +1,6 @@
 /**
  * Dashboard (desktop home): the month at a glance. The hero card has the month's total against its
- * budget and, with one, its weeks as bottles of what each has left to spend; then pace stats,
+ * budget and, with one, its weeks as what each spent against its share; then pace stats,
  * running spend vs last month, top categories, the latest entries and the bills coming up. It reads
  * the same ledger/bills state as the phone Home and renders inside the desktop shell, so it has no
  * topline; the composer lives in the page head.

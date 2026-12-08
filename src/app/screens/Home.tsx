@@ -1,6 +1,6 @@
 /**
- * Home (phone): the month's total against its budget, then its weeks as bottles of what each has
- * left to spend (tap them for how it is worked out); then what bills need and the latest few
+ * Home (phone): the month's total against its budget, then its weeks as what each spent against
+ * its share (tap them for how it is worked out); then what bills need and the latest few
  * entries. The whole list is a tap away (/transactions, Ledger). Without a budget, where to set one.
  */
 import { useEffect, useState } from 'preact/hooks';

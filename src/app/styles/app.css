@@ -339,27 +339,36 @@ button.link {
 }
 .bottles {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 10px;
+  gap: 8px;
   margin-top: 14px;
 }
 .bottle {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6px;
+  align-items: stretch;
+  gap: 4px;
   min-width: 0;
+  text-align: center;
 }
-/* A glass with a rounded base; the water rises from the bottom to what the week has. */
-.bottle .glass {
+/*
+ * A column per week: the outline is the week's share, the fill what it spent (ink, as the month's
+ * bar above), and an overspend rises above the outline in the accent. Shares sit on one baseline.
+ */
+.bottle .col {
   position: relative;
   display: block;
-  width: 100%;
-  max-width: 44px;
-  height: 96px;
+  margin-bottom: 2px;
+}
+.bottle .glass {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: block;
+  min-height: 3px;
+  box-sizing: border-box;
   border: 1.5px solid var(--faint);
-  border-radius: 5px 5px 12px 12px;
+  border-radius: 4px;
   overflow: hidden;
 }
 .bottle .water {
@@ -370,24 +379,46 @@ button.link {
   background: var(--mute);
   transition: height 0.4s ease;
 }
+.bottle .spill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: block;
+  background: var(--acc);
+  border-radius: 4px 4px 0 0;
+}
 .bottle.current .glass {
   border-color: var(--ink);
 }
 .bottle.current .water {
   background: var(--ink);
 }
-.bottle.past .glass {
+/* Weeks ahead are a plan, not a record. */
+.bottle.ahead .glass {
   border-style: dashed;
-  border-color: var(--line);
+  border-color: var(--faint);
 }
 .bottle.over .glass {
   border-color: var(--acc);
 }
+/* A share of (almost) nothing: a line on the baseline, not a squashed box. */
+.bottle .glass.flat {
+  min-height: 0;
+  height: 0 !important;
+  border-width: 1.5px 0 0;
+  border-radius: 0;
+}
+.bottle.over .spill {
+  margin-bottom: -1.5px;
+}
 .bottle .b-days,
-.bottle .b-amt {
+.bottle .b-amt,
+.bottle .b-of {
   font-family: var(--mono);
   font-feature-settings: 'tnum' 1;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
 }
 .bottle .b-days {
   font-size: 10.5px;
@@ -397,8 +428,12 @@ button.link {
   font-size: 12.5px;
   color: var(--ink);
 }
-.bottle.past .b-amt {
+.bottle .b-of {
+  font-size: 10px;
   color: var(--faint);
+}
+.bottle.ahead .b-amt {
+  color: var(--mute);
 }
 .bottle.current .b-days {
   color: var(--ink);

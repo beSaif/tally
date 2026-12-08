@@ -34,7 +34,8 @@ test('dashboard: sidebar, hero, chart and cards', async ({ page }) => {
   // The week's allowance leads the hero card; "This month" keeps only the latest entries.
   await expect(page.locator('.dash-week .hero .hero-num')).toHaveText('1 284.60');
   await expect(page.locator('.dash-week .bottle')).toHaveCount(5);
-  await expect(page.locator('.dash-week .bottle.current .b-amt')).toHaveText('168');
+  await expect(page.locator('.dash-week .bottle.current .b-amt')).toHaveText('22');
+  await expect(page.locator('.dash-week .bottle.current .b-of')).toHaveText('/191');
   await expect(page.locator('.dashboard .entries li')).toHaveCount(6);
   // A day cut short still shows its whole total.
   await expect(page.locator('.dashboard .daygrp').nth(1)).toHaveText(/Yesterday\s*68\.20/);
