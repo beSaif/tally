@@ -79,6 +79,10 @@ test('charts from exact totals: by weekday, then where the money goes with a but
   await expect(lastAnswer(page).locator('.chat-answer')).toContainText('Groceries leads this month with 412.30 CHF');
   await lastAnswer(page).locator('.chat-steps-done summary').click();
   await shot(page, 'chat-03-chart-categories-and-link');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.mouse.move(0, 0);
+  await shot(page, 'chat-25-desktop-charts');
+  await page.setViewportSize({ width: 390, height: 844 });
 
   await lastAnswer(page).getByRole('button', { name: /Open Groceries in Analytics/ }).click();
   await expect(page).toHaveURL(/\/overview\?c=/);
@@ -199,6 +203,8 @@ test('recategorises and deletes after finding the entries; untick a row to leave
   expect(shopping).toContain('T-shirt');
   expect(shopping).not.toContain('Socks');
   await shot(page, 'chat-13-delete-done');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await shot(page, 'chat-26-desktop-cards');
 });
 
 test('sets up a bill and a budget; cancel leaves things as they were', async ({ page }) => {
