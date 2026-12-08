@@ -84,13 +84,13 @@ export function wallClockMinute(at: string | null | undefined): string | null {
 
 /**
  * The payment in a `?pay=1&merchant=Coop&amount=CHF%2023.40&card=…&at=…` link, or null when the
- * link has none (no merchant or no amount).
+ * link has none. The amount may be missing: the merchant is then the whole payment as text.
  */
 export function paymentFromQuery(q: URLSearchParams, now = new Date()): PaymentCapture | null {
   if (q.get('pay') !== '1') return null;
-  const merchant = (q.get('merchant') ?? '').trim().slice(0, 120);
+  const merchant = (q.get('merchant') ?? '').trim().slice(0, 300);
   const amount = (q.get('amount') ?? '').trim().slice(0, 40);
-  if (!merchant || !amount) return null;
+  if (!merchant) return null;
   const card = (q.get('card') ?? '').trim().slice(0, 80) || null;
   // Also queued on Home (both ways on): logging it here takes it off the queue.
   const pid = q.get('pid');
@@ -100,7 +100,7 @@ export function paymentFromQuery(q: URLSearchParams, now = new Date()): PaymentC
 
 /** What the AI reads: the merchant and the amount, as a person would type them. */
 export function paymentText(p: Pick<PaymentCapture, 'merchant' | 'amount'>): string {
-  return `${p.merchant} ${p.amount}`;
+  return `${p.merchant} ${p.amount}`.trim();
 }
 
 /** The query keys a payment link uses, to take them out of the address once handled. */

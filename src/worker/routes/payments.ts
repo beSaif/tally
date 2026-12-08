@@ -65,7 +65,10 @@ async function incoming(c: Context<AppEnv>, key: string): Promise<Response> {
   const now = nowMs();
   const touch = c.env.DB.prepare('UPDATE pay_tokens SET last_used_at = ? WHERE user_id = ?').bind(now, owner.user_id);
 
-  const amount = typeof input.amount === 'number' ? String(input.amount) : input.amount;
+  // Merchant and amount when both came; otherwise the whole payment as text, in one line.
+  const paired = input.merchant !== undefined && input.amount !== undefined;
+  const merchant = paired ? input.merchant! : (input.text ?? '').replace(/\s+/g, ' ').slice(0, 300);
+  const amount = !paired ? '' : typeof input.amount === 'number' ? String(input.amount) : input.amount!;
   const at = wallClockMinute(input.at);
   const card = input.card?.trim() || null;
   let saved: string | null = null;
@@ -77,7 +80,7 @@ async function incoming(c: Context<AppEnv>, key: string): Promise<Response> {
       c.env.DB.prepare('INSERT INTO payments (id, user_id, merchant, amount, card, occurred_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(
         saved,
         owner.user_id,
-        input.merchant,
+        merchant,
         amount,
         card,
         at,
@@ -91,7 +94,8 @@ async function incoming(c: Context<AppEnv>, key: string): Promise<Response> {
 
   let openUrl: string | null = null;
   if (owner.pay_open === 1) {
-    const q = new URLSearchParams({ pay: '1', merchant: input.merchant, amount });
+    const q = new URLSearchParams({ pay: '1', merchant });
+    if (amount) q.set('amount', amount);
     if (card) q.set('card', card);
     if (at) q.set('at', at);
     // Queued as well: confirming it there clears it from Home; closing the sheet leaves it for later.
