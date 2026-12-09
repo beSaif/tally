@@ -1,14 +1,16 @@
 import { Hono } from 'hono';
-import type { Entry } from '@shared/api';
+import type { EntriesBulkResult, Entry, EntrySearchResult } from '@shared/api';
 import { DEFAULT_CURRENCY } from '@shared/constants';
-import { entriesCreateSchema, entryPatchSchema } from '@shared/schemas';
+import { daysBetween } from '@shared/dates';
+import { entriesBulkSchema, entriesCreateSchema, entryPatchSchema, entrySearchQuerySchema } from '@shared/schemas';
 import type { AppEnv } from '../env';
-import { notFound, readJson } from '../lib/http';
+import { notFound, readJson, readQuery } from '../lib/http';
+import { searchEntries } from '../lib/search';
 import { nowMs, uuid } from '../lib/db';
 import { requireUser } from '../lib/auth';
 import { loadCategoryRefs } from '../lib/categories';
 import { ENTRY_SELECT, type EntryRow, entryFromRow, listEntries, needsCategoryNames, OWN_CATEGORY_SQL, resolveCategoryId } from '../lib/entries';
-import { readRange } from '../lib/range';
+import { MAX_RANGE_DAYS, readRange } from '../lib/range';
 import { queueAlertsFor, queueBudgetAlerts } from '../lib/alerts';
 import { advanceBill, type PaymentRow, unpayTarget } from '../lib/bills';
 import { ensureRates, fillHomeCents, foreignDays, settleHomeCents } from '../lib/fx';
@@ -134,4 +136,83 @@ entriesRoutes.delete('/:id', requireUser, async (c) => {
   ]);
   if (result?.meta.changes === 0) throw notFound('Entry not found');
   return c.body(null, 204);
+});
+
+/**
+ * Search every entry of the account, not just a period: words, amounts, categories, days and amount
+ * bounds (see lib/search). Newest first, at most SEARCH_LIMIT, with the count and total of all matches.
+ */
+entriesRoutes.get('/search', requireUser, async (c) => {
+  const params = readQuery(c, entrySearchQuerySchema);
+  const userId = c.var.user.id;
+  // Fill in the day's rates for a bounded period; an open search shows what is known.
+  if (params.from && params.to && params.from <= params.to && daysBetween(params.from, params.to) <= MAX_RANGE_DAYS) {
+    await fillHomeCents(c.env, userId, { from: params.from, to: params.to });
+  }
+  const result: EntrySearchResult = await searchEntries(c.env, userId, params, 'newest-first');
+  return c.json(result);
+});
+
+/**
+ * Many entries at once (Transactions' selection): set the category or the fixed-cost mark, or
+ * delete. Deleting a bill's payments walks them newest first, so each is the latest when it goes and
+ * the bill steps back to the earliest occurrence they paid, as single deletes would.
+ */
+entriesRoutes.post('/bulk', requireUser, async (c) => {
+  const input = await readJson(c, entriesBulkSchema);
+  const userId = c.var.user.id;
+  const db = c.env.DB;
+
+  if (input.action === 'update') {
+    const now = nowMs();
+    const updates = input.changes.map(({ ids, patch }) => {
+      const sets: string[] = [];
+      const values: Array<string | number | null> = [];
+      if (patch.category_id !== undefined) {
+        sets.push(`category_id = ${OWN_CATEGORY_SQL}`);
+        values.push(patch.category_id, userId);
+      }
+      if (patch.fixed !== undefined) {
+        sets.push('fixed = ?');
+        values.push(patch.fixed ? 1 : 0);
+      }
+      sets.push('updated_at = MAX(?, updated_at + 1)');
+      values.push(now);
+      return db
+        .prepare(`UPDATE entries SET ${sets.join(', ')} WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))`)
+        .bind(...values, userId, JSON.stringify(ids));
+    });
+    const all = [...new Set(input.changes.flatMap((ch) => ch.ids))];
+    const readBack = db
+      .prepare(`${ENTRY_SELECT} WHERE e.user_id = ? AND e.id IN (SELECT value FROM json_each(?)) ORDER BY e.occurred_at DESC, e.created_at DESC`)
+      .bind(userId, JSON.stringify(all));
+    const results = await db.batch<EntryRow>([...updates, readBack]);
+    const entries = (results[results.length - 1]?.results ?? []).map(entryFromRow);
+    queueAlertsFor(c, entries.map((e) => e.occurred_at));
+    const body: EntriesBulkResult = { entries, deleted: 0 };
+    return c.json(body);
+  }
+
+  const ids = JSON.stringify([...new Set(input.ids)]);
+  const { results: payments } = await db
+    .prepare(
+      `SELECT id, bill_id, bill_due, occurred_at, created_at FROM entries
+        WHERE user_id = ? AND bill_id IS NOT NULL AND id IN (SELECT value FROM json_each(?))
+        ORDER BY bill_due DESC, occurred_at DESC, created_at DESC`,
+    )
+    .bind(userId, ids)
+    .all<PaymentRow>();
+  let deleted = 0;
+  for (const payment of payments) {
+    const back = await unpayTarget(db, userId, payment);
+    const [result] = await db.batch([
+      db.prepare('DELETE FROM entries WHERE id = ? AND user_id = ?').bind(payment.id, userId),
+      ...(back ? [advanceBill(db, userId, payment.bill_id, back.from, back.to, nowMs())] : []),
+    ]);
+    deleted += result?.meta.changes ?? 0;
+  }
+  const rest = await db.prepare('DELETE FROM entries WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))').bind(userId, ids).run();
+  deleted += rest.meta.changes ?? 0;
+  const body: EntriesBulkResult = { entries: [], deleted };
+  return c.json(body);
 });
