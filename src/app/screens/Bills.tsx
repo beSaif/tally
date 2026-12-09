@@ -332,6 +332,11 @@ function AllBills() {
             {formatAmount(perYear.cents)}
             <span class="cur"> {home}</span>
           </div>
+          {perYear.rest.map((r) => (
+            <div key={r.currency} class="note sum-rest">
+              {t('bills.noRate', { amount: `${formatAmount(r.cents)} ${r.currency}` })}
+            </div>
+          ))}
         </div>
       </div>
       <ul class="entries all-list">

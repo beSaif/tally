@@ -67,7 +67,7 @@ billsRoutes.post('/sync', requireUser, async (c) => {
   }
   if (writes.length === 0) {
     const bills = await loadBills(c.env, userId);
-    return c.json({ bills, logged: [], rates: await billRates(c.env, userId, bills, today) });
+    return c.json({ bills, logged: [], ...(await billRates(c.env, userId, bills, today)) });
   }
   await ensureRates(c.env, foreign);
 
@@ -81,15 +81,15 @@ billsRoutes.post('/sync', requireUser, async (c) => {
   const bills = ((results[results.length - 2]?.results ?? []) as BillRow[]).map(billFromRow);
   const logged = ((results[results.length - 1]?.results ?? []) as EntryRow[]).map(entryFromRow);
   queueAlertsFor(c, logged.map((e) => e.occurred_at));
-  return c.json({ bills, logged, rates: await billRates(c.env, userId, bills, today) });
+  return c.json({ bills, logged, ...(await billRates(c.env, userId, bills, today)) });
 });
 
 /** Today's rates for the currencies the bills use besides the person's, so totals never add two currencies raw. */
-async function billRates(env: Env, userId: string, bills: readonly Bill[], today: string): Promise<Record<string, number>> {
+async function billRates(env: Env, userId: string, bills: readonly Bill[], today: string): Promise<{ rates: Record<string, number>; home?: string }> {
   const currencies = [...new Set(bills.map((b) => b.currency))];
-  if (currencies.length === 0) return {};
+  if (currencies.length === 0) return { rates: {} };
   const home = (await loadSettingsRow(env, userId))?.currency ?? DEFAULT_CURRENCY;
-  return latestRates(env, home, currencies, today);
+  return { rates: await latestRates(env, home, currencies, today), home };
 }
 
 /** Habits in the last year of entries that look like bills and are neither bills nor dismissed. */

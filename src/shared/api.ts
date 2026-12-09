@@ -234,6 +234,8 @@ export interface BillsSync {
    * reference rates (EUR → CHF 0.93). A currency without a known rate is left out.
    */
   rates?: Record<string, number>;
+  /** The person's currency `rates` are in. */
+  home?: string;
 }
 
 /** A habit spotted in past entries that looks like a bill (`GET /api/bills/suggestions`). */

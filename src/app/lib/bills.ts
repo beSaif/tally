@@ -18,8 +18,11 @@ const SNOOZE_KEY = 'tally.bills.snoozed';
 export const bills = signal<Bill[]>([]);
 export const billsLoaded = signal(false);
 export const suggestions = signal<BillSuggestion[]>([]);
-/** The latest reference rates for the bills' other currencies, from the last sync. */
-const syncedRates = signal<Rates>({});
+/**
+ * The latest reference rates for the bills' other currencies, from the last sync, and the currency
+ * they are in: after the person changes theirs, they no longer apply until the next sync.
+ */
+const syncedRates = signal<{ home: string; rates: Rates } | null>(null);
 /** "Not yet": bill id → the local day it was put off. The card is back the next day. */
 export const snoozed = signal<Readonly<Record<string, string>>>(readSnoozed());
 
@@ -44,7 +47,7 @@ effect(() => {
   bills.value = [];
   suggestions.value = [];
   billsLoaded.value = false;
-  syncedRates.value = {};
+  syncedRates.value = null;
 });
 
 /**
@@ -63,7 +66,8 @@ export const rates = computed<Rates>(() => {
     }
   }
   const fromEntries = Object.fromEntries([...sums].map(([c, s]) => [c, s.home / s.amount]));
-  return { ...fromEntries, ...syncedRates.value };
+  const synced = syncedRates.value;
+  return synced && synced.home === currency.value ? { ...fromEntries, ...synced.rates } : fromEntries;
 });
 
 /**
@@ -95,7 +99,7 @@ export async function syncBills(): Promise<void> {
     if (gen !== generation) return;
     bills.value = byDue(res.bills);
     billsLoaded.value = true;
-    if (res.rates) syncedRates.value = res.rates;
+    if (res.rates && res.home) syncedRates.value = { home: res.home, rates: res.rates };
     if (res.logged.length > 0) addEntries(res.logged, { fresh: false });
   } catch {
     /* offline or a hiccup: keep what is shown, the next sync catches up */

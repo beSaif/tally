@@ -143,6 +143,7 @@ describe('bills', () => {
     expect(res.logged).toHaveLength(1);
     expect(res.rates?.EUR).toBeCloseTo(0.9, 6);
     expect(res.rates?.USD).toBeCloseTo(0.75, 6);
+    expect(res.home).toBe('CHF');
     expect(Object.keys(res.rates ?? {}).sort()).toEqual(['EUR', 'USD']);
   });
 
