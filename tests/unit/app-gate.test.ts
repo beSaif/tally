@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { gate, isAppScreen } from '@app/lib/gate';
 
-const stranger = { authed: false, hasKey: false, setupComplete: false };
-const ready = { authed: true, hasKey: true, setupComplete: true };
+const stranger = { authed: false, setupComplete: false };
+const ready = { authed: true, setupComplete: true };
 
 describe('gate', () => {
   it('sends strangers to the login screen, wherever they were going', () => {
@@ -15,15 +15,16 @@ describe('gate', () => {
 
   it('shows the privacy policy to anyone', () => {
     expect(gate({ path: '/privacy', ...stranger })).toEqual({ screen: 'privacy' });
-    expect(gate({ path: '/privacy/', authed: true, hasKey: false, setupComplete: false })).toEqual({ screen: 'privacy' });
+    expect(gate({ path: '/privacy/', authed: true, setupComplete: false })).toEqual({ screen: 'privacy' });
     expect(gate({ path: '/privacy', ...ready })).toEqual({ screen: 'privacy' });
   });
 
-  it('insists on setup until this device has a key and setup is complete', () => {
-    expect(gate({ path: '/', authed: true, hasKey: false, setupComplete: true })).toEqual({ screen: 'setup', redirect: '/setup' });
-    expect(gate({ path: '/overview', authed: true, hasKey: true, setupComplete: false })).toEqual({ screen: 'setup', redirect: '/setup' });
-    expect(gate({ path: '/setup', authed: true, hasKey: false, setupComplete: false })).toEqual({ screen: 'setup' });
-    expect(gate({ path: '/login', authed: true, hasKey: false, setupComplete: false })).toEqual({ screen: 'setup', redirect: '/setup' });
+  it('insists on setup until the account has finished it; a key is not needed', () => {
+    expect(gate({ path: '/', authed: true, setupComplete: true })).toEqual({ screen: 'home' });
+    expect(gate({ path: '/setup', authed: true, setupComplete: true })).toEqual({ screen: 'home', redirect: '/' });
+    expect(gate({ path: '/overview', authed: true, setupComplete: false })).toEqual({ screen: 'setup', redirect: '/setup' });
+    expect(gate({ path: '/setup', authed: true, setupComplete: false })).toEqual({ screen: 'setup' });
+    expect(gate({ path: '/login', authed: true, setupComplete: false })).toEqual({ screen: 'setup', redirect: '/setup' });
   });
 
   it('routes a ready account, and sends unknown paths home', () => {
@@ -37,7 +38,7 @@ describe('gate', () => {
     expect(gate({ path: '/bills', ...ready })).toEqual({ screen: 'bills' });
     expect(gate({ path: '/chat', ...ready })).toEqual({ screen: 'chat' });
     expect(gate({ path: '/chat', ...stranger })).toEqual({ screen: 'login', redirect: '/login' });
-    expect(gate({ path: '/chat', authed: true, hasKey: false, setupComplete: true })).toEqual({ screen: 'setup', redirect: '/setup' });
+    expect(gate({ path: '/chat', authed: true, setupComplete: true })).toEqual({ screen: 'chat' });
     expect(gate({ path: '/login', ...ready })).toEqual({ screen: 'home', redirect: '/' });
     expect(gate({ path: '/setup', ...ready })).toEqual({ screen: 'home', redirect: '/' });
     expect(gate({ path: '/nope', ...ready })).toEqual({ screen: 'home', redirect: '/' });

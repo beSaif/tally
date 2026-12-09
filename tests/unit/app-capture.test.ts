@@ -367,7 +367,7 @@ describe('read on the device, without the AI', () => {
     composerText.value = 'lunch with the grandkids 34.50';
     submitText('lunch with the grandkids 34.50');
     expect(capture.value).toMatchObject({ kind: 'result', origin: 'manual', drafts: [{ amount: '34.50', description: 'Lunch with the grandkids', categoryId: null }] });
-    const s = capture.value as { editing: string[]; drafts: Array<{ key: string }> };
+    const s = capture.value as unknown as { editing: string[]; drafts: Array<{ key: string }> };
     expect(s.editing).toEqual([s.drafts[0]?.key]);
     // Dismissed: the line comes back.
     closeCapture();
