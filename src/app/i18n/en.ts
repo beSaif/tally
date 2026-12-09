@@ -169,6 +169,7 @@ export const en = {
   // ---- shared costs ----
   'split.label': 'Split',
   'split.line': 'You {mine} · {name} owes {owed}',
+  'split.lineSettled': 'You {mine} · {name} paid back {owed}',
   'split.lineNobody': 'You {mine} · owed to you {owed}',
   'split.who': 'Who owes you?',
   'split.half': 'Half each',

@@ -21,6 +21,8 @@ export interface SplitDraft {
   owed: string;
   /** Half each, or an amount the person typed. */
   mode: 'half' | 'custom';
+  /** A saved share that "Settled" already cleared (edit sheet). */
+  settled?: boolean;
 }
 
 export const NO_SPLIT: SplitDraft = { on: false, name: '', owed: '', mode: 'half' };
@@ -69,7 +71,10 @@ export function splitDraftOf(mineCents: number, name: string | null | undefined,
   return { on: true, name: clean, owed: amountInputValue(owed), mode: halve(mineCents + owed).owed === owed ? 'half' : 'custom' };
 }
 
-export const splitOfEntry = (e: Entry): SplitDraft => splitDraftOf(e.amount_cents, e.split_with, e.owed_cents);
+export function splitOfEntry(e: Entry): SplitDraft {
+  const split = splitDraftOf(e.amount_cents, e.split_with, e.owed_cents);
+  return split.on && e.settled_at != null ? { ...split, settled: true } : split;
+}
 
 const cents = (text: string): number => parseAmount(text) ?? 0;
 

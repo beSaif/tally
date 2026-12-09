@@ -124,6 +124,15 @@ test('Split by hand: a recent name as a chip, and a custom amount owed', async (
   await expect(sheet.getByRole('switch', { name: 'Split' })).toHaveAttribute('aria-checked', 'false');
   await snap(page, 'after-06-confirm-split-off');
 
+  // A bill is never split: choosing a repeat puts the whole cost back in the amount.
+  await sheet.getByRole('switch', { name: 'Split' }).click();
+  await expect(sheet.getByLabel('Amount')).toHaveValue('15.00');
+  await sheet.getByRole('radio', { name: 'Weekly' }).click();
+  await expect(sheet.getByLabel('Amount')).toHaveValue('30.00');
+  await expect(sheet.getByRole('switch', { name: 'Split' })).toBeHidden();
+  await sheet.getByRole('radio', { name: 'Just once' }).click();
+  await expect(sheet.getByRole('switch', { name: 'Split' })).toHaveAttribute('aria-checked', 'false');
+
   await sheet.getByRole('switch', { name: 'Split' }).click();
   // Half each to start with, and the fields open to say who.
   await expect(sheet.getByLabel('Amount')).toHaveValue('15.00');

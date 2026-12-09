@@ -87,7 +87,14 @@ export function SplitLine({ amount, split }: { amount: string; split: SplitDraft
   const mine = formatAmount(parseAmount(amount) ?? 0);
   const owed = formatAmount(parseAmount(split.owed) ?? 0);
   const name = split.name.trim();
-  return <span class="split-line">{name ? t('split.line', { mine, name, owed }) : t('split.lineNobody', { mine, owed })}</span>;
+  const text = split.settled && name ? t('split.lineSettled', { mine, name, owed }) : name ? t('split.line', { mine, name, owed }) : t('split.lineNobody', { mine, owed });
+  // Each share wraps as a unit, so an amount never ends up alone on the next line.
+  const [you, ...rest] = text.split(' · ');
+  return (
+    <span class="split-line">
+      <span>{rest.length ? `${you} ·` : you}</span> {rest.length ? <span>{rest.join(' · ')}</span> : null}
+    </span>
+  );
 }
 
 export function EntryFields({ draft, onChange, autoFocus }: { draft: EntryDraft; onChange: (p: DraftPatch) => void; autoFocus?: boolean }) {
@@ -132,7 +139,13 @@ export function EntryFields({ draft, onChange, autoFocus }: { draft: EntryDraft;
         <>
           <div id={`${id}-r`}>{t('bills.repeats')}</div>
           <div>
-            <CadenceChips value={draft.repeat} once labelledBy={`${id}-r`} onChange={(repeat) => onChange({ repeat })} />
+            <CadenceChips
+              value={draft.repeat}
+              once
+              labelledBy={`${id}-r`}
+              // A bill is never split: its amount goes back to the whole cost, not the half kept above.
+              onChange={(repeat) => onChange(repeat && draft.split?.on ? { repeat, ...toggleSplit(draft.amount, draft.split, false) } : { repeat })}
+            />
           </div>
         </>
       ) : null}

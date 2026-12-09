@@ -2175,6 +2175,9 @@ body.has-sheet .toast {
   color: var(--ink);
   font-feature-settings: 'tnum' 1;
 }
+.split-line > span {
+  display: inline-block;
+}
 .kv .split-field {
   display: flex;
   flex-direction: column;

@@ -170,6 +170,7 @@ export const fr: Dict = {
   // ---- shared costs ----
   'split.label': 'Partage',
   'split.line': 'Vous {mine} · {name} vous doit {owed}',
+  'split.lineSettled': 'Vous {mine} · {name} a remboursé {owed}',
   'split.lineNobody': 'Vous {mine} · on vous doit {owed}',
   'split.who': 'Qui vous doit ?',
   'split.half': 'Moitié chacun',

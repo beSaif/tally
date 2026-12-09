@@ -6,7 +6,7 @@ vi.hoisted(() => {
 });
 import type { Entry } from '@shared/api';
 import { balancesOf, cleanName, halve, isOpenShare, nameKey, owedHomeCents } from '@shared/split';
-import { halfSplit, NO_SPLIT, owedSplit, splitDraftOf, splitFields, splitProblem, toggleSplit } from '../../src/app/lib/shared-costs';
+import { halfSplit, NO_SPLIT, owedSplit, splitDraftOf, splitFields, splitOfEntry, splitProblem, toggleSplit } from '../../src/app/lib/shared-costs';
 
 const entry = (over: Partial<Entry>): Entry => ({
   id: crypto.randomUUID(),
@@ -105,5 +105,11 @@ describe('the Split control', () => {
     expect(splitProblem({ on: true, name: 'Marc', owed: '10', mode: 'custom' })).toBeNull();
     expect(splitFields({ on: true, name: ' Marc ', owed: '10.50', mode: 'custom' })).toEqual({ split_with: 'Marc', owed_cents: 1050 });
     expect(splitFields(NO_SPLIT)).toEqual({ split_with: null, owed_cents: 0 });
+  });
+
+  it('marks a share that was already settled, so the edit sheet does not say it is still owed', () => {
+    expect(splitOfEntry(entry({ split_with: 'Marc', owed_cents: 4600, settled_at: null })).settled).toBeUndefined();
+    expect(splitOfEntry(entry({ split_with: 'Marc', owed_cents: 4600, settled_at: 1 })).settled).toBe(true);
+    expect(splitOfEntry(entry({ split_with: null, owed_cents: 0, settled_at: 1 }))).toBe(NO_SPLIT);
   });
 });
