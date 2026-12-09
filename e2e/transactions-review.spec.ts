@@ -176,11 +176,16 @@ test.describe('desktop', () => {
     // The whole report, not just its head, before the print view is shot.
     await expect(page.locator('.rp-biggest li').first()).toBeVisible();
     await page.emulateMedia({ media: 'print' });
+    // Paper is narrower than the desktop breakpoint: the layout must not swap to the phone shell
+    // mid-print (that remounted the report, which then printed blank below its title).
+    await page.setViewportSize({ width: 794, height: 1123 });
+    await page.waitForTimeout(300);
+    await expect(page.locator('.shell')).toHaveCount(1);
     await expect(page.locator('.rp-stats')).toBeVisible();
+    await expect(page.locator('.rp-biggest li').first()).toBeVisible();
     await expect(page.locator('aside.sidebar')).toBeHidden();
     const box = await page.locator('.report').boundingBox();
     expect(box!.x).toBeLessThan(40);
-    await page.waitForTimeout(300);
     await snap(page, 'after-09-report-print', true);
   });
 });

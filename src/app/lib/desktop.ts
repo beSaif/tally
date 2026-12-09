@@ -14,13 +14,34 @@ function media(query: string): MediaQueryList | null {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(query) : null;
 }
 
+/**
+ * True while the page is laid out for printing. The paper is narrower than the breakpoint, so the
+ * width queries flip; following them would swap the shell and remount the screen mid-print (the
+ * monthly report then reloads and prints blank). The layout stays as it was until printing ends.
+ */
+let printing = false;
+const printMedia = media('print');
+const isPrinting = (): boolean => printing || (printMedia?.matches ?? false);
+
 function watch(query: string) {
   const mq = media(query);
   const s = signal(mq?.matches ?? false);
   mq?.addEventListener('change', (e) => {
-    s.value = e.matches;
+    if (!isPrinting()) s.value = e.matches;
   });
+  if (typeof window !== 'undefined') {
+    const sync = () => {
+      if (!isPrinting() && mq) s.value = mq.matches;
+    };
+    window.addEventListener('afterprint', () => setTimeout(sync, 0));
+    printMedia?.addEventListener('change', sync);
+  }
   return s;
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeprint', () => (printing = true));
+  window.addEventListener('afterprint', () => (printing = false));
 }
 
 /** True at ≥ 1024px: the sidebar shell and the dashboard. */
