@@ -125,7 +125,8 @@ export default function Review() {
       ) : null}
       {data ? (
         <ReviewBody week={week} entries={data.entries} sort={data.sort} setEntries={setEntries} />
-      ) : load.status === 'loading' ? (
+      ) : load.status !== 'error' ? (
+        // Also while stepping to another week, so the old week's figures never sit under the new dates.
         <div class="rp-pending" aria-busy="true" />
       ) : null}
 
@@ -378,7 +379,7 @@ function ThisWeek({ today }: { today: string }) {
           <li class="rv-spend">
             <span>
               <span class="n">{t('review.toSpend')}</span>
-              <span class="c">{weekRangeLabel(a.week, language)}</span>
+              {a.week.from !== week.from || a.week.to !== week.to ? <span class="c">{weekRangeLabel(a.week, language)}</span> : null}
             </span>
             <span class="a mono">
               {formatAmount(Math.max(0, a.weekLeftCents))} <span class="cur-inline">{currency.value}</span>

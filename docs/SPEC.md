@@ -281,7 +281,7 @@ A two-minute look back at a finished Monday–Sunday week; without `?w=` (or wit
 - With a key on this device: the report's summarize pill (§3.6.1), comparing with "the 4-week average" (cached apart from the month's).
 - **Biggest changes · vs your 4-week average**: the three categories that moved most either way (at least one unit) against their average over the four weeks before (only weeks with any entry count): name, "419.30 this week · avg 36.50", "+382.80 ↑1049%". **Biggest expenses**: the three largest. Side by side on desktop.
 - **To sort**: the week's entries under "Other", and those whose description is usually (twice or more, over half the time) filed under another category; one tap on a category chip (the usual one first, inked) files it (`PATCH /entries/:id`), the row then reads "✓ Filed under Groceries · Change".
-- **Noticed this week**: habits that look like bills (§3.10) seen during the week, with Not a bill / Make it a bill.
+- **Spotted that week**: habits that look like bills (§3.10) seen during the week, with Not a bill / Make it a bill.
 - **This week** (last week only): what this week may spend (Home's figure) and each bill occurrence due in it.
 - **Done · see you next Monday** records the week in `localStorage` (`tally.reviewed`, per account, last 26 weeks) and goes back.
 
