@@ -450,7 +450,7 @@ button.link {
 /* Quick repeats: the most frequent entries, over the composer while its empty box has focus. */
 .qchips {
   display: flex;
-  gap: 6px;
+  gap: 5px;
   max-width: calc(var(--col) - 2 * var(--pad-x) + 8px);
   margin: 0 auto 10px;
   overflow-x: auto;
@@ -464,9 +464,9 @@ button.link {
   /* Three chips share the row; a long name gives way (ellipsis) before the amount does. */
   flex: 0 1 auto;
   min-width: 0;
-  gap: 7px;
-  font-size: 13.5px;
-  padding: 7px 12px;
+  gap: 4px;
+  font-size: 12.5px;
+  padding: 7px 9px;
   color: var(--ink);
   background: var(--surface);
   border-color: var(--edge);
@@ -481,7 +481,7 @@ button.link {
 .qchip-a {
   flex: none;
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: 11.5px;
   color: var(--mute);
 }
 
