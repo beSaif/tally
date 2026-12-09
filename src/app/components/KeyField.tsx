@@ -95,7 +95,64 @@ export function useKeyCheck(provider: ProviderId, model: string, initial = '') {
     [],
   );
 
-  return { key, setKey, status };
+  /** Checks the same key again (after a network or quota error). */
+  const retry = () => void run(key);
+
+  return { key, setKey, status, retry };
+}
+
+/**
+ * An error that says nothing against the key itself (quota: Google answered, so the key is real;
+ * no network; an odd answer): Setup lets the person go on with it rather than locking them out.
+ */
+export function isSoftKeyError(status: KeyStatus): status is { kind: 'error'; code: GeminiErrorCode } {
+  return status.kind === 'error' && status.code !== 'invalid_key' && status.code !== 'model_not_found';
+}
+
+/**
+ * How to get a free Gemini key, in three plain steps (round 02, no-key mode): sign in to Google
+ * AI Studio, Create API key, copy it and come back to Paste. Other providers keep a plain link.
+ */
+export function KeyGuide({ provider }: { provider: ProviderId }) {
+  if (provider !== 'gemini') {
+    return (
+      <a class="link get-key" href={KEY_LINKS[provider]} target="_blank" rel="noopener noreferrer">
+        {t('settings.ai.getKey')}
+      </a>
+    );
+  }
+  return (
+    <section class="key-guide" aria-labelledby="key-guide-title">
+      <h2 class="lbl" id="key-guide-title">
+        {t('setup.guideTitle')}
+      </h2>
+      <ol>
+        <li>
+          <span class="n" aria-hidden="true">
+            1
+          </span>
+          <div>
+            <p>{t('setup.guide1')}</p>
+            <a class="pill guide-open" href={KEY_LINKS.gemini} target="_blank" rel="noopener noreferrer">
+              {t('setup.guideOpen')}
+            </a>
+          </div>
+        </li>
+        <li>
+          <span class="n" aria-hidden="true">
+            2
+          </span>
+          <p>{t('setup.guide2')}</p>
+        </li>
+        <li>
+          <span class="n" aria-hidden="true">
+            3
+          </span>
+          <p>{t('setup.guide3')}</p>
+        </li>
+      </ol>
+    </section>
+  );
 }
 
 export function KeyStatusLine({ status, model }: { status: KeyStatus; model: string }) {
@@ -229,9 +286,13 @@ export function KeyEntry({
     <div class="key-change">
       <KeyField provider={provider} value={key} status={status} onChange={setKey} label={label} autoFocus={autoFocus} />
       <KeyStatusLine status={status} model={checkModel} />
-      <a class="link sub-link" href={KEY_LINKS[provider]} target="_blank" rel="noopener noreferrer">
-        {t('settings.ai.getKey')}
-      </a>
+      {provider === 'gemini' ? (
+        <KeyGuide provider={provider} />
+      ) : (
+        <a class="link sub-link" href={KEY_LINKS[provider]} target="_blank" rel="noopener noreferrer">
+          {t('settings.ai.getKey')}
+        </a>
+      )}
       <div class="btns">
         {onCancel ? (
           <button type="button" class="btn" onClick={onCancel}>

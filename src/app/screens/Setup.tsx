@@ -13,10 +13,10 @@ import { navigate } from '../router';
 import AddChip from '../components/AddChip';
 import { Lines } from '../components/Controls';
 import DefaultsFields from '../components/DefaultsFields';
-import KeyField, { KeyStatusLine, useKeyCheck } from '../components/KeyField';
+import KeyField, { isSoftKeyError, KeyGuide, KeyStatusLine, useKeyCheck } from '../components/KeyField';
 import { PROVIDER_LABELS } from '../lib/ai/models';
 import { PROVIDERS, type ProviderId } from '../lib/ai/types';
-import { checkModelFor, KEY_LINKS } from '../lib/ai-settings';
+import { checkModelFor } from '../lib/ai-settings';
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
@@ -79,30 +79,45 @@ function KeyStep({ total, onDone }: { total: number; onDone: () => void }) {
 
 function KeyForm({ provider, onDone }: { provider: ProviderId; onDone: () => void }) {
   const checkModel = checkModelFor(provider, model.value);
-  const { key, setKey, status } = useKeyCheck(provider, checkModel);
+  const { key, setKey, status, retry } = useKeyCheck(provider, checkModel);
   const label = t('settings.ai.keyLabel', { provider: PROVIDER_LABELS[provider] });
+  // Quota, no network or an odd answer say nothing against the key: never a dead end.
+  const soft = isSoftKeyError(status) ? status.code : null;
   return (
     <>
+      <KeyGuide provider={provider} />
       <div class="lbl field-lbl" id="key-label">
         {label}
       </div>
       <KeyField provider={provider} value={key} status={status} onChange={setKey} label={label} />
-      <KeyStatusLine status={status} model={checkModel} />
-      <a class="link get-key" href={KEY_LINKS[provider]} target="_blank" rel="noopener noreferrer">
-        {t('settings.ai.getKey')}
-      </a>
+      {soft ? (
+        <div class="key-soft" role="status">
+          <span class="dot warn" />
+          <p>
+            {t(soft === 'quota' ? 'setup.softQuota' : soft === 'network' ? 'setup.softNetwork' : 'setup.softOther')}{' '}
+            <button type="button" class="link" onClick={retry}>
+              {t('setup.retry')}
+            </button>
+          </p>
+        </div>
+      ) : (
+        <KeyStatusLine status={status} model={checkModel} />
+      )}
       <div class="bottom">
         <p class="note">{t('setup.keyNote')}</p>
         <button
           type="button"
           class="btn primary"
-          disabled={status.kind !== 'ok'}
+          disabled={status.kind !== 'ok' && !soft}
           onClick={() => {
             saveAiKey(provider, key);
             onDone();
           }}
         >
-          {t('setup.continue')}
+          {soft ? t('setup.continueAnyway') : t('setup.continue')}
+        </button>
+        <button type="button" class="link setup-skip" onClick={onDone}>
+          {t('setup.skip')}
         </button>
       </div>
     </>

@@ -222,6 +222,76 @@ button.link {
 .bottom .note {
   margin-bottom: 12px;
 }
+/* How to get a free key (no-key mode): three plain steps, numbered like the setup steps. */
+.key-guide {
+  margin-top: 26px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-box);
+  background: var(--surface);
+  padding: 16px 16px 6px;
+}
+.key-guide ol {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+.key-guide li {
+  display: flex;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink2);
+}
+.key-guide li:first-child {
+  border-top: 0;
+  padding-top: 4px;
+}
+.key-guide .n {
+  flex: 0 0 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--surface2);
+  margin-top: -1px;
+}
+.key-guide .guide-open {
+  margin-top: 8px;
+  padding: 6px 12px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.key-change .key-guide {
+  margin: 16px 0 14px;
+}
+.key-soft {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink2);
+}
+.key-soft .dot.warn {
+  background: var(--warn);
+  transform: translateY(-1px);
+}
+.key-soft .link {
+  font-size: 13px;
+}
+.bottom .setup-skip {
+  display: block;
+  margin: 16px auto 0;
+  font-size: 14px;
+  color: var(--ink2);
+}
 .cats-lbl {
   margin-top: 22px;
 }
@@ -351,6 +421,96 @@ button.link {
 }
 .home .empty p {
   max-width: 26ch;
+}
+/* Empty Home: example lines to tap (they fill the composer). */
+.home .empty.home-empty {
+  gap: 14px;
+  padding: 24px 0 12px;
+}
+.chips.examples {
+  justify-content: center;
+  gap: 8px;
+}
+.pill.example {
+  font-size: 13.5px;
+  padding: 7px 13px;
+  color: var(--ink);
+  background: var(--surface);
+  border-color: var(--edge);
+}
+.dash-empty .chips.examples {
+  justify-content: flex-start;
+  margin-top: 12px;
+}
+
+/* Quick repeats: the most frequent entries, over the composer while its empty box has focus. */
+.qchips {
+  display: flex;
+  gap: 6px;
+  max-width: calc(var(--col) - 2 * var(--pad-x) + 8px);
+  margin: 0 auto 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px;
+}
+.qchips::-webkit-scrollbar {
+  display: none;
+}
+.pill.qchip {
+  flex: none;
+  gap: 7px;
+  font-size: 13.5px;
+  padding: 7px 12px;
+  color: var(--ink);
+  background: var(--surface);
+  border-color: var(--edge);
+  box-shadow: var(--lift);
+}
+.qchip-a {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--mute);
+}
+
+/* Voice or a photo without a key: what a free key adds (capture sheet). */
+.nokey-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.nokey-mark {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surface2);
+  color: var(--ink);
+}
+.nokey-mark svg {
+  width: 22px;
+  height: 22px;
+}
+.nokey-title {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 26px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  margin-top: 16px;
+  max-width: 18ch;
+}
+.nokey-body {
+  margin-top: 10px;
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--ink2);
+}
+.manual-key {
+  display: inline-block;
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--ink2);
 }
 
 /* ---------- home: the month's weeks as bottles ---------- */
