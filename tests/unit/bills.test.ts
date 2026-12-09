@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { findPatterns, firstOnOrAfter, isOccurrence, monthlyCents, nextAfter, occurrence, occurrencesBetween, patternKey, previousBefore, type PastEntry } from '@shared/bills';
+import type { Cadence } from '@shared/api';
+import {
+  findPatterns,
+  firstOnOrAfter,
+  isOccurrence,
+  monthlyCents,
+  nextAfter,
+  occurrence,
+  occurrencesBetween,
+  patternKey,
+  previousBefore,
+  subscriptions,
+  sumInHome,
+  toHomeCents,
+  yearlyCents,
+  type PastEntry,
+} from '@shared/bills';
 
 describe('occurrences', () => {
   it('counts every occurrence from the anchor, so month ends clamp without drifting', () => {
@@ -45,6 +61,57 @@ describe('occurrences', () => {
     expect(monthlyCents(9_640, 'quarterly')).toBe(3_213);
     expect(monthlyCents(4_500, 'monthly')).toBe(4_500);
     expect(monthlyCents(1_000, 'weekly')).toBe(4_333);
+  });
+
+  it('works out what a bill costs a year', () => {
+    expect(yearlyCents(1_000, 'weekly')).toBe(52_000);
+    expect(yearlyCents(4_500, 'monthly')).toBe(54_000);
+    expect(yearlyCents(9_640, 'quarterly')).toBe(38_560);
+    expect(yearlyCents(89_000, 'yearly')).toBe(89_000);
+  });
+});
+
+describe('two currencies', () => {
+  const rates = { EUR: 0.93 };
+
+  it('converts to the home currency, or says it cannot', () => {
+    expect(toHomeCents(4_200, 'CHF', 'CHF', {})).toBe(4_200);
+    expect(toHomeCents(4_200, 'EUR', 'CHF', rates)).toBe(3_906);
+    expect(toHomeCents(4_200, 'USD', 'CHF', rates)).toBeNull();
+  });
+
+  it('never adds two currencies raw: what has no rate is totalled apart', () => {
+    expect(sumInHome([{ cents: 6_500, currency: 'CHF' }], 'CHF', rates)).toEqual({ cents: 6_500, converted: false, rest: [] });
+    expect(
+      sumInHome(
+        [
+          { cents: 6_500, currency: 'CHF' },
+          { cents: 4_200, currency: 'EUR' },
+          { cents: 1_000, currency: 'USD' },
+          { cents: 2_000, currency: 'USD' },
+        ],
+        'CHF',
+        rates,
+      ),
+    ).toEqual({ cents: 10_406, converted: true, rest: [{ currency: 'USD', cents: 3_000 }] });
+  });
+
+  it('lists every bill by monthly cost at home, dearest first, with totals per month and per year', () => {
+    const bill = (description: string, amount_cents: number, currency: string, cadence: Cadence) => ({ description, amount_cents, currency, cadence });
+    const list = [bill('Swisscom', 6_500, 'CHF', 'monthly'), bill('Taxe foncière', 89_000, 'EUR', 'yearly'), bill('Yoga', 2_500, 'CHF', 'weekly'), bill('Adobe', 5_999, 'EUR', 'monthly')];
+    const { items, perMonth, perYear } = subscriptions(list, 'CHF', rates);
+    expect(items.map((i) => [i.bill.description, i.monthlyCents, i.monthlyHome])).toEqual([
+      ['Yoga', 10_833, 10_833],
+      ['Taxe foncière', 7_417, 6_898],
+      ['Swisscom', 6_500, 6_500],
+      ['Adobe', 5_999, 5_579],
+    ]);
+    expect(perMonth).toEqual({ cents: 10_833 + 6_898 + 6_500 + 5_579, converted: true, rest: [] });
+    expect(perYear).toEqual({ cents: 78_000 + 130_000 + Math.round(89_000 * 0.93) + Math.round(71_988 * 0.93), converted: true, rest: [] });
+    // Without a rate, a bill sorts by its own amount and is totalled apart.
+    const none = subscriptions(list, 'CHF', {});
+    expect(none.items[1]).toMatchObject({ monthlyCents: 7_417, monthlyHome: null });
+    expect(none.perMonth.rest).toEqual([{ currency: 'EUR', cents: 7_417 + 5_999 }]);
   });
 });
 

@@ -202,6 +202,8 @@ export interface NewBill {
 /** `PATCH /api/bills/:id`. A next_due off the bill's beat (or a new cadence) restarts the beat there. */
 export type BillPatch = Partial<{
   amount_cents: number;
+  /** Payments already logged keep the currency they were paid in. */
+  currency: string;
   description: string;
   category_id: string | null;
   cadence: Cadence;
@@ -227,6 +229,11 @@ export interface BillsSync {
   bills: Bill[];
   /** Entries logged by this call. */
   logged: Entry[];
+  /**
+   * What one unit of each other currency the bills use is worth in the person's, at the latest
+   * reference rates (EUR → CHF 0.93). A currency without a known rate is left out.
+   */
+  rates?: Record<string, number>;
 }
 
 /** A habit spotted in past entries that looks like a bill (`GET /api/bills/suggestions`). */

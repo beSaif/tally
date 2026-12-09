@@ -94,6 +94,23 @@ export async function fillHomeCents(env: Env, userId: string, range: DayRange): 
 }
 
 /**
+ * What one unit of each of `currencies` is worth in `home`, at the latest rates published by `day`
+ * (fetched once for that day if fx_rates has none yet). A currency without a rate is left out.
+ */
+export async function latestRates(env: Env, home: string, currencies: readonly string[], day: string): Promise<Record<string, number>> {
+  const wanted = [...new Set(currencies.filter((c) => c !== home))];
+  if (wanted.length === 0) return {};
+  await ensureRates(env, [day]);
+  const { results } = await env.DB.prepare(
+    `SELECT r.currency, h.per_eur / r.per_eur AS rate FROM fx_rates r JOIN fx_rates h ON h.day = r.day AND h.currency = ?
+      WHERE r.day = (SELECT MAX(day) FROM fx_rates WHERE day <= ? AND currency = ?) AND r.currency IN (SELECT value FROM json_each(?)) AND r.per_eur > 0`,
+  )
+    .bind(home, day, home, JSON.stringify(wanted))
+    .all<{ currency: string; rate: number }>();
+  return Object.fromEntries(results.map((r) => [r.currency, r.rate]));
+}
+
+/**
  * After the person's currency changed: every entry counts in the new one. Days whose rates could
  * not be had yet are filled in when their period is next read (fillHomeCents).
  */
