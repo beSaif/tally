@@ -173,7 +173,10 @@ test.describe('desktop', () => {
     await account(page);
     await page.goto('/report?m=2026-09');
     await expect(page.locator('.rp-kicker')).toBeVisible();
+    // The whole report, not just its head, before the print view is shot.
+    await expect(page.locator('.rp-biggest li').first()).toBeVisible();
     await page.emulateMedia({ media: 'print' });
+    await expect(page.locator('.rp-stats')).toBeVisible();
     await expect(page.locator('aside.sidebar')).toBeHidden();
     const box = await page.locator('.report').boundingBox();
     expect(box!.x).toBeLessThan(40);

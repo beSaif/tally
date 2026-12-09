@@ -60,7 +60,7 @@ export default function EntryList({ entries, today, currency, fresh, onOpen, sho
 function EntryRow({ entry, currency, fresh, onOpen, showCategory, selection }: { entry: Entry; currency: string; fresh: boolean; onOpen: (e: Entry) => void; showCategory: boolean; selection?: Selection }) {
   const category = entry.category_name ?? t('common.other');
   const picked = selection?.selected.has(entry.id) ?? false;
-  const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number; fired: boolean } | null>(null);
+  const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number; fired: number } | null>(null);
   const endPress = () => {
     if (press.current) clearTimeout(press.current.timer);
   };
@@ -78,10 +78,11 @@ function EntryRow({ entry, currency, fresh, onOpen, showCategory, selection }: {
       data-entry={entry.id}
       aria-pressed={selection?.tap === 'toggle' ? picked : undefined}
       onClick={(e) => {
-        if (press.current?.fired) {
-          press.current = null;
-          return;
-        }
+        // The click that ends a long press is not a tap. Some browsers send none after a long
+        // press, so only a click right after it counts, and the mark never outlives it.
+        const held = press.current?.fired ?? 0;
+        press.current = null;
+        if (held && Date.now() - held < 1000) return;
         if (e.shiftKey) e.preventDefault();
         activate(e.shiftKey);
       }}
@@ -100,8 +101,8 @@ function EntryRow({ entry, currency, fresh, onOpen, showCategory, selection }: {
           ? (e) => {
               if (e.pointerType === 'mouse') return;
               endPress();
-              const at = { x: e.clientX, y: e.clientY, fired: false, timer: setTimeout(() => {
-                at.fired = true;
+              const at = { x: e.clientX, y: e.clientY, fired: 0, timer: setTimeout(() => {
+                at.fired = Date.now();
                 navigator.vibrate?.(10);
                 longPress(entry);
               }, LONG_PRESS_MS) };
@@ -117,7 +118,11 @@ function EntryRow({ entry, currency, fresh, onOpen, showCategory, selection }: {
             }
           : undefined
       }
-      onPointerUp={longPress ? endPress : undefined}
+      onPointerUp={() => {
+        endPress();
+        // Counted from the release, however long the row was held.
+        if (press.current?.fired) press.current.fired = Date.now();
+      }}
       onPointerCancel={longPress ? endPress : undefined}
       onContextMenu={longPress ? (e) => e.preventDefault() : undefined}
     >
