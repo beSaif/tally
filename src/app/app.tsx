@@ -19,6 +19,7 @@ import Ledger from './screens/Ledger';
 import Overview from './screens/Overview';
 import Privacy from './screens/Privacy';
 import Report from './screens/Report';
+import Review from './screens/Review';
 import Settings from './screens/Settings';
 import Setup from './screens/Setup';
 import Transactions from './screens/Transactions';
@@ -93,6 +94,8 @@ function ScreenView({ screen }: { screen: Screen }) {
       return <Overview />;
     case 'report':
       return <Report />;
+    case 'review':
+      return <Review />;
     case 'settings':
       return <Settings />;
     case 'bills':

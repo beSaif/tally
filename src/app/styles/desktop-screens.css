@@ -140,6 +140,15 @@
   }
 }
 
+/* ---------- weekly review ---------- */
+.shell .rv-done .btn {
+  width: auto;
+  padding: 0 28px;
+}
+.dashboard .review-card {
+  margin: 0 0 var(--gutter, 24px);
+}
+
 /* ---------- bills ---------- */
 .shell .bills {
   max-width: 1040px;
