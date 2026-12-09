@@ -17,6 +17,9 @@ export interface RawEntry {
   confidence: number;
   /** 'none' | 'weekly' | 'monthly' | 'quarterly' | 'yearly' (the app treats a missing one as 'none'). */
   repeat?: string;
+  /** Who owes the person the rest of a shared cost, and how much (the app treats missing as none). */
+  split_with?: string | null;
+  owed?: number | null;
 }
 export interface RawParse {
   transcript: string;
@@ -59,6 +62,24 @@ export const fixtures = {
     entries: [{ amount: 96.4, currency: 'CHF', description: 'Coop weekly shop', category: 'Groceries', occurred_at: now, note: 'Bread, fruit, coffee beans', confidence: 0.86 }],
     reply: null,
   }),
+  /**
+   * "dinner 92, half for Marc" / "dîner 92, moitié pour Marc" / "taxi 30, Marc owes 10": the
+   * person's share as the amount, the rest owed by the named person.
+   */
+  split: (now: string, text: string): RawParse => {
+    const total = Number((/(\d+(?:[.,]\d{1,2})?)/.exec(text)?.[1] ?? '0').replace(',', '.'));
+    const half = /\bhalf\b|moitié/i.test(text);
+    const owesMatch = /(\p{Lu}[\p{L}-]+) (?:owes|me doit) (\d+(?:[.,]\d{1,2})?)/u.exec(text);
+    const name = owesMatch?.[1] ?? /(?:for|pour) (\p{Lu}[\p{L}-]+)/u.exec(text)?.[1] ?? 'Marc';
+    const owed = half ? Math.floor(total * 50) / 100 : Number((owesMatch?.[2] ?? '0').replace(',', '.'));
+    const french = /moitié|dîner|doit/i.test(text);
+    const lower = text.toLowerCase();
+    const description = /dinner|dîner/.test(lower) ? (french ? 'Dîner' : 'Dinner') : /taxi/.test(lower) ? 'Taxi' : french ? 'Dépense' : 'Expense';
+    const category = /dinner|dîner|lunch/.test(lower) ? (french ? 'Restaurants' : 'Dining') : /taxi/.test(lower) ? 'Transport' : 'Other';
+    const amount = Math.round((total - owed) * 100) / 100;
+    const note = french ? `Partagé avec ${name} · ${total.toFixed(2)} au total` : `Split with ${name} · ${total.toFixed(2)} total`;
+    return { transcript: text, entries: [{ amount, currency: 'CHF', description, category, occurred_at: now, note, confidence: 0.9, split_with: name, owed }], reply: null };
+  },
   empty: (text: string): RawParse => ({ transcript: text, entries: [], reply: 'I could not find an amount in that.' }),
   /** "Coffee 4.50" style: one entry from a word and a number. */
   simple: (now: string, text: string): RawParse => {
@@ -157,6 +178,7 @@ export function chooseParse(req: GeminiRequest): RawParse {
   const system = (req.systemInstruction?.parts ?? []).map((p) => p.text ?? '').join('\n');
   const picked = /picked \w+ (\d{4}-\d{2}-\d{2}) in their bills calendar/.exec(system)?.[1] ?? null;
   if (/\d/.test(text) && (picked || /\bevery\b|monthly|weekly|yearly/.test(lower))) return fixtures.bill(now, text, picked);
+  if (/\d/.test(text) && /half for|moitié pour|\bowes\b|me doit/.test(lower)) return fixtures.split(now, text);
   if (lower.includes('coop') || (lower.includes('groceries') && lower.includes('coffee'))) return fixtures.batch(now);
   if (lower.includes('dinner') && lower.includes('pâquis')) return fixtures.single(now, text);
   if (!/\d/.test(text)) return fixtures.empty(text);

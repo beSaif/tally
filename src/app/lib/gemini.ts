@@ -13,6 +13,7 @@ import type { Cadence } from '@shared/api';
 import { CADENCES } from '@shared/bills';
 import { isValidMinute, toLocalMinute, weekdayOf } from '@shared/dates';
 import { formatAmount } from '@shared/money';
+import { cleanName } from '@shared/split';
 import { geminiParseSchema, type GeminiParseRaw } from '@shared/schemas';
 import { blobToWav16k } from './audio';
 import { downscaleToJpeg, isDownscaledJpeg } from './image';
@@ -43,6 +44,10 @@ export type ParsedEntry = {
   confidence: number;
   /** A bill that comes back on this beat; null for a one-off expense. */
   repeat: Cadence | null;
+  /** Who owes the person the rest of a shared cost ("half for Marc"); null when nobody does. */
+  split_with: string | null;
+  /** What `split_with` owes, in whole cents of `currency`; 0 without split_with. */
+  owed_cents: number;
 };
 export type Depth = 'quick' | 'deep';
 export type ParseResult = {
@@ -83,6 +88,7 @@ const PHOTO_PROMPT = 'This is a receipt. Extract the expense(s).';
 // Server limits (newEntrySchema): anything longer would only fail later, when the person taps Save.
 const MAX_DESCRIPTION_LENGTH = 200;
 const MAX_NOTE_LENGTH = 500;
+const MAX_NAME_LENGTH = 40;
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
 const LANGUAGE_NAMES: Record<Lang, string> = { en: 'English', fr: 'French' };
@@ -106,9 +112,11 @@ export const PARSE_RESPONSE_SCHEMA: JsonSchema = {
           note: { type: 'string', nullable: true },
           confidence: { type: 'number' },
           repeat: { type: 'string', enum: ['none', 'weekly', 'monthly', 'quarterly', 'yearly'] },
+          split_with: { type: 'string', nullable: true },
+          owed: { type: 'number', nullable: true },
         },
         required: ['amount', 'currency', 'description', 'category', 'occurred_at', 'confidence'],
-        propertyOrdering: ['amount', 'currency', 'description', 'category', 'occurred_at', 'note', 'confidence', 'repeat'],
+        propertyOrdering: ['amount', 'currency', 'description', 'category', 'occurred_at', 'note', 'confidence', 'repeat', 'split_with', 'owed'],
       },
     },
     reply: { type: 'string', nullable: true },
@@ -242,6 +250,7 @@ export function buildParseSystemInstruction(ctx: ParseContext): string {
     'Rules:',
     '- Return one entry per purchase. "groceries 23.40, coffee 4 and the train 22.80" is three entries.',
     `- amount is the number the person pays, in ${ctx.currency}, as a decimal number. Words like "forty-two" are numbers. If they say an amount was split ("we split it", "half each"), amount is their share and note states the total.`,
+    '- split_with and owed: when the person paid for someone who owes them the rest ("dinner 92, half for Marc", "Marc owes me 30 of it", "dîner 92, moitié pour Marc"), split_with is that person\'s name as said and owed is what they owe, in the same currency; amount is then only the person\'s own share (92 half for Marc: amount 46, owed 46). Otherwise split_with is null and owed is 0. "We split it" or "half each" without anyone owing them: no split_with.',
     '- If another currency is named, keep that currency code in "currency" and mention it in the note.',
     '- description: short, specific, Title Case for names ("Migros lunch", "TPG ticket", "Dinner, Bains des Pâquis"); no amounts, no dates.',
     '- occurred_at: ISO local "YYYY-MM-DDTHH:MM". Resolve "yesterday", "this morning", "Saturday". Default to now. Receipts: use the printed date/time if legible.',
@@ -360,7 +369,7 @@ function relaxModelJson(json: unknown): unknown {
     out.entries = out.entries.map((entry: unknown) => {
       if (!isRecord(entry)) return entry;
       const relaxed: Record<string, unknown> = { ...entry };
-      for (const field of ['currency', 'description', 'occurred_at', 'repeat']) if (relaxed[field] === null) delete relaxed[field];
+      for (const field of ['currency', 'description', 'occurred_at', 'repeat', 'split_with', 'owed']) if (relaxed[field] === null) delete relaxed[field];
       const confidence = toConfidence(relaxed.confidence);
       if (confidence === undefined) delete relaxed.confidence;
       else relaxed.confidence = confidence;
@@ -425,7 +434,15 @@ function normalizeEntry(entry: RawEntry, ctx: ParseContext): ParsedEntry {
     note: emptyToNull(clip(oneLine(entry.note ?? ''), MAX_NOTE_LENGTH)),
     confidence: Number.isFinite(entry.confidence) ? Math.min(1, Math.max(0, entry.confidence)) : 0.5,
     repeat: normalizeCadence(entry.repeat),
+    ...normalizeSplit(entry),
   };
+}
+
+/** A name and a positive amount owed, or no split at all. */
+function normalizeSplit(entry: RawEntry): { split_with: string | null; owed_cents: number } {
+  const name = cleanName(entry.split_with);
+  const owed = Math.round((entry.owed ?? 0) * 100);
+  return name && owed > 0 ? { split_with: clip(name, MAX_NAME_LENGTH), owed_cents: owed } : { split_with: null, owed_cents: 0 };
 }
 
 /** Validated model output → what the UI shows (rules in docs/SPEC.md §7.1/§7.4). */
