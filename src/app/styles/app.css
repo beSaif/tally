@@ -1270,8 +1270,12 @@ html.kb-open body.has-tabbar .composer {
   color: var(--mute);
   font-weight: 400;
 }
-.rv-sort-row {
-  grid-template-columns: 52px 1fr auto;
+.review .rp-biggest li,
+.entries li.rv-sort-row {
+  grid-template-columns: 58px 1fr auto;
+}
+.review .entries .t {
+  white-space: nowrap;
 }
 .rv-sort-row.done .n,
 .rv-sort-row.done .a {
@@ -1672,10 +1676,13 @@ body.has-sheet .toast {
 }
 .btns.tight {
   margin-top: 12px;
+  /* "Pas une facture" keeps to one line: the short button grows past a third when it must. */
+  grid-template-columns: minmax(max-content, 1fr) 2fr;
 }
 .btns.tight .btn {
   height: 44px;
   font-size: 14px;
+  white-space: nowrap;
 }
 
 /* home */
