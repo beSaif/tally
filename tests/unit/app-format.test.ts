@@ -13,6 +13,7 @@ import {
   monthShortYear,
   periodLabel,
   arrowPercent,
+  categoryChange,
   comparedLabel,
   sumCents,
   totalsByCategory,
@@ -133,6 +134,18 @@ describe('overview maths', () => {
     expect(arrowPercent(18)).toBe('↑18');
     expect(arrowPercent(-5)).toBe('↓5');
     expect(arrowPercent(0)).toBe('0');
+  });
+
+  it("tells a category's change apart: up, down, the same, new, or nothing to compare", () => {
+    expect(categoryChange(28610, 24250, true)).toEqual({ kind: 'up', percent: 18 });
+    expect(categoryChange(9500, 10000, true)).toEqual({ kind: 'down', percent: -5 });
+    expect(categoryChange(24000, 24000, true)).toEqual({ kind: 'same', percent: 0 });
+    // Nothing there before, but the period had spending: new this period.
+    expect(categoryChange(41230, undefined, true)).toEqual({ kind: 'new' });
+    expect(categoryChange(41230, 0, true)).toEqual({ kind: 'new' });
+    // The compared period had nothing at all: no change to show.
+    expect(categoryChange(41230, 24000, false)).toBeNull();
+    expect(categoryChange(0, undefined, true)).toBeNull();
   });
 
   it('names what a period is compared with', () => {

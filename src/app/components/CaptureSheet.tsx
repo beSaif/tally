@@ -245,14 +245,26 @@ function Empty({ input, transcript, reply }: { input: CaptureInput; transcript: 
       <VoiceHead input={input} />
       <Source input={input} transcript={transcript} label />
       <p class="reply">{reply || t('capture.noReply')}</p>
-      <div class="btns">
-        <button type="button" class="btn" onClick={typeInstead}>
-          {t('capture.typeIt')}
-        </button>
-        <button type="button" class="btn primary" onClick={retryCapture}>
-          {t('common.tryAgain')}
-        </button>
-      </div>
+      {input.mode === 'text' ? (
+        // Sending the same words again would find nothing again: hand them back to be added to.
+        <div class="btns">
+          <button type="button" class="btn" onClick={closeCapture}>
+            {t('common.close')}
+          </button>
+          <button type="button" class="btn primary" onClick={typeInstead}>
+            {t('capture.editText')}
+          </button>
+        </div>
+      ) : (
+        <div class="btns">
+          <button type="button" class="btn" onClick={typeInstead}>
+            {t('capture.typeIt')}
+          </button>
+          <button type="button" class="btn primary" onClick={retryCapture}>
+            {t('common.tryAgain')}
+          </button>
+        </div>
+      )}
     </>
   );
 }

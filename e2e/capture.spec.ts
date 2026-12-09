@@ -254,13 +254,13 @@ test('photo: a receipt picture, thumbnail while reading, then save', async ({ pa
   expect(saved).toMatchObject({ amount_cents: 9640, description: 'Coop weekly shop', note: 'Bread, fruit, coffee beans' });
 });
 
-test('nothing parsed: Type it puts the text back in the composer', async ({ page }) => {
+test('nothing parsed: Edit text puts the text back in the composer', async ({ page }) => {
   await home(page);
   const sheet = sheetOf(page);
   await logText(page, 'lunch with Léa');
   await expect(sheet.getByText('I could not find an amount in that.')).toBeVisible();
   await shot(page, 'capture-15-nothing-parsed');
-  await sheet.getByRole('button', { name: 'Type it' }).click();
+  await sheet.getByRole('button', { name: 'Edit text' }).click();
   await expect(sheet).toBeHidden();
   await expect(composer(page)).toHaveValue('lunch with Léa');
   await expect(composer(page)).toBeFocused();

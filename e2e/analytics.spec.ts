@@ -38,9 +38,9 @@ test('home | analytics tabs: one tap each way, back returns to home', async ({ p
   await expect(page.locator('.ov-num')).toHaveText('1 284.60');
   await expect(tabs.getByRole('link', { name: 'Analytics' })).toHaveAttribute('aria-current', 'page');
   // 5 October compares with 1–5 September, when only the bills had come in.
-  await expect(page.locator('.bars-cap')).toHaveText('Change vs 1–5 Sept');
-  await expect(page.locator('.bars li').first()).toHaveText(/^Groceries\s*32%\s*412\.30/);
-  await expect(page.locator('.bars li', { hasText: 'Bills' })).toHaveText(/Bills\s*0%\s*19%\s*240\.00/);
+  await expect(page.locator('.bars-cap')).toHaveText('Beside each name: change vs 1–5 Sept');
+  await expect(page.locator('.bars li').first()).toHaveText(/^Groceries\s*new\s*32%\s*412\.30/);
+  await expect(page.locator('.bars li', { hasText: 'Bills' })).toHaveText(/Bills\s*same\s*19%\s*240\.00/);
   // Bills are a fixed cost out of the box.
   await expect(page.locator('.ov-total .split')).toHaveText('Fixed 240.00 · Day-to-day 1 044.60');
   await shot(page, 'analytics-month');

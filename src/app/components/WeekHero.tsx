@@ -9,6 +9,7 @@ import { formatAmount, formatBudget } from '@shared/money';
 import { lang, t } from '../i18n';
 import { bottles, monthUsedUp, wholeDown } from '../lib/allowance-view';
 import { dayShortMonth, weekSpanLabel } from '../lib/format';
+import { currency } from '../lib/store';
 import { linkTo } from '../router';
 
 /** Settings, scrolled to the budget field with it focused. */
@@ -67,6 +68,10 @@ export function WeekBottles({ a, onExplain }: { a: Allowance; onExplain: () => v
               </span>
             );
           })}
+        </span>
+        <span class="bottles-key" aria-hidden="true">
+          <span>{t('week.key', { currency: currency.value })}</span>
+          <span class="bottles-more">{t('week.details')}</span>
         </span>
         {usedUp ? <span class="bottles-note">{t('week.monthOverNote', { date: dayShortMonth(addDays(a.month.to, 1), language) })}</span> : null}
       </button>

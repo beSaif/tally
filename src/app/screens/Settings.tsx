@@ -22,7 +22,9 @@ import { back, linkTo, navigate, previousPath, route, setQuery } from '../router
 import AddChip from '../components/AddChip';
 import { Section, Toggle } from '../components/Controls';
 import DefaultsFields from '../components/DefaultsFields';
-import { IconChevronRight, IconTrash } from '../components/Icons';
+import { CategorySettings } from '../components/CategorySheet';
+import { IconChevronRight, IconClose, IconTrash } from '../components/Icons';
+import Sheet from '../components/Sheet';
 import { KeyEntry } from '../components/KeyField';
 import ModelPicker from '../components/ModelPicker';
 
@@ -342,8 +344,9 @@ function DefaultsSection() {
 
 function CategoriesSection() {
   const list = categories.value;
-  const [confirm, setConfirm] = useState<Category | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const open = openId ? (list.find((c) => c.id === openId) ?? null) : null;
 
   const replace = async (next: Array<{ id?: string; name: string }>): Promise<boolean> => {
     setBusy(true);
@@ -367,34 +370,61 @@ function CategoriesSection() {
     <>
       <div class="chips cats">
         {list.map((c) => (
-          <button key={c.id} type="button" class={`pill on${confirm?.id === c.id ? ' pending' : ''}`} disabled={busy} onClick={() => setConfirm(c)}>
+          <button key={c.id} type="button" class="pill on" disabled={busy} aria-haspopup="dialog" onClick={() => setOpenId(c.id)}>
             {c.name}
+            {c.budget_cents ? <span class="cat-meta">{formatBudget(c.budget_cents)}</span> : null}
+            {c.fixed ? <span class="cat-meta">{t('settings.categoryFixed')}</span> : null}
           </button>
         ))}
         <AddChip onAdd={add} disabled={busy} />
       </div>
+      <p class="note cats-hint">{t('settings.categoriesHint')}</p>
+      {open ? (
+        <CategoryEditSheet
+          key={open.id}
+          category={open}
+          busy={busy}
+          onClose={() => setOpenId(null)}
+          onRemove={async () => {
+            const ok = await replace(list.filter((c) => c.id !== open.id).map((c) => ({ id: c.id, name: c.name })));
+            if (ok) setOpenId(null);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** One category from Settings: its budget and fixed-cost switch, with removing it tucked at the bottom. */
+function CategoryEditSheet({ category, busy, onClose, onRemove }: { category: Category; busy: boolean; onClose: () => void; onRemove: () => Promise<void> }) {
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <Sheet label={category.name} onClose={onClose} class="cat-sheet cat-edit" focusKey={confirm ? 'confirm' : 'settings'}>
+      <div class="sheet-head">
+        <span class="lbl ink">{category.name}</span>
+        <button type="button" class="ibtn ghost sm" aria-label={t('common.close')} onClick={onClose}>
+          <IconClose />
+        </button>
+      </div>
+      <CategorySettings id={category.id} budget={category.budget_cents} fixed={category.fixed} />
       {confirm ? (
         <div class="confirm inline">
-          <p class="confirm-q">{t('settings.removeCategory', { name: confirm.name })}</p>
+          <p class="confirm-q">{t('settings.removeCategory', { name: category.name })}</p>
           <div class="btns even">
-            <button type="button" class="btn" onClick={() => setConfirm(null)}>
+            <button type="button" class="btn" onClick={() => setConfirm(false)}>
               {t('common.keep')}
             </button>
-            <button
-              type="button"
-              class="btn danger"
-              disabled={busy}
-              onClick={async () => {
-                const ok = await replace(list.filter((c) => c.id !== confirm.id).map((c) => ({ id: c.id, name: c.name })));
-                if (ok) setConfirm(null);
-              }}
-            >
+            <button type="button" class="btn danger" disabled={busy} onClick={() => void onRemove()}>
               {t('common.remove')}
             </button>
           </div>
         </div>
-      ) : null}
-    </>
+      ) : (
+        <button type="button" class="link danger-link cat-remove" onClick={() => setConfirm(true)}>
+          {t('settings.removeCategoryAction')}
+        </button>
+      )}
+    </Sheet>
   );
 }
 

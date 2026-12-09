@@ -112,7 +112,7 @@ export default function CategorySheet({ category, kind, range, periodLabel, peri
 }
 
 /** Monthly budget (set, change, remove) and the fixed-cost switch, saved as they change. */
-function CategorySettings({ id, budget, fixed }: { id: string; budget: number | null; fixed: boolean }) {
+export function CategorySettings({ id, budget, fixed }: { id: string; budget: number | null; fixed: boolean }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);

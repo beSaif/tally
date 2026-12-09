@@ -148,10 +148,10 @@ test('sign in, log, edit, delete, overview, export, ask, notifications, log out 
   await expect(bars).toHaveCount(3);
   await expect(bars.nth(0)).toContainText('Home');
   await expect(bars.nth(0)).toContainText('25.00');
-  await expect(bars.nth(0).locator('.fill')).toHaveClass(/acc/);
+  // No budgets: every bar is ink, the largest too (the accent means over budget).
+  await expect(page.locator('.bars .fill.acc')).toHaveCount(0);
   await expect(bars.nth(1)).toContainText('Transport');
   await expect(bars.nth(2)).toContainText('Dining');
-  await expect(bars.nth(2).locator('.fill')).not.toHaveClass(/acc/);
   await page.getByRole('tab', { name: 'Week' }).click();
   await expect(page).toHaveURL(/p=week/);
   await expect(page.getByRole('heading', { name: 'Week 41 · 5–11 Oct' })).toBeVisible();

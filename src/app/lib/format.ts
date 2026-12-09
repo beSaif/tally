@@ -192,6 +192,19 @@ export function arrowPercent(n: number): string {
   return '0';
 }
 
+/**
+ * A category's change against the compared period, for the bars: a percentage when it spent there
+ * before, "new" when it did not (while the period had spending to compare with), nothing otherwise.
+ */
+export type CategoryChange = { kind: 'up' | 'down' | 'same'; percent: number } | { kind: 'new' } | null;
+
+export function categoryChange(current: number, previous: number | undefined, comparing: boolean): CategoryChange {
+  if (!comparing) return null;
+  const percent = deltaPercent(current, previous);
+  if (percent === null) return current > 0 ? { kind: 'new' } : null;
+  return { kind: percent > 0 ? 'up' : percent < 0 ? 'down' : 'same', percent };
+}
+
 /** What a period is compared with: "September" for a whole period, "1–5 Sept" for a matching stretch of one. */
 export function comparedLabel(kind: PeriodKind, prev: DayRange, compared: DayRange, language: ResolvedLanguage): string {
   if (compared.to === prev.to) return kind === 'month' ? monthLong(prev.from, language) : periodLabel(kind, prev, language);
