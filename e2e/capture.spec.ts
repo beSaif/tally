@@ -280,7 +280,9 @@ test('errors: quota, rejected key, no connection, unreadable answer, offline sav
 
   gemini.dropNext();
   await composer(page).press('Enter');
-  await expect(sheet.getByRole('alert')).toHaveText('No connection to the AI provider.');
+  // No connection: it can be kept for later (e2e/offline.spec.ts); typed text keeps "Close".
+  await expect(sheet.getByRole('alert')).toHaveText('No connection to the AI provider. Keep this and Tally reads it once it can.');
+  await expect(sheet.getByRole('button', { name: 'Keep for later' })).toBeVisible();
   await shot(page, 'capture-17-error-network');
   await sheet.getByRole('button', { name: 'Close' }).click();
   await expect(composer(page)).toHaveValue('coffee 4');
@@ -290,17 +292,17 @@ test('errors: quota, rejected key, no connection, unreadable answer, offline sav
   await expect(sheet.getByRole('alert')).toHaveText('The AI answered something I could not read.');
   await sheet.getByRole('button', { name: 'Close' }).click();
 
-  // Saving while offline keeps the sheet open with the error line.
+  // Saving while offline: it waits on this device as pending and syncs once back online.
   await composer(page).press('Enter');
   await expect(sheet.getByText('Parsed by AI')).toBeVisible();
   await context.setOffline(true);
   await sheet.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(sheet.getByRole('alert')).toHaveText('Could not save. Try again.');
-  await expect(page.locator('.toast')).toHaveText("You're offline.");
+  await expect(sheet).toBeHidden();
+  await expect(page.locator('.toast')).toHaveText("Saved on this device. Syncs when you're back online.");
+  await expect(page.locator('.entries li.pending')).toContainText('Coffee');
   await shot(page, 'capture-18-save-offline');
   await context.setOffline(false);
-  await sheet.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(sheet).toBeHidden();
+  await expect(page.locator('.entries li.pending')).toHaveCount(0);
 
   gemini.failNext(400, 'API key not valid. Please pass a valid API key.', 'API_KEY_INVALID');
   await logText(page, 'coffee 4');
