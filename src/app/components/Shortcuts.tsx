@@ -32,6 +32,7 @@ export default function Shortcuts() {
     go('T', t('nav.transactions')),
     go('A', t('nav.analytics')),
     go('B', t('nav.bills')),
+    go('C', t('nav.chat')),
     go('R', t('nav.report')),
     go('S', t('common.settings')),
     { keys: ['?'], label: t('keys.help') },

@@ -18,6 +18,7 @@ const GO_PATHS: Record<GoTarget, () => string> = {
   transactions: () => '/transactions',
   analytics: () => analyticsUrl(),
   bills: () => '/bills',
+  chat: () => '/chat',
   report: () => '/report',
   settings: () => '/settings',
 };
