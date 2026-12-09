@@ -7,15 +7,15 @@ import { notFound, readJson } from '../lib/http';
 import { nowMs, uuid } from '../lib/db';
 import { requireUser } from '../lib/auth';
 import { loadCategoryRefs } from '../lib/categories';
-import { ENTRY_SELECT, type EntryRow, entryFromRow, listEntries, needsCategoryNames, OWN_CATEGORY_SQL, resolveCategoryId } from '../lib/entries';
+import { ENTRY_SELECT, type EntryRow, entryFromRow, listEntries, needsCategoryNames, OWN_CATEGORY_SQL, resolveCategoryId, splitOf } from '../lib/entries';
 import { readRange } from '../lib/range';
 import { queueAlertsFor, queueBudgetAlerts } from '../lib/alerts';
 import { advanceBill, type PaymentRow, unpayTarget } from '../lib/bills';
 import { ensureRates, fillHomeCents, foreignDays, settleHomeCents } from '../lib/fx';
 
 const INSERT_ENTRY = `INSERT INTO entries
-  (id, user_id, amount_cents, currency, description, category_id, occurred_at, note, source, raw_input, fixed, created_at, updated_at)
-  VALUES (?, ?, ?, ?, ?, ${OWN_CATEGORY_SQL}, ?, ?, ?, ?, ?, ?, ?)`;
+  (id, user_id, amount_cents, currency, description, category_id, occurred_at, note, source, raw_input, fixed, split_with, owed_cents, created_at, updated_at)
+  VALUES (?, ?, ?, ?, ?, ${OWN_CATEGORY_SQL}, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
 export const entriesRoutes = new Hono<AppEnv>();
 
@@ -37,8 +37,10 @@ entriesRoutes.post('/', requireUser, async (c) => {
   await ensureRates(c.env, foreignDays(currency, input.map((e) => ({ currency: e.currency ?? currency, day: e.occurred_at.slice(0, 10) }))));
   const now = nowMs();
   const ids = input.map(() => uuid());
-  const inserts = input.map((e, i) =>
-    db
+  const inserts = input.map((e, i) => {
+    // A new entry without a name is not shared, whatever owed_cents says.
+    const split = splitOf({ split_with: e.split_with ?? null, owed_cents: e.owed_cents });
+    return db
       .prepare(INSERT_ENTRY)
       .bind(
         ids[i],
@@ -53,10 +55,12 @@ entriesRoutes.post('/', requireUser, async (c) => {
         e.source,
         e.raw_input ?? null,
         e.fixed ? 1 : 0,
+        split.split_with ?? null,
+        split.owed_cents ?? 0,
         now,
         now,
-      ),
-  );
+      );
+  });
   const idList = ids.map(() => '?').join(', ');
   // Reading back in the same transaction returns exactly what was stored (category names included).
   const readBack = db.prepare(`${ENTRY_SELECT} WHERE e.user_id = ? AND e.id IN (${idList})`).bind(userId, ...ids);
@@ -91,6 +95,13 @@ entriesRoutes.patch('/:id', requireUser, async (c) => {
   if (patch.source !== undefined) set('source = ?', patch.source);
   if (patch.raw_input !== undefined) set('raw_input = ?', patch.raw_input);
   if (patch.fixed !== undefined) set('fixed = ?', patch.fixed ? 1 : 0);
+  const split = splitOf(patch);
+  if (split.split_with !== undefined) set('split_with = ?', split.split_with);
+  if (split.split_with !== undefined) set('owed_cents = ?', split.owed_cents ?? 0);
+  // Owed alone only means something on an entry that is already shared.
+  else if (split.owed_cents !== undefined) set('owed_cents = CASE WHEN split_with IS NULL THEN 0 ELSE ? END', split.owed_cents);
+  // Not shared any more: nothing is left to settle either.
+  if (split.split_with === null) set('settled_at = NULL');
   const categories = needsCategoryNames(patch) ? await loadCategoryRefs(c.env, userId) : [];
   const categoryId = resolveCategoryId(patch, categories);
   if (categoryId !== undefined) set(`category_id = ${OWN_CATEGORY_SQL}`, categoryId, userId);

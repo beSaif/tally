@@ -139,6 +139,15 @@ export interface Entry {
    * entries in a fixed category are fixed costs whatever this says.
    */
   fixed: boolean;
+  /**
+   * A shared cost: who owes the rest (amount_cents is only the person's own share, so totals and
+   * budgets count just that). Null or missing: not shared.
+   */
+  split_with?: string | null;
+  /** What `split_with` owes, in `currency`; 0 when not shared. */
+  owed_cents?: number;
+  /** When "Settled" cleared what was owed (Unix ms); null while still owed. */
+  settled_at?: number | null;
   created_at: number;
   updated_at: number;
 }
@@ -157,9 +166,29 @@ export interface NewEntry {
   raw_input?: string | null;
   /** See `Entry.fixed`; false when left out. */
   fixed?: boolean;
+  /** See `Entry.split_with`: the other person, when the cost was shared (null or empty: not shared). */
+  split_with?: string | null;
+  /** What they owe, in `currency`; ignored without `split_with`. */
+  owed_cents?: number;
 }
 
 export type EntryPatch = Partial<NewEntry>;
+
+// ---- shared costs ----
+/** One person who owes the user, from entries still open (`GET /api/shared`). */
+export interface SharedBalance {
+  /** As typed most recently; names match case-insensitively. */
+  name: string;
+  /** What they owe in all, in the person's currency (settings), converted as totals are. */
+  owed_cents: number;
+  /** The open shared entries, newest first. */
+  entries: Entry[];
+}
+
+/** `POST /api/shared/settle`: clears everything `name` owes (each entry gets `settled_at`). */
+export interface SettleInput {
+  name: string;
+}
 
 // ---- recurring bills ----
 export type Cadence = 'weekly' | 'monthly' | 'quarterly' | 'yearly';

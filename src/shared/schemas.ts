@@ -67,9 +67,13 @@ export const newEntrySchema = z.object({
   source: entrySourceSchema,
   raw_input: z.string().max(4000).nullable().optional(),
   fixed: z.boolean().optional(),
+  split_with: z.string().trim().max(40).nullable().optional(),
+  owed_cents: z.number().int().min(0).max(1_000_000_000).optional(),
 });
 export const entriesCreateSchema = z.object({ entries: z.array(newEntrySchema).min(1).max(50) });
 export const entryPatchSchema = newEntrySchema.partial();
+
+export const settleSchema = z.object({ name: z.string().trim().min(1).max(40) });
 
 export const cadenceSchema = z.enum(['weekly', 'monthly', 'quarterly', 'yearly']);
 export const billModeSchema = z.enum(['auto', 'ask']);
@@ -139,6 +143,8 @@ export const geminiParseSchema = z.object({
         note: z.string().nullable().default(null),
         confidence: z.coerce.number().min(0).max(1).default(0.5),
         repeat: z.string().nullable().default(null),
+        split_with: z.string().nullable().default(null),
+        owed: z.coerce.number().min(0).nullable().catch(null).default(null),
       }),
     )
     .default([]),

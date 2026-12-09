@@ -3,6 +3,7 @@ import type { DayRange } from '@shared/dates';
 import type { Env } from '../env';
 import { type CategoryRef, findCategoryByName } from './categories';
 import { occurredBounds } from './range';
+import { cleanName } from '@shared/split';
 
 export interface EntryRow {
   id: string;
@@ -17,6 +18,9 @@ export interface EntryRow {
   source: EntrySource;
   bill_id: string | null;
   fixed: number;
+  split_with: string | null;
+  owed_cents: number;
+  settled_at: number | null;
   created_at: number;
   updated_at: number;
 }
@@ -26,7 +30,7 @@ export interface EntryRow {
  * survive; the user_id condition means a category name can only ever come from the owner's list.
  */
 export const ENTRY_SELECT = `SELECT e.id, e.amount_cents, e.currency, e.home_cents, e.description, e.category_id, c.name AS category_name,
-       e.occurred_at, e.note, e.source, e.bill_id, e.fixed, e.created_at, e.updated_at
+       e.occurred_at, e.note, e.source, e.bill_id, e.fixed, e.split_with, e.owed_cents, e.settled_at, e.created_at, e.updated_at
   FROM entries e LEFT JOIN categories c ON c.id = e.category_id AND c.user_id = e.user_id`;
 
 /**
@@ -49,6 +53,9 @@ export function entryFromRow(r: EntryRow): Entry {
     source: r.source,
     bill_id: r.bill_id,
     fixed: r.fixed === 1,
+    split_with: r.split_with,
+    owed_cents: r.owed_cents,
+    settled_at: r.settled_at,
     created_at: r.created_at,
     updated_at: r.updated_at,
   };
@@ -65,6 +72,16 @@ export async function listEntries(env: Env, userId: string, range: DayRange, ord
     .bind(userId, start, end)
     .all<EntryRow>();
   return results.map(entryFromRow);
+}
+
+/**
+ * The stored split of an entry write: a name (trimmed; empty is none) and what that person owes,
+ * which is 0 without a name. `undefined` fields: the input says nothing about them (patch: keep).
+ */
+export function splitOf(input: { split_with?: string | null; owed_cents?: number }): { split_with?: string | null; owed_cents?: number } {
+  if (input.split_with === undefined) return input.owed_cents === undefined ? {} : { owed_cents: input.owed_cents };
+  const name = cleanName(input.split_with);
+  return { split_with: name, owed_cents: name ? (input.owed_cents ?? 0) : 0 };
 }
 
 interface CategoryChoice {
