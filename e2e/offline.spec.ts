@@ -199,7 +199,9 @@ test('a reload offline shows the last copy of the list, not an error', async ({ 
   await quiet(page);
   await snap(page, '09-ledger-offline-reload');
 
+  // Back online on All entries itself: the line goes without leaving the screen.
   await setOffline(page, false);
+  await expect(page.getByText(/Offline · last updated/)).toBeHidden();
   await page.goBack();
   await expect(page.getByText(/Offline · last updated/)).toBeHidden();
 });
