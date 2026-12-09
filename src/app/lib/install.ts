@@ -4,7 +4,7 @@
  */
 import { signal } from '@preact/signals';
 import { isStandalone } from './push';
-import { showToast } from './toast';
+import { showToast, toast } from './toast';
 import { lang, translate } from '../i18n';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -38,8 +38,32 @@ export async function promptInstall(): Promise<boolean> {
   return choice.outcome === 'accepted';
 }
 
-/** Offers installation once per device, after something was logged (the moment it is useful). */
+let waiting: (() => void) | null = null;
+
+/**
+ * Offers installation once per device, after something was logged (the moment it is useful). It
+ * waits for the "logged · Undo" toast to go first, so it never takes that Undo away.
+ */
 export function offerInstallOnce(): void {
+  if (!installPrompt.value || installed.value || waiting) return;
+  try {
+    if (localStorage.getItem(OFFERED_KEY)) return;
+  } catch {
+    return;
+  }
+  waiting = toast.subscribe((shown) => {
+    if (shown) return;
+    // Called at once when nothing is shown: let the subscription be stored before letting go of it.
+    queueMicrotask(() => {
+      if (!waiting || toast.value) return;
+      waiting();
+      waiting = null;
+      offerNow();
+    });
+  });
+}
+
+function offerNow(): void {
   if (!installPrompt.value || installed.value) return;
   try {
     if (localStorage.getItem(OFFERED_KEY)) return;
