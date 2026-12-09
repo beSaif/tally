@@ -3,21 +3,16 @@
  * to get. Setup's three-step guide, "Skip for now", key-check errors that never lock Continue, a
  * returning person on a new device going straight to Home, simple lines read instantly on the
  * device (no AI call), the manual form, voice/photo asking for a key instead of failing, quick
- * repeats and the empty Home's example lines. Real API; Gemini mocked. Screenshots go to the
- * feature's scratchpad folder (after-*.png) and to e2e/__screenshots__/nokey-*.png.
+ * repeats and the empty Home's example lines. Real API; Gemini mocked. Screenshots go to
+ * e2e/__screenshots__/nokey-*.png.
  */
-import { mkdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { DEFAULT_MODEL } from '../src/shared/constants';
 import { designAccount, listEntries, prepare, shot, signUp, tapMic, TEST_KEY } from './support/fixtures';
 
-const DIR = '/private/tmp/claude-502/-Users-saif-Work-tally/8410dcca-dadd-4398-a700-7c44d7d5a404/scratchpad/features/no-key-mode';
-
-/** A feature screenshot (scratchpad) and the same one among the repo's screenshots. */
+/** A screenshot among the repo's (e2e/__screenshots__/nokey-<name>.png). */
 async function snap(page: Page, name: string, opts: { fullPage?: boolean } = {}): Promise<void> {
-  mkdirSync(DIR, { recursive: true });
-  await shot(page, `nokey-${name.replace(/^\d+-/, '')}`, opts);
-  await page.screenshot({ path: `${DIR}/after-${name}.png`, animations: 'disabled', caret: 'hide', fullPage: opts.fullPage ?? false });
+  await shot(page, `nokey-${name}`, opts);
 }
 
 const composer = (page: Page) => page.getByLabel('Describe an expense');
@@ -129,14 +124,23 @@ test('skip the key: type entries yourself, from example lines to the manual form
   await expect(sheet.getByText('Fill in the rest')).toBeVisible();
   await expect(sheet.getByLabel('What')).toHaveValue('Lunch with the grandkids');
   await expect(sheet.getByLabel('Amount')).toBeFocused();
+  // "lunch" names a category in the keyword map: it is picked already.
+  await expect(sheet.getByRole('radio', { name: 'Dining' })).toHaveAttribute('aria-checked', 'true');
   await sheet.getByLabel('Amount').fill('34.50');
-  await sheet.getByRole('radio', { name: 'Dining' }).click();
   await snap(page, '07-manual-form');
   await sheet.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(sheet).toBeHidden();
   const today = await listEntries(page, '2026-10-05', '2026-10-05');
   expect(today.find((e) => e.description === 'Lunch with the grandkids')).toMatchObject({ amount_cents: 3450, category_name: 'Dining', source: 'text' });
   expect(today.find((e) => e.description === 'Groceries, Coop')).toMatchObject({ amount_cents: 2340, category_name: 'Groceries' });
+  // A question needs the AI: the chat says how to add a key, and the line waits in the composer.
+  await composer(page).fill('how much on coffee this month?');
+  await composer(page).press('Enter');
+  await expect(page).toHaveURL(/\/chat$/);
+  await expect(page.locator('.chat-nokey')).toBeVisible();
+  await page.goBack();
+  await expect(composer(page)).toHaveValue('how much on coffee this month?');
+  await composer(page).fill('');
   // Nothing of this went to an AI.
   expect(gemini.requests).toHaveLength(0);
 
@@ -213,18 +217,25 @@ test('with a key, simple lines skip the AI (also offline); anything richer still
   await context.setOffline(false);
   expect(gemini.generateCalls).toBe(0);
 
+  // A simple line whose category nothing knows ("Manor 45") still goes to the AI, which knows more names.
+  await composer(page).fill('Manor 45');
+  await composer(page).press('Enter');
+  await expect(sheet.getByText('Parsed by AI')).toBeVisible();
+  expect(gemini.generateCalls).toBe(1);
+  await page.keyboard.press('Escape');
+
   // A line with more to it goes to the AI as before.
   await composer(page).fill('Dinner at Bains des Pâquis with Léa, 42 francs, we split it');
   await composer(page).press('Enter');
   await expect(sheet.getByText('Parsed by AI')).toBeVisible();
-  expect(gemini.generateCalls).toBe(1);
+  expect(gemini.generateCalls).toBe(2);
 });
 
 test('French: examples and an instant line read in French', async ({ page }) => {
   await prepare(page);
   await signUp(page, { language: 'fr', settings: { setup_complete: true, language: 'fr', currency: 'CHF', budget_cents: 200_000 } });
   await page.goto('/');
-  await expect(page.getByText('Rien de noté pour l’instant. Tapez une ligne, ou essayez :')).toBeVisible();
+  await expect(page.getByText('Rien de noté. Tapez une ligne, ou essayez :')).toBeVisible();
   const examples = page.getByRole('group', { name: 'Exemples à essayer' });
   await expect(examples.getByRole('button')).toHaveText(['Café 4.50', 'Courses 23,40 chez Coop', 'Tram 3.60']);
   await snap(page, '13-fr-home-empty');
