@@ -162,6 +162,27 @@ export async function deletePayment(entry: Entry): Promise<() => Promise<void>> 
   };
 }
 
+/**
+ * Undo for bill payments deleted together (Transactions' selection), with each bill's next_due from
+ * before the delete: oldest first, a payment whose bill stepped back pays that occurrence again; any
+ * other comes back as a plain entry, as deletePayment's undo does.
+ */
+export async function restorePayments(payments: readonly Entry[], dueBefore: ReadonlyMap<string, string>): Promise<void> {
+  await syncBills();
+  const oldestFirst = [...payments].sort((a, b) => (a.occurred_at < b.occurred_at ? -1 : a.occurred_at > b.occurred_at ? 1 : a.created_at - b.created_at));
+  for (const entry of oldestFirst) {
+    const bill = bills.value.find((b) => b.id === entry.bill_id);
+    const before = entry.bill_id ? dueBefore.get(entry.bill_id) : undefined;
+    if (bill && before && bill.next_due < before) {
+      const res = await api.payBill(bill.id, { due: bill.next_due, occurred_at: entry.occurred_at }).catch(afterConflict);
+      putBill(res.bill);
+      addEntries([res.entry], { fresh: true });
+    } else {
+      addEntries((await api.createEntries([recreate(entry)])).entries, { fresh: true });
+    }
+  }
+}
+
 /** The same entry, as new (the bill link stays with the bill). */
 export function recreate(e: Entry): NewEntry {
   return { amount_cents: e.amount_cents, currency: e.currency, description: e.description, category_id: e.category_id, occurred_at: e.occurred_at, note: e.note, source: e.source, fixed: e.fixed };

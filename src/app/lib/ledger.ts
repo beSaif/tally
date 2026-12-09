@@ -174,6 +174,16 @@ export function removeEntry(id: string): void {
   months.value = withoutId(months.value, id);
 }
 
+/** After a bulk change: each entry where it belongs now. */
+export function replaceEntries(entries: readonly Entry[]): void {
+  if (entries.length) place(entries);
+}
+
+export function removeEntries(ids: readonly string[]): void {
+  const gone = new Set(ids);
+  months.value = months.value.map((b) => (b.entries.some((e) => gone.has(e.id)) ? { ...b, entries: b.entries.filter((e) => !gone.has(e.id)) } : b));
+}
+
 export function findEntry(id: string): Entry | undefined {
   for (const b of months.value) {
     const e = b.entries.find((x) => x.id === id);

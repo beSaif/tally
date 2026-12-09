@@ -1,0 +1,458 @@
+/*
+ * Transactions as a review tool (components/Review.tsx): the search line and filters, picking
+ * entries and the bar that acts on them, on the phone (Ledger) and in the desktop shell. Also the
+ * print rules that keep the shell out of a saved report.
+ */
+
+/* ---------- search line + filters ---------- */
+.tx-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ledger-search {
+  margin-top: 10px;
+}
+.tx-search .tx-filter {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--well);
+  color: var(--ink);
+  font-size: 16px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.tx-search .tx-filter::placeholder {
+  color: var(--faint);
+}
+.tx-search .tx-filter:focus,
+.tx-search .tx-filter:focus-visible {
+  outline: none;
+  border-color: var(--ink);
+}
+.tx-filters-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 42px;
+  padding: 0 14px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface2);
+  color: var(--ink2);
+  font-size: 14px;
+  font-weight: 500;
+}
+.tx-filters-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.tx-filters-btn.on {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.tx-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 11px;
+  font-weight: 600;
+  font-feature-settings: 'tnum' 1;
+}
+
+.tx-active {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.tx-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+.tx-pill-label {
+  padding: 0 4px 0 12px;
+  height: 100%;
+  color: inherit;
+  white-space: nowrap;
+}
+.tx-pill-x {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 100%;
+  padding-right: 4px;
+  color: inherit;
+  opacity: 0.7;
+}
+.tx-pill-x:hover {
+  opacity: 1;
+}
+.tx-pill-x svg {
+  width: 14px;
+  height: 14px;
+}
+.tx-clear {
+  margin-left: 4px;
+  font-size: 13px;
+  color: var(--mute);
+}
+
+.tx-countline {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 14px;
+  white-space: nowrap;
+}
+.tx-countline .tx-count {
+  font-size: 12px;
+  color: var(--mute);
+  font-feature-settings: 'tnum' 1;
+}
+.tx-export {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ledger-count {
+  margin-top: 14px;
+  padding: 0 4px;
+}
+.ledger-count .tx-countline {
+  display: flex;
+  justify-content: space-between;
+}
+
+/* ---------- filter sheet ---------- */
+.tx-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin-top: 14px;
+}
+.tx-sheet-body h3 {
+  margin: 0 0 10px;
+}
+.tx-sheet-body .pill {
+  font-size: 13.5px;
+  padding: 6px 12px;
+}
+.tx-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+.tx-sheet-body section > .tx-pair:first-of-type {
+  margin-top: 0;
+}
+.tx-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tx-field .lbl {
+  font-size: 12px;
+}
+.tx-field input {
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-field);
+  background: var(--well);
+  color: var(--ink);
+  font-size: 16px;
+  font-feature-settings: 'tnum' 1;
+  min-width: 0;
+  width: 100%;
+}
+.tx-field input:focus {
+  outline: none;
+  border-color: var(--ink);
+}
+.tx-move {
+  gap: 8px;
+  margin-top: 12px;
+}
+.tx-move .pill {
+  font-size: 14px;
+  padding: 8px 14px;
+}
+
+/* ---------- picking rows ---------- */
+.entries li.selectable {
+  grid-template-columns: 22px 40px 1fr auto;
+}
+.entries .pick {
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--edge);
+  border-radius: 6px;
+  background: var(--surface);
+  cursor: pointer;
+  transition: opacity 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+}
+.entries .pick svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--on-ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+.entries li.picked .pick {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.entries li.picked .pick svg {
+  opacity: 1;
+}
+.entries li.picked {
+  background: var(--surface2);
+}
+/* Before anything is picked the desktop shows a box only where the pointer or focus is. */
+.entries li.boxes-hover .pick {
+  opacity: 0;
+}
+.entries li.boxes-hover:hover .pick,
+.entries li.boxes-hover:focus-within .pick,
+.entries li.boxes-hover .pick:focus-visible {
+  opacity: 1;
+}
+/* On the phone the box only takes room while picking. */
+.ledger:not(.picking) .entries li.selectable {
+  grid-template-columns: 40px 1fr auto;
+}
+.ledger:not(.picking) .entries .pick {
+  display: none;
+}
+.ledger.picking .entries li.row-btn {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.ledger .entries li.selectable {
+  -webkit-touch-callout: none;
+}
+
+/* ---------- the bar over picked entries ---------- */
+.bulkbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 12px 12px 14px;
+  border-radius: var(--r-box);
+  background: var(--ink);
+  color: var(--on-ink);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+}
+.bulk-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 14px;
+}
+.bulkbar .bulk-x {
+  color: inherit;
+  opacity: 0.75;
+  margin: -4px 0 -4px -4px;
+  border-radius: 999px;
+}
+.bulkbar .bulk-x:hover {
+  opacity: 1;
+}
+.bulk-n {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.bulk-sum {
+  font-size: 12.5px;
+  opacity: 0.7;
+  font-feature-settings: 'tnum' 1;
+  white-space: nowrap;
+}
+.bulkbar .bulk-all {
+  margin-left: auto;
+  color: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.bulk-actions {
+  display: flex;
+  gap: 8px;
+}
+.bulk-btn {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.bulk-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+}
+.bulk-btn.icon {
+  flex: 0 0 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.bulk-btn svg {
+  width: 18px;
+  height: 18px;
+}
+.bulk-btn:disabled {
+  opacity: 0.4;
+}
+@media (prefers-color-scheme: dark) {
+  .bulk-btn {
+    border-color: rgba(0, 0, 0, 0.14);
+    background: rgba(0, 0, 0, 0.06);
+  }
+  .bulk-btn:hover:not(:disabled) {
+    background: rgba(0, 0, 0, 0.12);
+  }
+}
+
+/* Phone: the bar takes the composer's place, above the tab bar; the list's end stays clear of it. */
+.screen--list.ledger.picking {
+  padding-bottom: calc(150px + var(--safe-b));
+}
+.has-tabbar .screen--list.ledger.picking {
+  padding-bottom: calc(150px + var(--tab-h) + var(--safe-b));
+}
+.ledger .bulkbar {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + var(--safe-b));
+  max-width: calc(var(--col) - 24px);
+  margin: 0 auto;
+  z-index: 20;
+}
+.has-tabbar .ledger .bulkbar {
+  bottom: calc(var(--tab-h) + 6px + var(--safe-b));
+}
+
+/* Desktop: one line, floating at the foot of the list. */
+@media (min-width: 1024px) {
+  .shell .tx-toolbar .tx-search {
+    flex: 1;
+    max-width: 560px;
+  }
+  .shell .tx-search .tx-filter {
+    max-width: none;
+    height: 40px;
+    font-size: 14px;
+  }
+  .shell .tx-filters-btn {
+    height: 40px;
+  }
+  .shell .tx-active {
+    margin-top: -6px;
+  }
+  .shell .tx-month .entries li.selectable {
+    grid-template-columns: 22px 44px 1fr auto;
+  }
+  .shell .bulkbar {
+    position: sticky;
+    bottom: 20px;
+    z-index: 15;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 8px 8px 8px 14px;
+    border-radius: 999px;
+    animation: bulk-in 0.16s ease-out;
+  }
+  .shell .bulk-info {
+    flex: 1;
+  }
+  .shell .bulkbar .bulk-all {
+    margin-left: 6px;
+  }
+  .shell .bulk-actions {
+    flex: 0 0 auto;
+  }
+  .shell .bulk-btn {
+    flex: 0 0 auto;
+    height: 36px;
+  }
+  .shell .bulk-btn.icon {
+    flex-basis: 36px;
+    width: 36px;
+  }
+}
+@keyframes bulk-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell .bulkbar {
+    animation: none;
+  }
+}
+
+/* ---------- print: a saved report is the report, without the app around it ---------- */
+@media print {
+  .sidebar,
+  .tabbar,
+  .composer,
+  .toast-region,
+  .bulkbar {
+    display: none !important;
+  }
+  .shell {
+    display: block !important;
+  }
+  .shell-main > .screen {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+}

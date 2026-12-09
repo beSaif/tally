@@ -1,8 +1,25 @@
+import { useRef } from 'preact/hooks';
 import type { Entry } from '@shared/api';
 import { formatAmount } from '@shared/money';
 import { lang, t } from '../i18n';
 import { dayLabel, groupByDay, timeOf } from '../lib/format';
 import { RepeatMark } from './BillBits';
+
+/**
+ * Picking entries (Transactions): a checkbox on each row. `boxes: 'hover'` shows them on hover or
+ * focus only (desktop with nothing picked yet). `tap: 'toggle'` makes a tap on the row pick it
+ * (phone select mode); otherwise the row opens and only the box or a Shift-click picks.
+ * `onLongPress` starts picking from a held row (phone).
+ */
+export interface Selection {
+  selected: ReadonlySet<string>;
+  boxes: 'hover' | 'always';
+  tap: 'open' | 'toggle';
+  onToggle: (entry: Entry, range: boolean) => void;
+  onLongPress?: (entry: Entry) => void;
+}
+
+const LONG_PRESS_MS = 500;
 
 interface Props {
   entries: readonly Entry[];
@@ -14,10 +31,11 @@ interface Props {
   showCategory?: boolean;
   /** The whole list when only some of it is shown (the latest few): each day's total counts all of that day. */
   totalsFrom?: readonly Entry[];
+  selection?: Selection;
 }
 
 /** Day groups (TODAY / YESTERDAY / SUN 04) with their totals, newest first (design A.1). */
-export default function EntryList({ entries, today, currency, fresh, onOpen, showCategory = true, totalsFrom }: Props) {
+export default function EntryList({ entries, today, currency, fresh, onOpen, showCategory = true, totalsFrom, selection }: Props) {
   const language = lang.value;
   const totals = totalsFrom ? new Map(groupByDay(totalsFrom).map((g) => [g.day, g.totalCents])) : null;
   return (
@@ -30,7 +48,7 @@ export default function EntryList({ entries, today, currency, fresh, onOpen, sho
           </h3>
           <ul class="entries">
             {g.entries.map((e) => (
-              <EntryRow key={e.id} entry={e} currency={currency} fresh={fresh.has(e.id)} onOpen={onOpen} showCategory={showCategory} />
+              <EntryRow key={e.id} entry={e} currency={currency} fresh={fresh.has(e.id)} onOpen={onOpen} showCategory={showCategory} selection={selection} />
             ))}
           </ul>
         </section>
@@ -39,29 +57,103 @@ export default function EntryList({ entries, today, currency, fresh, onOpen, sho
   );
 }
 
-function EntryRow({ entry, currency, fresh, onOpen, showCategory }: { entry: Entry; currency: string; fresh: boolean; onOpen: (e: Entry) => void; showCategory: boolean }) {
+function EntryRow({ entry, currency, fresh, onOpen, showCategory, selection }: { entry: Entry; currency: string; fresh: boolean; onOpen: (e: Entry) => void; showCategory: boolean; selection?: Selection }) {
   const category = entry.category_name ?? t('common.other');
+  const picked = selection?.selected.has(entry.id) ?? false;
+  const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number; fired: boolean } | null>(null);
+  const endPress = () => {
+    if (press.current) clearTimeout(press.current.timer);
+  };
+  const activate = (shift: boolean) => {
+    if (selection && (selection.tap === 'toggle' || (shift && selection.selected.size > 0))) selection.onToggle(entry, shift);
+    else onOpen(entry);
+  };
+  const longPress = selection?.onLongPress;
+  const cls = ['row-btn', fresh ? 'fresh' : '', selection ? `selectable boxes-${selection.boxes}` : '', picked ? 'picked' : ''].filter(Boolean).join(' ');
   return (
     <li
-      class={`row-btn${fresh ? ' fresh' : ''}`}
+      class={cls}
       role="button"
       tabIndex={0}
       data-entry={entry.id}
-      onClick={() => onOpen(entry)}
+      aria-pressed={selection?.tap === 'toggle' ? picked : undefined}
+      onClick={(e) => {
+        if (press.current?.fired) {
+          press.current = null;
+          return;
+        }
+        if (e.shiftKey) e.preventDefault();
+        activate(e.shiftKey);
+      }}
+      onMouseDown={(e) => {
+        // Shift-click picks a range: keep the browser from selecting text on the way.
+        if (e.shiftKey && selection) e.preventDefault();
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          onOpen(entry);
+          activate(e.shiftKey);
         }
       }}
+      onPointerDown={
+        longPress
+          ? (e) => {
+              if (e.pointerType === 'mouse') return;
+              endPress();
+              const at = { x: e.clientX, y: e.clientY, fired: false, timer: setTimeout(() => {
+                at.fired = true;
+                navigator.vibrate?.(10);
+                longPress(entry);
+              }, LONG_PRESS_MS) };
+              press.current = at;
+            }
+          : undefined
+      }
+      onPointerMove={
+        longPress
+          ? (e) => {
+              const p = press.current;
+              if (p && !p.fired && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) endPress();
+            }
+          : undefined
+      }
+      onPointerUp={longPress ? endPress : undefined}
+      onPointerCancel={longPress ? endPress : undefined}
+      onContextMenu={longPress ? (e) => e.preventDefault() : undefined}
     >
+      {selection ? (
+        <span
+          class="pick"
+          role="checkbox"
+          aria-checked={picked}
+          aria-label={t('tx.selectEntry', { name: entry.description })}
+          tabIndex={selection.tap === 'toggle' ? -1 : 0}
+          onClick={(e) => {
+            e.stopPropagation();
+            selection.onToggle(entry, e.shiftKey);
+          }}
+          onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              e.stopPropagation();
+              selection.onToggle(entry, e.shiftKey);
+            }
+          }}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
+          </svg>
+        </span>
+      ) : null}
       <span class="t">{timeOf(entry.occurred_at)}</span>
       <span>
         <span class="n">{entry.description}</span>
-        {showCategory || entry.bill_id ? (
+        {showCategory || entry.bill_id || (selection && entry.fixed) ? (
           <span class="c">
             {entry.bill_id ? <RepeatMark /> : null}
             {showCategory ? category : t('bills.fromBill')}
+            {selection && entry.fixed && !entry.bill_id ? ` · ${t('entry.fixed')}` : null}
           </span>
         ) : null}
       </span>

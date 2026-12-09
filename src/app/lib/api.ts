@@ -16,8 +16,11 @@ import type {
   Category,
   CategoryPatch,
   DeleteAccountInput,
+  EntriesBulkInput,
+  EntriesBulkResult,
   Entry,
   EntryPatch,
+  EntrySearchResult,
   Memory,
   MemoryInput,
   MonthsSummary,
@@ -33,6 +36,7 @@ import type {
   SettingsInput,
   Summary,
 } from '@shared/api';
+import type { EntrySearchParams } from '@shared/search';
 
 export type ApiErrorCode = ErrorCode | 'offline' | 'http';
 
@@ -151,6 +155,8 @@ export const api = {
   createEntries: (entries: NewEntry[]) => request<{ entries: Entry[] }>('POST', '/entries', { entries }),
   patchEntry: (id: string, patch: EntryPatch) => request<{ entry: Entry }>('PATCH', `/entries/${encodeURIComponent(id)}`, patch),
   deleteEntry: (id: string) => request<void>('DELETE', `/entries/${encodeURIComponent(id)}`),
+  searchEntries: (params: EntrySearchParams, opts?: RequestOptions) => request<EntrySearchResult>('GET', `/entries/search${q({ ...params })}`, undefined, opts),
+  bulkEntries: (body: EntriesBulkInput) => request<EntriesBulkResult>('POST', '/entries/bulk', body),
 
   // ---- bills ----
   bills: () => request<{ bills: Bill[] }>('GET', '/bills'),
@@ -168,6 +174,8 @@ export const api = {
   summary: (query: SummaryQuery, opts?: RequestOptions) => request<Summary>('GET', `/summary${q({ ...query })}`, undefined, opts),
   summaryMonths: (from: string, to: string, opts?: RequestOptions) => request<MonthsSummary>('GET', `/summary/months${q({ from, to })}`, undefined, opts),
   exportUrl: (from: string, to: string) => `/api/export.csv${q({ from, to })}`,
+  /** Exactly what a Transactions filter finds (`q` is always sent, so the Worker reads it as a filter). */
+  exportFilteredUrl: (params: EntrySearchParams) => `/api/export.csv${q({ ...params, q: params.q ?? '' })}`,
 
   // ---- Apple Pay payments ----
   payments: (opts?: RequestOptions) => request<{ payments: Payment[] }>('GET', '/payments', undefined, opts),
