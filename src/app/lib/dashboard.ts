@@ -66,3 +66,21 @@ export function upcomingBills(bills: readonly Bill[], today: string, n: number):
 export function dayAt(from: string, index: number): string {
   return addDays(from, index);
 }
+
+/**
+ * Spreads labels stacked in one column (the chart's end labels) so none sit closer than `gap`:
+ * each keeps its order and moves as little as it can, staying within [min, max]. Returns the new
+ * positions in the order given.
+ */
+export function spreadLabels(ys: readonly number[], gap: number, min: number, max: number): number[] {
+  const order = ys.map((y, i) => ({ y: Math.min(max, Math.max(min, y)), i })).sort((a, b) => a.y - b.y || a.i - b.i);
+  // Push down whatever is too close to the one above it, then pull everything back above the floor.
+  for (let k = 1; k < order.length; k++) order[k]!.y = Math.max(order[k]!.y, order[k - 1]!.y + gap);
+  for (let k = order.length - 1; k >= 0; k--) {
+    const limit = k === order.length - 1 ? max : order[k + 1]!.y - gap;
+    order[k]!.y = Math.max(min, Math.min(order[k]!.y, limit));
+  }
+  const out = new Array<number>(ys.length);
+  for (const o of order) out[o.i] = o.y;
+  return out;
+}

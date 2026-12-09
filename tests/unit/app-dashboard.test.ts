@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Bill } from '@shared/api';
-import { cumulative, dayAt, niceTicks, projectMonth, upcomingBills } from '@app/lib/dashboard';
+import { cumulative, dayAt, niceTicks, projectMonth, spreadLabels, upcomingBills } from '@app/lib/dashboard';
 
 const oct = { from: '2026-10-01', to: '2026-10-31' };
 
@@ -83,5 +83,20 @@ describe('upcomingBills', () => {
 describe('dayAt', () => {
   it('offsets a day', () => {
     expect(dayAt('2026-10-30', 2)).toBe('2026-11-01');
+  });
+});
+
+describe('spreadLabels', () => {
+  it('leaves labels far enough apart where they are', () => {
+    expect(spreadLabels([20, 60, 120], 13, 0, 240)).toEqual([20, 60, 120]);
+  });
+  it('pushes the lower of two colliding labels down, keeping their order', () => {
+    // "Budget pace" at 100 and "September" at 103: no more "Sedgembpace".
+    expect(spreadLabels([103, 100], 13, 0, 240)).toEqual([113, 100]);
+    expect(spreadLabels([100, 100, 100], 13, 0, 240)).toEqual([100, 113, 126]);
+  });
+  it('stays inside the plot, moving the stack up from the floor', () => {
+    expect(spreadLabels([235, 238], 13, 0, 240)).toEqual([227, 240]);
+    expect(spreadLabels([-5, 2], 13, 8, 240)).toEqual([8, 21]);
   });
 });
