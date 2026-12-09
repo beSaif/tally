@@ -1,5 +1,6 @@
 import type { Entry } from '@shared/api';
 import { formatAmount } from '@shared/money';
+import { isOpenShare } from '@shared/split';
 import { lang, t } from '../i18n';
 import { dayLabel, groupByDay, timeOf } from '../lib/format';
 import { RepeatMark } from './BillBits';
@@ -62,6 +63,7 @@ function EntryRow({ entry, currency, fresh, onOpen, showCategory }: { entry: Ent
           <span class="c">
             {entry.bill_id ? <RepeatMark /> : null}
             {showCategory ? category : t('bills.fromBill')}
+            {isOpenShare(entry) ? ` · ${t('split.entryRow', { name: entry.split_with ?? '', amount: formatAmount(entry.owed_cents ?? 0) })}` : ''}
           </span>
         ) : null}
       </span>

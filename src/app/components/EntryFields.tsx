@@ -5,8 +5,10 @@
 import { useId } from 'preact/hooks';
 import type { BillMode, Cadence } from '@shared/api';
 import { formatAmount, parseAmount } from '@shared/money';
+import { nameKey } from '@shared/split';
 import { lang, t } from '../i18n';
 import { cadenceLabel, dayOf, todayLocal, weekdayDayMonth, whenLabel } from '../lib/format';
+import { halfSplit, owedSplit, recentNames, toggleSplit, type SplitDraft } from '../lib/shared-costs';
 import { categories } from '../lib/store';
 import { CadenceChips, RepeatMark } from './BillBits';
 import { Toggle } from './Controls';
@@ -23,6 +25,8 @@ export interface EntryDraft {
   mode?: BillMode;
   /** Edit sheet only: kept out of weekly spending as a fixed cost (undefined: not offered, as for a bill's payment). */
   fixed?: boolean;
+  /** Shared with someone who owes the rest (undefined: not offered). `amount` is the person's share. */
+  split?: SplitDraft;
 }
 
 export type DraftPatch = Partial<EntryDraft>;
@@ -31,7 +35,7 @@ function categoryName(id: string | null): string {
   return (id && categories.value.find((c) => c.id === id)?.name) || t('common.other');
 }
 
-export function EntryReadout({ draft, today }: { draft: EntryDraft; today: string }) {
+export function EntryReadout({ draft, today, onSplit }: { draft: EntryDraft; today: string; onSplit?: (on: boolean) => void }) {
   const cents = parseAmount(draft.amount) ?? 0;
   return (
     <div class="kv">
@@ -65,8 +69,25 @@ export function EntryReadout({ draft, today }: { draft: EntryDraft; today: strin
           <div class="mute">{draft.note}</div>
         </>
       ) : null}
+      {draft.split && !draft.repeat && (draft.split.on || onSplit) ? (
+        <>
+          <div>{t('split.label')}</div>
+          <div class="split-read">
+            {draft.split.on ? <SplitLine amount={draft.amount} split={draft.split} /> : null}
+            {onSplit ? <Toggle checked={draft.split.on} label={t('split.label')} onChange={onSplit} /> : null}
+          </div>
+        </>
+      ) : null}
     </div>
   );
+}
+
+/** "You 46.00 · Marc owes 46.00": the two shares. */
+export function SplitLine({ amount, split }: { amount: string; split: SplitDraft }) {
+  const mine = formatAmount(parseAmount(amount) ?? 0);
+  const owed = formatAmount(parseAmount(split.owed) ?? 0);
+  const name = split.name.trim();
+  return <span class="split-line">{name ? t('split.line', { mine, name, owed }) : t('split.lineNobody', { mine, owed })}</span>;
 }
 
 export function EntryFields({ draft, onChange, autoFocus }: { draft: EntryDraft; onChange: (p: DraftPatch) => void; autoFocus?: boolean }) {
@@ -123,8 +144,77 @@ export function EntryFields({ draft, onChange, autoFocus }: { draft: EntryDraft;
       <div>
         <input id={`${id}-n`} type="text" autocomplete="off" maxLength={500} placeholder={t('capture.optional')} value={draft.note} onInput={(e) => onChange({ note: e.currentTarget.value })} />
       </div>
+      {draft.split && !draft.repeat ? <SplitField draft={draft} split={draft.split} onChange={onChange} /> : null}
       {draft.fixed !== undefined ? <FixedField draft={draft} onChange={onChange} /> : null}
     </div>
+  );
+}
+
+/**
+ * The Split control: who owes the person (recent names as chips) and how much, half each or an
+ * amount typed. The amount above stays the person's own share; the line under it adds up both.
+ */
+function SplitField({ draft, split, onChange }: { draft: EntryDraft; split: SplitDraft; onChange: (p: DraftPatch) => void }) {
+  const id = useId();
+  // The other people shared with lately; the one already named needs no chip.
+  const names = recentNames().filter((n) => nameKey(n) !== nameKey(split.name));
+  const owedBad = split.mode === 'custom' && (parseAmount(split.owed) ?? 0) <= 0;
+  return (
+    <>
+      <div id={`${id}-s`}>{t('split.label')}</div>
+      <div class="split-field">
+        <div class="split-top">
+          <Toggle checked={split.on} label={t('split.label')} onChange={(on) => onChange(toggleSplit(draft.amount, split, on))} />
+          {split.on ? <SplitLine amount={draft.amount} split={split} /> : <span class="note">{t('split.hint')}</span>}
+        </div>
+        {split.on ? (
+          <>
+            <input
+              class="split-name"
+              type="text"
+              autocomplete="off"
+              maxLength={40}
+              aria-label={t('split.who')}
+              placeholder={t('split.who')}
+              value={split.name}
+              onInput={(e) => onChange({ split: { ...split, name: e.currentTarget.value } })}
+            />
+            {names.length > 0 ? (
+              <div class="chips split-names">
+                {names.map((n) => (
+                  <button key={n} type="button" class="pill" onClick={() => onChange({ split: { ...split, name: n } })}>
+                    {n}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <div class="chips" role="radiogroup" aria-labelledby={`${id}-s`}>
+              <button type="button" role="radio" aria-checked={split.mode === 'half'} class={`pill${split.mode === 'half' ? ' on' : ''}`} onClick={() => onChange(halfSplit(draft.amount, split))}>
+                ½ · {t('split.half')}
+              </button>
+              <button type="button" role="radio" aria-checked={split.mode === 'custom'} class={`pill${split.mode === 'custom' ? ' on' : ''}`} onClick={() => onChange({ split: { ...split, mode: 'custom' } })}>
+                {t('split.custom')}
+              </button>
+            </div>
+            {split.mode === 'custom' ? (
+              <label class="split-owed">
+                <span>{split.name.trim() ? t('split.owes', { name: split.name.trim() }) : t('split.someone')}</span>
+                <input
+                  class={`mono${owedBad ? ' bad' : ''}`}
+                  inputMode="decimal"
+                  autocomplete="off"
+                  aria-invalid={owedBad}
+                  value={split.owed}
+                  style={{ width: `calc(${Math.max(4, split.owed.length)}ch + 2px)` }}
+                  onInput={(e) => onChange(owedSplit(draft.amount, split, e.currentTarget.value))}
+                />
+                <span class="cur">{draft.currency}</span>
+              </label>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+    </>
   );
 }
 

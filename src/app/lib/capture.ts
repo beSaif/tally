@@ -18,6 +18,7 @@ import { createBill, nextLabel } from './bills';
 import { amountInputValue, todayLocal } from './format';
 import { addEntries } from './ledger';
 import { clearPayment, paymentText, type PaymentCapture } from './payments';
+import { loadBalances, splitDraftOf, splitFields, splitProblem, type SplitDraft } from './shared-costs';
 import { showToast } from './toast';
 import { aiKeys, categoryIdFor, categoryNames, currency, resolveModel } from './store';
 import { lang, t, type TKey } from '../i18n';
@@ -48,6 +49,8 @@ export interface Draft {
   repeat: Cadence | null;
   /** For a bill: logged by itself when due, or asked about first. */
   mode: BillMode;
+  /** Shared with someone who owes the rest; `amount` is then only the person's share. */
+  split: SplitDraft;
 }
 
 export type CaptureErrorCode = AiErrorCode | 'mic' | 'micDenied' | 'tooShort';
@@ -219,6 +222,7 @@ function toDraft(p: ParsedEntry): Draft {
     checked: true,
     repeat: p.repeat,
     mode: 'auto',
+    split: splitDraftOf(p.amount_cents, p.split_with, p.owed_cents),
   };
 }
 
@@ -368,7 +372,8 @@ function draftProblem(d: Draft): TKey | null {
   if (cents === null || cents > 1_000_000_000) return 'capture.invalidAmount';
   if (!d.description.trim()) return 'capture.invalidWhat';
   if (!isValidMinute(d.occurredAt)) return 'capture.invalidWhen';
-  return null;
+  // A bill is never split (the control is not offered for one).
+  return d.repeat ? null : splitProblem(d.split);
 }
 
 export async function saveCapture(): Promise<boolean> {
@@ -405,8 +410,10 @@ export async function saveCapture(): Promise<boolean> {
         note: d.note.trim() || null,
         source,
         raw_input: rawInput,
+        ...splitFields(d.split),
       }));
       const res = await api.createEntries(entries);
+      if (plain.some((d) => d.split.on)) void loadBalances();
       addEntries(res.entries, { fresh: true });
       for (const d of plain) saved.add(d.key);
     }

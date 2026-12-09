@@ -33,6 +33,7 @@ import EntrySheet from '../components/EntrySheet';
 import Hero from '../components/Hero';
 import HomeBills from '../components/HomeBills';
 import HomePayments, { usePaymentLink } from '../components/HomePayments';
+import SharedBalances from '../components/SharedBalances';
 import SpendChart from '../components/SpendChart';
 import { BudgetPrompt, WeekBottles, WeekPending } from '../components/WeekHero';
 
@@ -135,6 +136,7 @@ export default function Dashboard() {
       <section class={`card dash-hero${hasBudget ? ' dash-week' : ''}`}>
         <div class="dash-hero-main">
           <Hero totalCents={total} fixedCents={fixedCents(entries, categories.value)} budgetCents={hasBudget ? budgetCents : null} currency={currency.value} today={today} />
+          <SharedBalances />
           {hasBudget ? null : <BudgetPrompt />}
         </div>
         {hasBudget ? (

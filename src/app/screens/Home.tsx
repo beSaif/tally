@@ -27,6 +27,7 @@ import EntrySheet from '../components/EntrySheet';
 import Hero from '../components/Hero';
 import HomeBills from '../components/HomeBills';
 import HomePayments, { usePaymentLink } from '../components/HomePayments';
+import SharedBalances from '../components/SharedBalances';
 import { BudgetPrompt, WeekBottles, WeekPending } from '../components/WeekHero';
 
 /** Entries shown on Home; the rest are on /transactions. */
@@ -81,6 +82,7 @@ export default function Home() {
       <AppTopline />
 
       <Hero totalCents={total} fixedCents={fixedCents(entries, categories.value)} budgetCents={hasBudget ? budget : null} currency={currency.value} today={today} />
+      <SharedBalances />
       {hasBudget ? (
         a ? (
           <WeekBottles a={a} onExplain={() => setExplaining(true)} />

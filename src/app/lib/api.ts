@@ -31,6 +31,8 @@ import type {
   ResolvedLanguage,
   Settings,
   SettingsInput,
+  SettleInput,
+  SharedBalance,
   Summary,
 } from '@shared/api';
 
@@ -151,6 +153,10 @@ export const api = {
   createEntries: (entries: NewEntry[]) => request<{ entries: Entry[] }>('POST', '/entries', { entries }),
   patchEntry: (id: string, patch: EntryPatch) => request<{ entry: Entry }>('PATCH', `/entries/${encodeURIComponent(id)}`, patch),
   deleteEntry: (id: string) => request<void>('DELETE', `/entries/${encodeURIComponent(id)}`),
+
+  // ---- shared costs ----
+  shared: () => request<{ balances: SharedBalance[] }>('GET', '/shared'),
+  settleShared: (body: SettleInput) => request<{ settled: number; settled_at: number }>('POST', '/shared/settle', body),
 
   // ---- bills ----
   bills: () => request<{ bills: Bill[] }>('GET', '/bills'),
