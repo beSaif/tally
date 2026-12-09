@@ -626,7 +626,7 @@ export const en = {
   'setup.softQuota': 'Google is busy right now, but the key looks right. You can continue.',
   'setup.softNetwork': 'Can’t reach the provider. Check your connection, or continue anyway.',
   'setup.softOther': 'The key could not be checked. Retry, or continue anyway.',
-  'home.emptyNoKey': 'Nothing logged yet. Type a line to start, or tap one of these.',
+  'home.emptyNoKey': 'Nothing logged yet. Type a line, or try one:',
   'home.examples': 'Coffee 4.50|Groceries 23.40 at Coop|Tram 3.60',
   'home.examplesLabel': 'Examples to try',
   'composer.placeholderNoKey': 'Coffee 4.50 — just type it',

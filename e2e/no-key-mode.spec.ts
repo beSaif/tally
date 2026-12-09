@@ -88,7 +88,7 @@ test('skip the key: type entries yourself, from example lines to the manual form
 
   // Home without a key: examples to tap, and a hint that does not promise voice.
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByText('Nothing logged yet. Type a line to start, or tap one of these.')).toBeVisible();
+  await expect(page.getByText('Nothing logged yet. Type a line, or try one:')).toBeVisible();
   const examples = page.getByRole('group', { name: 'Examples to try' });
   await expect(examples.getByRole('button')).toHaveText(['Coffee 4.50', 'Groceries 23.40 at Coop', 'Tram 3.60']);
   await expect(composer(page)).toHaveAttribute('placeholder', 'Coffee 4.50 — just type it');
@@ -224,7 +224,7 @@ test('French: examples and an instant line read in French', async ({ page }) => 
   await prepare(page);
   await signUp(page, { language: 'fr', settings: { setup_complete: true, language: 'fr', currency: 'CHF', budget_cents: 200_000 } });
   await page.goto('/');
-  await expect(page.getByText('Rien de noté pour l’instant. Tapez une ligne, ou touchez un exemple.')).toBeVisible();
+  await expect(page.getByText('Rien de noté pour l’instant. Tapez une ligne, ou essayez :')).toBeVisible();
   const examples = page.getByRole('group', { name: 'Exemples à essayer' });
   await expect(examples.getByRole('button')).toHaveText(['Café 4.50', 'Courses 23,40 chez Coop', 'Tram 3.60']);
   await snap(page, '13-fr-home-empty');
@@ -249,7 +249,7 @@ test.describe('desktop', () => {
     await page.getByRole('button', { name: 'Skip for now — type entries yourself' }).click();
     await page.getByLabel('Budget').fill('2000');
     await page.getByRole('button', { name: 'Start logging' }).click();
-    await expect(page.getByText('Nothing logged yet. Type a line to start, or tap one of these.')).toBeVisible();
+    await expect(page.getByText('Nothing logged yet. Type a line, or try one:')).toBeVisible();
     await expect(page.getByRole('group', { name: 'Examples to try' }).getByRole('button')).toHaveCount(3);
     await page.waitForTimeout(500);
     await snap(page, '16-desktop-home-empty');

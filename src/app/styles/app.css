@@ -424,8 +424,8 @@ button.link {
 }
 /* Empty Home: example lines to tap (they fill the composer). */
 .home .empty.home-empty {
-  gap: 14px;
-  padding: 24px 0 12px;
+  gap: 12px;
+  padding: 16px 0 12px;
 }
 .chips.examples {
   justify-content: center;

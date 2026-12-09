@@ -627,7 +627,7 @@ export const fr: Dict = {
   'setup.softQuota': 'Google est occupé, mais la clé semble bonne. Vous pouvez continuer.',
   'setup.softNetwork': 'Impossible de joindre le fournisseur. Vérifiez la connexion, ou continuez quand même.',
   'setup.softOther': 'La clé n’a pas pu être vérifiée. Réessayez, ou continuez quand même.',
-  'home.emptyNoKey': 'Rien de noté pour l’instant. Tapez une ligne, ou touchez un exemple.',
+  'home.emptyNoKey': 'Rien de noté pour l’instant. Tapez une ligne, ou essayez :',
   'home.examples': 'Café 4.50|Courses 23,40 chez Coop|Tram 3.60',
   'home.examplesLabel': 'Exemples à essayer',
   'composer.placeholderNoKey': 'Café 4.50 — tapez-la',
