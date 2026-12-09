@@ -1,5 +1,5 @@
 /**
- * The capture sheet (design A.2 + C.2, spec §3.5): recording → thinking → result (single or
+ * The capture sheet (design A.2 + C.2, spec §3.5): result (single or
  * batch, with edit mode) | nothing parsed | error.
  */
 import { formatAmount, parseAmount } from '@shared/money';
@@ -33,13 +33,12 @@ import Wave from './Wave';
 
 export default function CaptureSheet() {
   const s = capture.value;
-  // A voice note is recorded and worked on inline in the composer (as in chat); the sheet opens
+  // Recording and the working step happen inline in the composer (as in chat); the sheet opens
   // once there is something to confirm.
-  if (s.kind === 'idle' || s.kind === 'recording' || (s.kind === 'thinking' && s.input.mode === 'voice')) return null;
+  if (s.kind === 'idle' || s.kind === 'recording' || s.kind === 'thinking') return null;
   const focusKey = s.kind === 'result' ? `res-${s.editing.length > 0}` : s.kind;
   return (
     <Sheet label={t('capture.sheet')} onClose={closeCapture} focusKey={focusKey} class={`capture ${s.kind}`}>
-      {s.kind === 'thinking' ? <Thinking input={s.input} /> : null}
       {s.kind === 'result' ? <Result state={s} /> : null}
       {s.kind === 'empty' ? <Empty input={s.input} transcript={s.transcript} reply={s.reply} /> : null}
       {s.kind === 'error' ? <Failure input={s.input} code={s.code} /> : null}
@@ -91,26 +90,6 @@ function VoiceHead({ input }: { input: CaptureInput | null }) {
       </div>
       <div class="wave-wrap">
         <Wave values={noteWave(input.wave)} tone="frozen" />
-      </div>
-    </>
-  );
-}
-
-function Thinking({ input }: { input: CaptureInput }) {
-  return (
-    <>
-      <div class="sheet-head">
-        <span class="lbl acc state" role="status">
-          <span class="dot pulse" />
-          {t('capture.thinkingRead')}
-        </span>
-        <CloseButton />
-      </div>
-      <Source input={input} />
-      <div class="skeleton" aria-hidden="true">
-        <i style={{ width: '74%' }} />
-        <i style={{ width: '52%' }} />
-        <i style={{ width: '63%' }} />
       </div>
     </>
   );

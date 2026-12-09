@@ -2,7 +2,8 @@
  * The bottom input bar (spec §3.4, round 02's pill): + for a receipt (camera or library), text
  * (Enter sends), and a mic. Pressing the mic starts listening, and the bar itself turns into a
  * recording strip (as in chat): × drops the note, ■ stops and sends it. Letting go does nothing.
- * While the note is worked on, the strip says so (× cancels); the sheet opens with the result.
+ * While a note, text or photo is worked on, the strip says so (× cancels); the sheet opens with
+ * the result.
  */
 import { useEffect, useRef } from 'preact/hooks';
 import { t } from '../i18n';
@@ -70,12 +71,17 @@ export default function Composer({ placeholder }: { placeholder?: string } = {})
 
   const hasText = text.trim().length > 0;
 
-  if (state.kind === 'thinking' && state.input.mode === 'voice') {
+  if (state.kind === 'thinking') {
+    const input = state.input;
     return (
       <div class="composer">
         <div class="cbox chat-voice" role="status">
-          <span class="chat-voice-dot" aria-hidden="true" />
-          <span class="chat-voice-txt">{t('chat.voice.working')}</span>
+          {input.mode === 'photo' ? (
+            <img class="composer-thumb" src={input.thumbUrl} alt={t('capture.photo')} />
+          ) : (
+            <span class="chat-voice-dot" aria-hidden="true" />
+          )}
+          <span class="chat-voice-txt">{input.mode === 'voice' ? t('chat.voice.working') : t('capture.thinkingRead')}</span>
           <button type="button" class="ibtn ghost" aria-label={t('common.cancel')} onClick={closeCapture}>
             <IconClose />
           </button>

@@ -111,12 +111,15 @@ test('text: thinking, one entry, edit and cancel, save; Escape and the focus tra
   const sheet = sheetOf(page);
   gemini.hold();
   await logText(page, 'Dinner at Bains des Pâquis with Léa, 42 francs, we split it');
-  await expect(sheet.getByText('Reading…')).toBeVisible();
+  const strip = page.locator('.composer .chat-voice');
+  await expect(strip.getByText('Reading…')).toBeVisible();
+  await expect(sheet).toBeHidden();
   await shot(page, 'capture-07-thinking-text');
   // × cancels the request; the typed text stays in the composer.
-  await sheet.getByRole('button', { name: 'Close' }).click();
-  await expect(sheet).toBeHidden();
+  await strip.getByRole('button', { name: 'Cancel' }).click();
+  await expect(strip).toBeHidden();
   gemini.release();
+  await expect(sheet).toBeHidden();
   await expect(composer(page)).toHaveValue('Dinner at Bains des Pâquis with Léa, 42 francs, we split it');
 
   await composer(page).press('Enter');
@@ -235,8 +238,10 @@ test('photo: a receipt picture, thumbnail while reading, then save', async ({ pa
   const sheet = sheetOf(page);
   gemini.hold();
   await page.locator('input[type=file]').setInputFiles(await receiptPicture(page));
-  await expect(sheet.getByText('Reading…')).toBeVisible();
-  await expect(sheet.locator('img.thumb')).toBeVisible();
+  const strip = page.locator('.composer .chat-voice');
+  await expect(strip.getByText('Reading…')).toBeVisible();
+  await expect(strip.locator('img.composer-thumb')).toBeVisible();
+  await expect(sheet).toBeHidden();
   await shot(page, 'capture-13-thinking-photo');
   gemini.release();
   await expect(sheet.getByText('Coop weekly shop')).toBeVisible();
