@@ -289,7 +289,7 @@ test('French: the bill strings and dates', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.bill-card.due')).toContainText('À payer aujourd’hui');
   await expect(page.locator('.bill-card.due')).toContainText('Chaque mois');
-  await page.getByRole('button', { name: 'Factures', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Factures' }).click();
   await expect(page.locator('.month-title')).toHaveText('octobre 2026');
   await shot(page, 'bills-calendar-fr');
 });

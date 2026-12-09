@@ -1,14 +1,14 @@
 /**
  * The bottom tab bar on phones (round 02): Home, Chat, Analytics and Bills, the open one in a soft
- * pill. Going to the tab you just came from is a step back, so the phone's back button and the
- * tabs never disagree. While it is shown, <body> carries `has-tabbar` so the composer, the list's
- * end and the toasts sit above it.
+ * pill. A tab is a plain step forward, so the phone's back button returns to the screen before.
+ * While it is shown, <body> carries `has-tabbar` so the composer, the list's end and the toasts sit
+ * above it.
  */
 import type { ComponentChildren } from 'preact';
 import { useEffect } from 'preact/hooks';
 import { t } from '../i18n';
 import type { Screen } from '../lib/gate';
-import { back, navigate, previousPath } from '../router';
+import { navigate } from '../router';
 import { analyticsUrl } from './AppTopline';
 import { TabAnalytics, TabBills, TabChat, TabHome } from './Icons';
 
@@ -43,9 +43,7 @@ export default function TabBar({ screen }: { screen: Screen }) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    const path = new URL(tab.href, location.origin).pathname;
-    if (previousPath.value === path) back(tab.href);
-    else navigate(tab.href);
+    navigate(tab.href);
   };
 
   return (
