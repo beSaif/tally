@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tally — Design Round 02 (dark, rounded, serif)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
+<style>
+  @font-face { font-family: 'Geist'; src: url('../public/fonts/Geist-Variable.woff2') format('woff2'); font-weight: 100 900; }
+  @font-face { font-family: 'Geist Mono'; src: url('../public/fonts/GeistMono-Variable.woff2') format('woff2'); font-weight: 100 900; }
+
+  /* ---------- round 02 tokens: one set per theme ---------- */
+  .dark {
+    --bg: #1b1b1a; --surface: #252524; --surface2: #2f2f2d; --well: #121211;
+    --ink: #ecebe6; --ink2: #c9c7c0; --mute: #9a9892; --faint: #64625e;
+    --line: #353432; --edge: #4a4946; --acc: #ff5a1f; --acc-soft: rgba(255, 90, 31, .16);
+    --on-ink: #141413; --glass: linear-gradient(180deg, #2b2b2a, #1f1f1e);
+    --glass-edge: rgba(255, 255, 255, .08); --shadow: 0 1px 0 rgba(255,255,255,.05) inset;
+  }
+  .light {
+    --bg: #faf9f5; --surface: #ffffff; --surface2: #f0eee6; --well: #ffffff;
+    --ink: #141413; --ink2: #3d3c38; --mute: #75736c; --faint: #b0aea6;
+    --line: #e8e6dc; --edge: #d6d3c8; --acc: #ff4f00; --acc-soft: rgba(255, 79, 0, .1);
+    --on-ink: #faf9f5; --glass: linear-gradient(180deg, #ffffff, #f3f1ea);
+    --glass-edge: rgba(0, 0, 0, .07); --shadow: 0 1px 2px rgba(0,0,0,.04);
+  }
+  :root {
+    --sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
+    --mono: 'Geist Mono', ui-monospace, monospace;
+    --serif: 'Newsreader', 'Iowan Old Style', Georgia, serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0e0e0d; font-family: var(--sans); padding: 40px; color: #ddd; }
+  .board { display: flex; gap: 40px; flex-wrap: wrap; align-items: flex-start; }
+  .cap { font: 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: #8a8a86; margin-top: 12px; }
+  .tnum { font-feature-settings: 'tnum' 1; }
+
+  /* ---------- phone ---------- */
+  .phone {
+    width: 390px; height: 844px; position: relative; overflow: hidden;
+    background: var(--bg); color: var(--ink); border-radius: 48px;
+    display: flex; flex-direction: column; font-size: 15px; line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+  }
+  .sb { height: 50px; flex: 0 0 50px; display: flex; justify-content: space-between; align-items: center; padding: 8px 32px 0 40px; font-weight: 600; font-size: 16px; }
+  .sb .r { display: flex; gap: 6px; align-items: center; }
+  .sb .bat { font-size: 12px; font-weight: 700; background: var(--ink); color: var(--bg); border-radius: 5px; padding: 1px 5px; }
+
+  .top { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px 0; }
+  .rb {
+    width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--shadow); color: var(--ink);
+  }
+  .rb svg { width: 24px; height: 24px; }
+
+  .scroll { flex: 1; overflow: hidden; padding: 0 20px 190px; }
+
+  /* ---------- home ---------- */
+  .hello { font-family: var(--serif); font-size: 17px; color: var(--mute); margin-top: 18px; }
+  .total { font-family: var(--serif); font-weight: 400; font-size: 60px; letter-spacing: -.02em; line-height: 1; margin-top: 4px; }
+  .total .frac { color: var(--faint); }
+  .total .cur { font-family: var(--sans); font-size: 15px; color: var(--mute); letter-spacing: 0; margin-left: 6px; }
+  .meter { margin-top: 18px; }
+  .meter .row { display: flex; justify-content: space-between; font-size: 13px; color: var(--mute); margin-bottom: 8px; }
+  .meter .row b { color: var(--ink2); font-weight: 500; }
+  .track { height: 6px; border-radius: 6px; background: var(--surface2); overflow: hidden; }
+  .track i { display: block; height: 100%; width: 64%; border-radius: 6px; background: var(--ink); }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 16px; margin-top: 16px; }
+  .card-h { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
+  .card-h h3 { font-size: 14px; font-weight: 500; color: var(--ink2); }
+  .card-h span { font-size: 13px; color: var(--mute); }
+
+  .weeks { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; align-items: end; height: 92px; }
+  .wk { display: flex; flex-direction: column; justify-content: flex-end; height: 100%; gap: 6px; }
+  .bottle { position: relative; border-radius: 10px; background: var(--surface2); overflow: hidden; }
+  .bottle i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--ink); border-radius: 10px; opacity: .9; }
+  .bottle i.over { background: var(--acc); opacity: 1; }
+  .bottle.now { outline: 1.5px solid var(--ink2); outline-offset: 2px; }
+  .wk small { text-align: center; font-size: 11.5px; color: var(--mute); }
+
+  .bill { display: flex; align-items: center; gap: 12px; }
+  .bill .ic { width: 40px; height: 40px; border-radius: 12px; background: var(--acc-soft); color: var(--acc); display: grid; place-items: center; }
+  .bill .ic svg { width: 20px; height: 20px; }
+  .bill .t { flex: 1; }
+  .bill .t b { display: block; font-weight: 500; }
+  .bill .t span { font-size: 13px; color: var(--mute); }
+  .bill .a { font-weight: 500; }
+
+  .sec { display: flex; justify-content: space-between; align-items: baseline; margin: 24px 4px 8px; }
+  .sec h2 { font-family: var(--serif); font-weight: 400; font-size: 22px; }
+  .sec a { font-size: 13.5px; color: var(--mute); text-decoration: none; }
+  .list { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; overflow: hidden; }
+  .list li { list-style: none; display: grid; grid-template-columns: 38px 1fr auto; gap: 12px; align-items: center; padding: 12px 16px; }
+  .list li + li { border-top: 1px solid var(--line); }
+  .list .em { width: 38px; height: 38px; border-radius: 50%; background: var(--surface2); display: grid; place-items: center; font-size: 17px; }
+  .list .n { font-weight: 500; display: block; }
+  .list .c { font-size: 13px; color: var(--mute); }
+  .list .a { font-weight: 500; text-align: right; }
+  .list .a small { display: block; font-size: 12px; color: var(--mute); font-weight: 400; }
+  .list li.fresh .em { box-shadow: 0 0 0 2px var(--acc); }
+
+  /* ---------- chat (empty) ---------- */
+  .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 32px 150px; text-align: center; }
+  .mark { width: 54px; height: 54px; margin-bottom: 22px; }
+  .greet { font-family: var(--serif); font-weight: 400; font-size: 31px; letter-spacing: -.01em; line-height: 1.15; text-wrap: balance; color: var(--ink2); }
+
+  /* ---------- bottom: composer + tab bar ---------- */
+  .dock {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 0 16px 26px;
+    background: linear-gradient(to bottom, transparent, var(--bg) 26%);
+    padding-top: 36px;
+  }
+  .composer {
+    display: flex; align-items: center; gap: 8px; height: 72px; padding: 0 9px;
+    background: var(--well); border: 1.5px solid var(--edge); border-radius: 40px;
+  }
+  .composer .ph { flex: 1; color: var(--mute); font-size: 18px; padding-left: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cb { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; flex: 0 0 52px; background: var(--surface2); color: var(--ink); }
+  .cb svg { width: 24px; height: 24px; }
+  .cb.main { background: var(--ink); color: var(--on-ink); }
+
+  .tabs { display: flex; justify-content: space-around; align-items: center; margin-top: 12px; padding: 0 8px; }
+  .tab { width: 92px; height: 54px; border-radius: 27px; display: grid; place-items: center; color: var(--faint); }
+  .tab svg { width: 26px; height: 26px; }
+  .tab.on { background: var(--surface2); color: var(--ink); }
+</style>
+</head>
+<body>
+
+<template id="ico">
+  <!-- shared icon defs, cloned by the script below -->
+</template>
+
+<div class="board" id="board"></div>
+
+<script>
+const I = {
+  menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7.5h16M4 12h11M4 16.5h7"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4.5 6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3.5V16.5h0a2 2 0 0 1-2-2z"/><path d="M9 10.5h.01M12 10.5h.01M15 10.5h.01" stroke-width="2.4" stroke-linecap="round"/></svg>',
+  hist: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 5v4h4"/><path d="M12 8v4.5l3 2"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3.5 8h3.2l1.6-2.5h7.4L17.3 8h3.2v11h-17z"/><circle cx="12" cy="13" r="3.4"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
+  home: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.5 10.6 12 3.8l8.5 6.8V19a1.5 1.5 0 0 1-1.5 1.5h-4.2v-5.6H9.2v5.6H5A1.5 1.5 0 0 1 3.5 19z"/></svg>',
+  chatF: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-5 3.8V17A2.5 2.5 0 0 1 4 14.5z"/></svg>',
+  bars: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="11" width="4" height="9" rx="1.5"/><rect x="10" y="5" width="4" height="15" rx="1.5"/><rect x="16" y="8.5" width="4" height="11.5" rx="1.5"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 3.5a1 1 0 0 1 2 0V5h6V3.5a1 1 0 0 1 2 0V5h1.5A2.5 2.5 0 0 1 21 7.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5v-11A2.5 2.5 0 0 1 5.5 5H7zM5 10v8.5a.5.5 0 0 0 .5.5h13a.5.5 0 0 0 .5-.5V10z"/></svg>',
+  repeat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3.5 20 6.5l-3 3M4 11V9.5a3 3 0 0 1 3-3h13M7 20.5l-3-3 3-3M20 13v1.5a3 3 0 0 1-3 3H4"/></svg>',
+};
+
+// Tally's own mark, recoloured: the receipt in ink with the orange band.
+const mark = (ink, bg) => `<svg class="mark" viewBox="0 0 16 16" shape-rendering="crispEdges">
+  <rect x="3" y="1" width="10" height="13" fill="${ink}"/>
+  <rect x="4" y="3" width="5" height="1" fill="${bg}"/><rect x="4" y="5" width="3" height="1" fill="${bg}"/>
+  <rect x="10" y="5" width="2" height="1" fill="${bg}"/><rect x="4" y="7" width="4" height="1" fill="${bg}"/>
+  <rect x="11" y="7" width="1" height="1" fill="${bg}"/>
+  <rect x="4" y="9" width="8" height="2" fill="#ff5a1f"/>
+  <rect x="4" y="14" width="1" height="1" fill="${ink}"/><rect x="6" y="14" width="1" height="1" fill="${ink}"/>
+  <rect x="8" y="14" width="1" height="1" fill="${ink}"/><rect x="10" y="14" width="1" height="1" fill="${ink}"/>
+  <rect x="12" y="14" width="1" height="1" fill="${ink}"/></svg>`;
+
+const status = `<div class="sb"><span>09:17</span><span class="r">
+  <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1" opacity=".35"/></svg>
+  <svg width="17" height="12" viewBox="0 0 17 12" fill="currentColor"><path d="M8.5 2.2c2.6 0 4.9 1 6.6 2.6l1.3-1.4A11 11 0 0 0 8.5.3 11 11 0 0 0 .6 3.4l1.3 1.4a9.2 9.2 0 0 1 6.6-2.6Zm0 3.7c1.6 0 3 .6 4 1.6l1.3-1.4a7.6 7.6 0 0 0-10.6 0l1.3 1.4c1-1 2.4-1.6 4-1.6Zm0 3.6c.6 0 1.1.2 1.5.6L8.5 11.7 7 10.1c.4-.4.9-.6 1.5-.6Z"/></svg>
+  <span class="bat">92</span></span></div>`;
+
+const dock = (tab, ph) => `<div class="dock">
+  <div class="composer">
+    <span class="cb" title="Camera, photos">${I.plus}</span>
+    <span class="ph">${ph}</span>
+    <span class="cb main">${I.mic}</span>
+  </div>
+  <nav class="tabs">
+    <span class="tab ${tab === 'home' ? 'on' : ''}">${I.home}</span>
+    <span class="tab ${tab === 'chat' ? 'on' : ''}">${I.chatF}</span>
+    <span class="tab">${I.bars}</span>
+    <span class="tab">${I.cal}</span>
+  </nav>
+</div>`;
+
+const weeks = [
+  { h: 70, f: .78, l: '1–5' },
+  { h: 70, f: 1, over: .22, l: '6–12' },
+  { h: 62, f: .55, l: '13–19', now: true },
+  { h: 62, f: 0, l: '20–26' },
+  { h: 40, f: 0, l: '27–31' },
+];
+
+const home = () => `
+  ${status}
+  <div class="top"><span class="rb">${I.menu}</span><span class="rb">${I.chat}</span></div>
+  <div class="scroll">
+    <p class="hello">October · spent so far</p>
+    <p class="total tnum">1 284<span class="frac">.60</span><span class="cur">CHF</span></p>
+    <div class="meter">
+      <div class="row"><span><b>64%</b> of 2 000</span><span>26 days left</span></div>
+      <div class="track"><i></i></div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h3>This week</h3><span class="tnum">212.40 left of 380</span></div>
+      <div class="weeks">${weeks.map(w => `
+        <div class="wk"><div class="bottle ${w.now ? 'now' : ''}" style="height:${w.h}px">
+          <i style="height:${Math.round(w.f * 100)}%"></i>${w.over ? `<i class="over" style="height:${w.over * 100}%;bottom:auto;top:0;border-radius:10px 10px 0 0"></i>` : ''}
+        </div><small class="tnum">${w.l}</small></div>`).join('')}
+      </div>
+    </div>
+
+    <div class="card bill">
+      <span class="ic">${I.repeat}</span>
+      <span class="t"><b>Netflix</b><span>Next bill · Fri 15</span></span>
+      <span class="a tnum">18.90</span>
+    </div>
+
+    <div class="sec"><h2>Latest</h2><a>All entries</a></div>
+    <ul class="list">
+      <li class="fresh"><span class="em">🚋</span><span><span class="n">TPG ticket</span><span class="c">Transport</span></span><span class="a tnum">3.00<small>18:05</small></span></li>
+      <li><span class="em">🥗</span><span><span class="n">Migros lunch</span><span class="c">Groceries</span></span><span class="a tnum">14.90<small>12:40</small></span></li>
+      <li><span class="em">☕</span><span><span class="n">Coffee</span><span class="c">Dining</span></span><span class="a tnum">4.50<small>09:12</small></span></li>
+    </ul>
+  </div>
+  ${dock('home', 'Coffee 4.50, or just talk')}`;
+
+const chat = (ink, bg) => `
+  ${status}
+  <div class="top"><span class="rb">${I.menu}</span><span class="rb">${I.hist}</span></div>
+  <div class="center">
+    ${mark('#ff5a1f', bg)}
+    <p class="greet">Where did the money go?</p>
+  </div>
+  ${dock('chat', 'Ask Tally')}`;
+
+const board = document.getElementById('board');
+for (const theme of ['dark', 'light']) {
+  const bg = theme === 'dark' ? '#1b1b1a' : '#faf9f5';
+  const ink = theme === 'dark' ? '#ecebe6' : '#141413';
+  for (const [name, fn] of [['home', home], ['chat', chat]]) {
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `<div class="phone ${theme}" id="${name}-${theme}">${fn(ink, bg)}</div><p class="cap">${name} · ${theme}</p>`;
+    board.appendChild(wrap);
+  }
+}
+</script>
+</body>
+</html>
