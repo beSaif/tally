@@ -12,11 +12,12 @@ import { audioPart, parseExpenses, type Depth, type ParseInput, type ParsedEntry
 import { openChat } from './chat';
 import { routeText } from './route';
 import { Recorder } from './audio';
-import { api } from './api';
+import { api, isApiError } from './api';
 import { BAR_COUNT, LevelMeter, loudness, voiceprint } from './bars';
 import { createBill, nextLabel } from './bills';
 import { amountInputValue, todayLocal } from './format';
 import { addEntries } from './ledger';
+import { dropFromOutbox, keepCapture, keptCaptures, newClientId, queueEntries, type KeptCapture, type KeptInput, type WaitingNewEntry } from './outbox';
 import { clearPayment, paymentText, type PaymentCapture } from './payments';
 import { showToast } from './toast';
 import { aiKeys, categoryIdFor, categoryNames, currency, resolveModel } from './store';
@@ -30,10 +31,20 @@ const MAX_HISTORY = 3600;
 
 export type CaptureMode = 'voice' | 'text' | 'photo';
 
-export type CaptureInput =
+/** Set on a capture kept for later (outbox.ts) and read again. */
+export interface KeptOrigin {
+  /** Its id in the outbox. */
+  keptId?: string;
+  /** When it was captured (ms): the parse takes it as "now". */
+  at?: number;
+}
+
+export type CaptureInput = (
   | { mode: 'text'; text: string; payment?: PaymentCapture }
   | { mode: 'voice'; blob: Blob; durationMs: number; wave: number[] | null }
-  | { mode: 'photo'; blob: Blob; thumbUrl: string };
+  | { mode: 'photo'; blob: Blob; thumbUrl: string }
+) &
+  KeptOrigin;
 
 export interface Draft {
   key: string;
@@ -93,6 +104,8 @@ let history: number[] = [];
 let inflight: AbortController | null = null;
 /** Text cleared from the composer on a successful parse; given back if the sheet is dismissed unsaved. */
 let restoreText: string | null = null;
+/** Kept captures whose error sheet was closed: not opened again by themselves this session. */
+const skippedKept = new Set<string>();
 
 function stopTimers(): void {
   clearInterval(tickTimer);
@@ -232,14 +245,20 @@ export function pickTranscriber(fastProvider: ProviderId): { provider: ProviderI
 }
 
 /** A question rather than an expense: leave the sheet and continue in the chat. */
-function handOffToChat(question: string, depth: Depth): void {
+function handOffToChat(question: string, depth: Depth, input?: CaptureInput): void {
+  if (input?.keptId) void dropFromOutbox([input.keptId]);
   restoreText = null;
   composerText.value = '';
   capture.value = { kind: 'idle' };
   openChat(question, depth);
 }
 
-async function run(input: CaptureInput): Promise<void> {
+interface RunOptions {
+  /** Read again by itself (back online): a failed connection leaves it kept, without a sheet. */
+  quiet?: boolean;
+}
+
+async function run(input: CaptureInput, opts: RunOptions = {}): Promise<void> {
   inflight?.abort();
   inflight = null;
   // An explicit "/deep …" or "ask: …" never reaches the logging model. (A payment is never a question.)
@@ -273,7 +292,8 @@ async function run(input: CaptureInput): Promise<void> {
       fast,
       parseInput,
       {
-        now: new Date(),
+        // A capture kept offline is read as of when it was captured.
+        now: new Date(input.at ?? Date.now()),
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         currency: currency.value,
         language: lang.value,
@@ -287,7 +307,7 @@ async function run(input: CaptureInput): Promise<void> {
     const question = input.mode === 'voice' ? result.transcript : input.mode === 'text' ? input.text : '';
     const payment = input.mode === 'text' ? input.payment : undefined;
     if (result.intent === 'ask' && question && !payment) {
-      handOffToChat(question, result.depth);
+      handOffToChat(question, result.depth, input);
       return;
     }
     if (result.entries.length === 0) {
@@ -318,6 +338,12 @@ async function run(input: CaptureInput): Promise<void> {
     const code: AiErrorCode = err instanceof AiError ? err.code : 'unknown';
     // "aborted" is a cancel the person asked for: the sheet is already closed.
     if (code === 'aborted') return;
+    if (opts.quiet && code === 'network') {
+      // Still no connection: it stays kept for the next try.
+      releaseInput(input);
+      capture.value = { kind: 'idle' };
+      return;
+    }
     capture.value = { kind: 'error', input, code };
   }
 }
@@ -393,9 +419,12 @@ export async function saveCapture(): Promise<boolean> {
   // Saved drafts leave the sheet as they go, so a failure part-way never saves anything twice.
   const saved = new Set<string>();
   const done: Array<{ name: string; next: string; paid: boolean }> = [];
+  let queued = 0;
   try {
     if (plain.length > 0) {
-      const entries: NewEntry[] = plain.map((d) => ({
+      // Each entry carries this device's id: a retry of the same save is never stored twice.
+      const entries: WaitingNewEntry[] = plain.map((d) => ({
+        client_id: newClientId(),
         amount_cents: parseAmount(d.amount) ?? 0,
         currency: d.currency,
         description: d.description.trim(),
@@ -406,8 +435,15 @@ export async function saveCapture(): Promise<boolean> {
         source,
         raw_input: rawInput,
       }));
-      const res = await api.createEntries(entries);
-      addEntries(res.entries, { fresh: true });
+      try {
+        const res = await api.createEntries(entries);
+        addEntries(res.entries, { fresh: true });
+      } catch (err) {
+        if (!isApiError(err) || err.code !== 'offline') throw err;
+        // No connection: they wait on this device (shown as pending) and sync once it is back.
+        await queueEntries(entries);
+        queued = entries.length;
+      }
       for (const d of plain) saved.add(d.key);
     }
     for (const d of recurring) {
@@ -440,11 +476,18 @@ export async function saveCapture(): Promise<boolean> {
   restoreText = null;
   releaseInput(s.input);
   capture.value = { kind: 'idle' };
+  if (s.input.keptId) {
+    void dropFromOutbox([s.input.keptId]);
+    // The next capture kept offline, if any, opens once this sheet has gone.
+    setTimeout(() => resumeKept(), 0);
+  }
   // A queued payment leaves the queue once logged. Logged already: a failure here is not the person's problem.
   const paymentId = s.input.mode === 'text' ? s.input.payment?.id : null;
   if (paymentId) void clearPayment(paymentId).catch(() => undefined);
   const first = done[0];
-  if (done.length === 1 && first) {
+  if (queued > 0 && done.length === 0) {
+    showToast({ text: queued === 1 ? t('capture.savedOffline') : t('capture.savedOfflineMany', { count: queued }) });
+  } else if (done.length === 1 && first) {
     showToast({ text: t(first.paid ? 'bills.savedPaid' : 'bills.saved', { name: first.name, date: nextLabel(first.next) }) });
   } else if (done.length > 1) {
     showToast({ text: t('bills.savedMany', { count: done.length }) });
@@ -468,8 +511,68 @@ export function closeCapture(): void {
   inflight = null;
   if (restoreText !== null && !composerText.value) composerText.value = restoreText;
   restoreText = null;
-  releaseInput(inputOf(s));
+  const input = inputOf(s);
+  // A kept capture that was read is done with; one that failed again stays kept (Discard drops it).
+  if (input?.keptId) {
+    if (s.kind === 'error') skippedKept.add(input.keptId);
+    else void dropFromOutbox([input.keptId]);
+  }
+  releaseInput(input);
   capture.value = { kind: 'idle' };
+}
+
+/** "Discard" on an error: the note, photo or text is let go, kept copy included. */
+export function discardCapture(): void {
+  const s = capture.value;
+  const keptId = inputOf(s)?.keptId;
+  if (keptId) void dropFromOutbox([keptId]);
+  closeCapture();
+}
+
+function keptInputOf(input: CaptureInput): KeptInput {
+  if (input.mode === 'text') return { mode: 'text', text: input.text, ...(input.payment ? { payment: input.payment } : {}) };
+  if (input.mode === 'voice') return { mode: 'voice', blob: input.blob, durationMs: input.durationMs, wave: input.wave };
+  return { mode: 'photo', blob: input.blob };
+}
+
+/** "Keep for later" on a connection error: the raw capture waits on this device until it can be read. */
+export async function keepForLater(): Promise<void> {
+  const s = capture.value;
+  if (s.kind !== 'error' || !s.input) return;
+  const input = s.input;
+  if (!input.keptId) {
+    await keepCapture(keptInputOf(input), input.at ?? Date.now());
+    // Kept, so it is not in the composer twice.
+    if (input.mode === 'text' && composerText.value.trim() === input.text) composerText.value = '';
+  }
+  if (capture.value !== s) return;
+  if (input.keptId) skippedKept.add(input.keptId);
+  restoreText = null;
+  releaseInput(input);
+  capture.value = { kind: 'idle' };
+  showToast({ text: t('capture.kept') });
+}
+
+function inputOfKept(k: KeptCapture): CaptureInput {
+  const origin: KeptOrigin = { keptId: k.id, at: k.at };
+  const i = k.input;
+  if (i.mode === 'photo') return { ...i, thumbUrl: URL.createObjectURL(i.blob), ...origin };
+  return { ...i, ...origin };
+}
+
+/**
+ * Reads the oldest kept capture again (back online, or the "Waiting" pill tapped) and opens the
+ * normal confirm sheet. By itself it skips those whose error sheet was closed this session and
+ * stays quiet when there is still no connection; `manual` tries them all and says what happened.
+ */
+export function resumeKept(opts: { manual?: boolean } = {}): boolean {
+  if (capture.value.kind !== 'idle') return false;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+  const next = keptCaptures.value.find((k) => opts.manual || !skippedKept.has(k.id));
+  if (!next) return false;
+  skippedKept.delete(next.id);
+  void run(inputOfKept(next), { quiet: !opts.manual });
+  return true;
 }
 
 /** "Try again": re-send the same input; for voice/photo with nothing found, capture anew. */
@@ -477,6 +580,8 @@ export function retryCapture(): void {
   const s = capture.value;
   if (s.kind !== 'error' && s.kind !== 'empty') return;
   const input = s.input;
+  // Captured anew: the kept one is done with.
+  if (input?.keptId && s.kind === 'empty' && input.mode !== 'text') void dropFromOutbox([input.keptId]);
   if (!input || (s.kind === 'empty' && input.mode === 'voice')) {
     capture.value = { kind: 'idle' };
     void startRecording();
@@ -496,6 +601,7 @@ export function typeInstead(): void {
   const s = capture.value;
   if (s.kind !== 'empty' && s.kind !== 'error') return;
   const text = s.input?.mode === 'text' ? s.input.text : s.kind === 'empty' ? s.transcript : '';
+  if (s.input?.keptId) void dropFromOutbox([s.input.keptId]);
   restoreText = null;
   releaseInput(s.input);
   capture.value = { kind: 'idle' };

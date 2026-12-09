@@ -79,6 +79,8 @@ export interface RequestOptions {
   signal?: AbortSignal;
   /** Don't run the logged-out handler on 401 (bootstrap probes the session itself). */
   quiet401?: boolean;
+  /** Don't run the offline handler (a background sync that fails offline says nothing). */
+  quietOffline?: boolean;
 }
 
 export async function request<T>(method: string, path: string, body?: unknown, opts: RequestOptions = {}): Promise<T> {
@@ -95,7 +97,7 @@ export async function request<T>(method: string, path: string, body?: unknown, o
     });
   } catch (err) {
     if (isAbortError(err)) throw err;
-    handlers.offline?.();
+    if (!opts.quietOffline) handlers.offline?.();
     throw new ApiError('offline', 0, 'Network request failed');
   }
   if (res.status === 204) return undefined as T;
@@ -148,7 +150,7 @@ export const api = {
 
   // ---- entries ----
   listEntries: (from: string, to: string, opts?: RequestOptions) => request<{ entries: Entry[] }>('GET', `/entries${q({ from, to })}`, undefined, opts),
-  createEntries: (entries: NewEntry[]) => request<{ entries: Entry[] }>('POST', '/entries', { entries }),
+  createEntries: (entries: NewEntry[], opts?: RequestOptions) => request<{ entries: Entry[] }>('POST', '/entries', { entries }, opts),
   patchEntry: (id: string, patch: EntryPatch) => request<{ entry: Entry }>('PATCH', `/entries/${encodeURIComponent(id)}`, patch),
   deleteEntry: (id: string) => request<void>('DELETE', `/entries/${encodeURIComponent(id)}`),
 

@@ -13,6 +13,25 @@ import { user } from './store';
 import { showToast } from './toast';
 
 const SNOOZE_KEY = 'tally.bills.snoozed';
+/** The last synced list, so Home can work out the week offline (spec: offline copy, ledger.ts). */
+const CACHE_KEY = 'tally.bills.cache';
+
+function readCachedBills(userId: string): Bill[] | null {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(CACHE_KEY) ?? 'null') as { user?: string; bills?: Bill[] } | null;
+    return parsed?.user === userId && Array.isArray(parsed.bills) ? parsed.bills : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedBills(userId: string, list: readonly Bill[]): void {
+  try {
+    window.localStorage.setItem(CACHE_KEY, JSON.stringify({ user: userId, bills: list }));
+  } catch {
+    /* quota or blocked storage */
+  }
+}
 
 export const bills = signal<Bill[]>([]);
 export const billsLoaded = signal(false);
@@ -36,6 +55,14 @@ let lastUserId: string | null | undefined;
 effect(() => {
   const id = user.value?.id ?? null;
   if (id === lastUserId) return;
+  // Signed out: the account's bills do not stay on the device.
+  if (lastUserId && id === null) {
+    try {
+      window.localStorage.removeItem(CACHE_KEY);
+    } catch {
+      /* blocked storage */
+    }
+  }
   lastUserId = id;
   generation++;
   bills.value = [];
@@ -58,9 +85,17 @@ export async function syncBills(): Promise<void> {
     if (gen !== generation) return;
     bills.value = byDue(res.bills);
     billsLoaded.value = true;
+    const id = user.value?.id;
+    if (id) writeCachedBills(id, res.bills);
     if (res.logged.length > 0) addEntries(res.logged, { fresh: false });
-  } catch {
-    /* offline or a hiccup: keep what is shown, the next sync catches up */
+  } catch (err) {
+    // Offline or a hiccup: keep what is shown, the next sync catches up. Offline before the first
+    // sync, the last synced list stands in.
+    if (gen !== generation || billsLoaded.value || !isApiError(err) || err.code !== 'offline') return;
+    const cached = user.value ? readCachedBills(user.value.id) : null;
+    if (!cached) return;
+    bills.value = byDue(cached);
+    billsLoaded.value = true;
   }
 }
 

@@ -16,6 +16,7 @@ import { currency } from '../lib/store';
 import { onAppVisible } from '../lib/visible';
 import { route, setQuery } from '../router';
 import CaptureSheet from '../components/CaptureSheet';
+import SyncStatus from '../components/SyncStatus';
 import Composer from '../components/Composer';
 import EntryList from '../components/EntryList';
 import EntrySheet from '../components/EntrySheet';
@@ -76,6 +77,7 @@ export default function Transactions() {
         <div>
           <span class="lbl">{span}</span>
           <h1 class="page-title">{t('nav.transactions')}</h1>
+          <SyncStatus class="in-head" />
         </div>
         <Composer />
       </div>

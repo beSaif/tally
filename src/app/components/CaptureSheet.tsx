@@ -8,8 +8,10 @@ import {
   cancelEditing,
   capture,
   closeCapture,
+  discardCapture,
   editAll,
   editDraft,
+  keepForLater,
   retryCapture,
   saveCapture,
   toggleDraft,
@@ -284,12 +286,17 @@ function errorText(code: CaptureErrorCode): string {
 
 function Failure({ input, code }: { input: CaptureInput | null; code: CaptureErrorCode }) {
   const toSettings = code === 'invalid_key' || code === 'model_not_found';
+  // No connection: what was captured can wait on this device instead of being lost.
+  const keep = code === 'network' && input !== null;
+  // Closing lets go of a voice note, a photo, or something kept earlier; typed text goes back to the composer.
+  const discards = input !== null && (input.mode !== 'text' || Boolean(input.keptId));
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
   return (
     <>
       <VoiceHead input={input} />
       {input && input.mode !== 'voice' ? <Source input={input} label /> : null}
-      <p class="err big-err" role="alert">
-        {errorText(code)}
+      <p class={`err big-err${keep ? ' keep-err' : ''}`} role="alert">
+        {keep ? t(offline ? 'capture.offlineKeep' : 'capture.networkKeep') : errorText(code)}
       </p>
       {toSettings ? (
         <a
@@ -304,13 +311,24 @@ function Failure({ input, code }: { input: CaptureInput | null; code: CaptureErr
           {t('gemini.openSettings')}
         </a>
       ) : null}
-      <div class="btns">
-        <button type="button" class="btn" onClick={closeCapture}>
-          {t('common.close')}
-        </button>
-        <button type="button" class="btn primary" onClick={retryCapture}>
+      {keep ? (
+        <button type="button" class="link err-link" onClick={retryCapture}>
           {t('common.tryAgain')}
         </button>
+      ) : null}
+      <div class="btns">
+        <button type="button" class="btn" onClick={discards ? discardCapture : closeCapture}>
+          {discards ? t('capture.discard') : t('common.close')}
+        </button>
+        {keep ? (
+          <button type="button" class="btn primary" onClick={() => void keepForLater()}>
+            {t('capture.keep')}
+          </button>
+        ) : (
+          <button type="button" class="btn primary" onClick={retryCapture}>
+            {t('common.tryAgain')}
+          </button>
+        )}
       </div>
     </>
   );

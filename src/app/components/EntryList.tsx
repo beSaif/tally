@@ -2,6 +2,8 @@ import type { Entry } from '@shared/api';
 import { formatAmount } from '@shared/money';
 import { lang, t } from '../i18n';
 import { dayLabel, groupByDay, timeOf } from '../lib/format';
+import { pendingIds } from '../lib/ledger';
+import { showToast } from '../lib/toast';
 import { RepeatMark } from './BillBits';
 
 interface Props {
@@ -41,27 +43,37 @@ export default function EntryList({ entries, today, currency, fresh, onOpen, sho
 
 function EntryRow({ entry, currency, fresh, onOpen, showCategory }: { entry: Entry; currency: string; fresh: boolean; onOpen: (e: Entry) => void; showCategory: boolean }) {
   const category = entry.category_name ?? t('common.other');
+  // Saved on this device, not on the server yet: nothing to edit there until it syncs.
+  const pending = pendingIds.value.has(entry.id);
+  const open = () => (pending ? showToast({ text: t('outbox.pendingRow') }) : onOpen(entry));
   return (
     <li
-      class={`row-btn${fresh ? ' fresh' : ''}`}
+      class={`row-btn${fresh ? ' fresh' : ''}${pending ? ' pending' : ''}`}
       role="button"
       tabIndex={0}
       data-entry={entry.id}
-      onClick={() => onOpen(entry)}
+      onClick={open}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          onOpen(entry);
+          open();
         }
       }}
     >
       <span class="t">{timeOf(entry.occurred_at)}</span>
       <span>
         <span class="n">{entry.description}</span>
-        {showCategory || entry.bill_id ? (
+        {showCategory || entry.bill_id || pending ? (
           <span class="c">
+            {pending ? (
+              <span class="pending-mark">
+                <span class="sync-ring" aria-hidden="true" />
+                {t('outbox.pending')}
+                {showCategory ? ' · ' : ''}
+              </span>
+            ) : null}
             {entry.bill_id ? <RepeatMark /> : null}
-            {showCategory ? category : t('bills.fromBill')}
+            {showCategory ? category : entry.bill_id ? t('bills.fromBill') : ''}
           </span>
         ) : null}
       </span>

@@ -15,6 +15,7 @@ import { currency } from '../lib/store';
 import { onAppVisible } from '../lib/visible';
 import { back, route, setQuery } from '../router';
 import CaptureSheet from '../components/CaptureSheet';
+import SyncStatus from '../components/SyncStatus';
 import Composer from '../components/Composer';
 import EntryList from '../components/EntryList';
 import EntrySheet from '../components/EntrySheet';
@@ -54,6 +55,7 @@ export default function Ledger() {
         </button>
         <h1 class="topline-title">{t('ledger.title')}</h1>
       </header>
+      <SyncStatus />
 
       {failed ? (
         <div class="empty">

@@ -27,6 +27,7 @@ import EntrySheet from '../components/EntrySheet';
 import Hero from '../components/Hero';
 import HomeBills from '../components/HomeBills';
 import HomePayments, { usePaymentLink } from '../components/HomePayments';
+import SyncStatus, { useResumeOutbox } from '../components/SyncStatus';
 import { BudgetPrompt, WeekBottles, WeekPending } from '../components/WeekHero';
 
 /** Entries shown on Home; the rest are on /transactions. */
@@ -52,6 +53,7 @@ export default function Home() {
   }, [today]);
 
   usePaymentLink();
+  useResumeOutbox();
 
   useEffect(() => {
     if (compose !== '1') return;
@@ -79,6 +81,7 @@ export default function Home() {
   return (
     <main class={`screen screen--list home${capture.value.kind !== 'idle' ? ' capturing' : ''}`}>
       <AppTopline />
+      <SyncStatus />
 
       <Hero totalCents={total} fixedCents={fixedCents(entries, categories.value)} budgetCents={hasBudget ? budget : null} currency={currency.value} today={today} />
       {hasBudget ? (
