@@ -1,6 +1,6 @@
 /**
  * The capture sheet (spec §3.4–3.5, design A.2 + C.2) in every state, against the real API:
- * voice (tap, Stop & send), text, batch, photo, edit mode, nothing parsed, errors, and the
+ * voice (tap, then Stop & send in the composer), text, batch, photo, edit mode, nothing parsed, errors, and the
  * entry sheet (§3.7). Screenshots of each state go to e2e/__screenshots__/capture-*.png.
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -26,15 +26,15 @@ async function home(page: Page): Promise<{ gemini: MockGemini }> {
 test('voice: tap the mic, Stop & send, then confirm (A.2)', async ({ page }) => {
   const { gemini } = await home(page);
   const sheet = sheetOf(page);
+  const strip = page.locator('.composer .chat-voice');
   await tapMic(page);
-  await expect(sheet.getByText('Tap to stop')).toBeVisible();
-  await expect(sheet.getByText(/Listening · 0:0[1-9]/)).toBeVisible();
-  await expect(sheet.locator('.wave b')).toHaveCount(46);
-  await expect(sheet.getByText('Release to send')).toHaveCount(0);
+  // Listening happens in the composer itself, as in chat: no sheet until there is a note.
+  await expect(strip.getByText(/Listening… 0:0[1-9]/)).toBeVisible();
+  await expect(sheet).toBeHidden();
   await shot(page, 'capture-01-recording');
 
   gemini.hold();
-  await sheet.getByRole('button', { name: 'Stop & send' }).click();
+  await strip.getByRole('button', { name: 'Stop & send' }).click();
   await expect(sheet.getByText('Listening…')).toBeVisible();
   await expect(sheet.locator('.skeleton')).toBeVisible();
   await shot(page, 'capture-04-thinking-voice');
@@ -65,9 +65,11 @@ test('voice: tap the mic, Stop & send, then confirm (A.2)', async ({ page }) => 
 test('voice: Cancel drops the note, and a press held down still waits for Stop & send', async ({ page }) => {
   const { gemini } = await home(page);
   const sheet = sheetOf(page);
+  const strip = page.locator('.composer .chat-voice');
   await tapMic(page);
-  await expect(sheet.getByRole('button', { name: 'Stop & send' })).toBeVisible();
-  await sheet.getByRole('button', { name: 'Cancel' }).click();
+  await expect(strip.getByRole('button', { name: 'Stop & send' })).toBeVisible();
+  await strip.getByRole('button', { name: 'Cancel' }).click();
+  await expect(strip).toBeHidden();
   await expect(sheet).toBeHidden();
   expect(gemini.generateBodies).toHaveLength(0);
 
@@ -79,10 +81,9 @@ test('voice: Cancel drops the note, and a press held down still waits for Stop &
   await page.mouse.down();
   await page.waitForTimeout(1200);
   await page.mouse.up();
-  await expect(sheet.getByText('Tap to stop')).toBeVisible();
   await page.waitForTimeout(600);
-  await expect(sheet.getByText(/Listening/)).toBeVisible();
-  await sheet.getByRole('button', { name: 'Stop & send' }).click();
+  await expect(strip.getByText(/Listening/)).toBeVisible();
+  await strip.getByRole('button', { name: 'Stop & send' }).click();
   await expect(sheet.getByText('Parsed by AI')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
@@ -317,7 +318,7 @@ test.describe('a microphone that cannot start', () => {
     await expect(sheet.getByRole('alert')).toHaveText('The microphone could not start.');
     await sheet.getByRole('button', { name: 'Close' }).click();
     await expect(sheet).toBeHidden();
-    await expect(page.getByRole('button', { name: 'Record a voice note' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('button', { name: 'Record a voice note' })).toBeVisible();
   });
 });
 

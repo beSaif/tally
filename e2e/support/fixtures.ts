@@ -186,7 +186,7 @@ export async function shot(page: Page, name: string, opts: { fullPage?: boolean;
   await page.screenshot({ path: `${SCREENSHOT_DIR}/${name}.png`, fullPage: opts.fullPage ?? false, animations: opts.animations ?? 'disabled', caret: 'hide' });
 }
 
-/** Taps the composer's mic (it starts listening; the sheet's Stop & send ends it). */
+/** Taps the composer's mic (it starts listening; the composer's Stop & send ends it). */
 export async function tapMic(page: Page): Promise<void> {
   await page.getByRole('button', { name: /Record a voice note|Enregistrer un message vocal/ }).click();
 }

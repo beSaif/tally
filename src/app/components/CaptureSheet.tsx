@@ -10,9 +10,6 @@ import {
   closeCapture,
   editAll,
   editDraft,
-  elapsedMs,
-  finishRecording,
-  levels,
   retryCapture,
   saveCapture,
   toggleDraft,
@@ -30,17 +27,17 @@ import { categories, currency, resolveModel } from '../lib/store';
 import { navigate } from '../router';
 import { cadenceName, ModeSwitch, RepeatMark } from './BillBits';
 import { CompactFields, EntryFields, EntryReadout } from './EntryFields';
-import { IconClose, IconOk, IconStop } from './Icons';
+import { IconClose, IconOk } from './Icons';
 import Sheet from './Sheet';
 import Wave from './Wave';
 
 export default function CaptureSheet() {
   const s = capture.value;
-  if (s.kind === 'idle') return null;
+  // Listening happens inline in the composer (as in chat); the sheet opens once there is a note.
+  if (s.kind === 'idle' || s.kind === 'recording') return null;
   const focusKey = s.kind === 'result' ? `res-${s.editing.length > 0}` : s.kind;
   return (
     <Sheet label={t('capture.sheet')} onClose={closeCapture} focusKey={focusKey} class={`capture ${s.kind}`}>
-      {s.kind === 'recording' ? <Recording /> : null}
       {s.kind === 'thinking' ? <Thinking input={s.input} /> : null}
       {s.kind === 'result' ? <Result state={s} /> : null}
       {s.kind === 'empty' ? <Empty input={s.input} transcript={s.transcript} reply={s.reply} /> : null}
@@ -54,32 +51,6 @@ function CloseButton() {
     <button type="button" class="ibtn ghost sm" aria-label={t('common.close')} onClick={closeCapture}>
       <IconClose />
     </button>
-  );
-}
-
-function Recording() {
-  return (
-    <>
-      <div class="sheet-head">
-        <span class="lbl acc state">
-          <span class="dot" />
-          {t('capture.listening', { time: formatDuration(elapsedMs.value) })}
-        </span>
-        <span class="lbl">{t('capture.tapToStop')}</span>
-      </div>
-      <div class="wave-wrap">
-        <Wave values={levels.value} tone="live" />
-      </div>
-      <div class="btns">
-        <button type="button" class="btn" onClick={() => void finishRecording(false)}>
-          {t('common.cancel')}
-        </button>
-        <button type="button" class="btn primary with-icon" onClick={() => void finishRecording(true)}>
-          <IconStop />
-          {t('capture.stopSend')}
-        </button>
-      </div>
-    </>
   );
 }
 

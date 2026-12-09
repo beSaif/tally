@@ -1,7 +1,7 @@
 /**
  * The bottom input bar (spec §3.4, round 02's pill): + for a receipt (camera or library), text
- * (Enter sends), and a mic. Pressing the mic starts
- * listening; letting go does nothing: the sheet's "Stop & send" (or the mic again) ends it.
+ * (Enter sends), and a mic. Pressing the mic starts listening, and the bar itself turns into a
+ * recording strip (as in chat): × drops the note, ■ stops and sends it. Letting go does nothing.
  */
 import { useEffect, useRef } from 'preact/hooks';
 import { t } from '../i18n';
@@ -9,13 +9,15 @@ import {
   capture,
   composerFocusRequest,
   composerText,
+  elapsedMs,
   finishRecording,
   photoPickRequest,
   startRecording,
   submitPhoto,
   submitText,
 } from '../lib/capture';
-import { IconMic, IconPlus, IconSend } from './Icons';
+import { formatDuration } from '../lib/format';
+import { IconClose, IconMic, IconPlus, IconSend, IconStop } from './Icons';
 
 /** `placeholder` overrides the usual hint (the bills calendar names the picked day). */
 export default function Composer({ placeholder }: { placeholder?: string } = {}) {
@@ -66,6 +68,29 @@ export default function Composer({ placeholder }: { placeholder?: string } = {})
 
   const hasText = text.trim().length > 0;
 
+  if (state.kind === 'recording') {
+    return (
+      <div class="composer">
+        <div
+          class="cbox chat-voice"
+          role="status"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') void finishRecording(false);
+          }}
+        >
+          <span class="chat-voice-dot" aria-hidden="true" />
+          <span class="chat-voice-txt">{t('chat.voice.listening', { time: formatDuration(elapsedMs.value) })}</span>
+          <button type="button" class="ibtn ghost" aria-label={t('common.cancel')} onClick={() => void finishRecording(false)}>
+            <IconClose />
+          </button>
+          <button type="button" class="ibtn dark" aria-label={t('capture.stopSend')} onClick={() => void finishRecording(true)}>
+            <IconStop />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div class="composer">
       <form
@@ -112,9 +137,8 @@ export default function Composer({ placeholder }: { placeholder?: string } = {})
         ) : (
           <button
             type="button"
-            class={`ibtn mic ${state.kind === 'recording' ? 'acc' : 'dark'}`}
+            class="ibtn mic dark"
             aria-label={t('composer.mic')}
-            aria-pressed={state.kind === 'recording'}
             onPointerDown={onMicDown}
             onClick={onMicClick}
             onContextMenu={(e) => e.preventDefault()}
