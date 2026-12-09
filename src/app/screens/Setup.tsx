@@ -1,6 +1,6 @@
 /**
- * Setup (design 00.1 / 00.2, spec §3.2). Step 1 only when this device has no AI key, step 2
- * only when the account's setup is unfinished.
+ * Setup (design 00.1 / 00.2, spec §3.2), for an account whose setup is unfinished: step 1 (a key,
+ * which can be skipped) only when this device has none, then step 2, the defaults.
  */
 import { useEffect, useState } from 'preact/hooks';
 import type { Language } from '@shared/api';

@@ -13,7 +13,7 @@ import { api } from '../lib/api';
 import { bills, billsLoaded, deleteBill, dismissSuggestion, loadSuggestions, nextLabel, payBill, skipBill, suggestions, syncBills, updateBill } from '../lib/bills';
 import { billDay, capture } from '../lib/capture';
 import { cadenceLabel, dayOf, dayShortMonth, monthLongYear, timeOf, todayLocal, weekdayDayMonth } from '../lib/format';
-import { currency } from '../lib/store';
+import { currency, hasAiKey } from '../lib/store';
 import { showToast } from '../lib/toast';
 import { onAppVisible } from '../lib/visible';
 import { back, navigate, route, setQuery } from '../router';
@@ -181,7 +181,7 @@ function BillsCalendar() {
       </div>
       </div>
 
-      <Composer placeholder={t('composer.billPlaceholder', { date: dayShortMonth(day, language) })} repeats={false} />
+      <Composer placeholder={t(hasAiKey.value ? 'composer.billPlaceholder' : 'composer.billPlaceholderNoKey', { date: dayShortMonth(day, language) })} repeats={false} />
       <CaptureSheet />
       {found ? (
         <FoundSheet

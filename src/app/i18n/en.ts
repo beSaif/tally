@@ -631,6 +631,7 @@ export const en = {
   'home.examplesLabel': 'Examples to try',
   'composer.placeholderNoKey': 'Coffee 4.50 — just type it',
   'composer.repeats': 'Log again',
+  'composer.billPlaceholderNoKey': 'A bill on {date}, like “Netflix 18.90”',
   'capture.quick': 'Read instantly',
   'capture.repeat': 'Same as before',
   'capture.manual': 'Fill in the rest',
