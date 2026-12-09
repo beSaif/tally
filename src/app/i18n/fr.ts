@@ -164,7 +164,7 @@ export const fr: Dict = {
   'capture.saveFailed': 'Impossible d’enregistrer. Réessayez.',
   // ---- hors ligne ----
   'capture.keep': 'Garder pour plus tard',
-  'capture.discard': 'Jeter',
+  'capture.discard': 'Supprimer',
   'capture.offlineKeep': 'Vous êtes hors ligne. Tally peut garder ceci et le lire à votre retour en ligne.',
   'capture.networkKeep': 'Pas de connexion au fournisseur d’IA. Gardez ceci, Tally le lira dès que possible.',
   'capture.kept': 'Gardé. Tally le lira à votre retour en ligne.',

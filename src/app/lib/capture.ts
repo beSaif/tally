@@ -106,6 +106,9 @@ let inflight: AbortController | null = null;
 let restoreText: string | null = null;
 /** Kept captures whose error sheet was closed: not opened again by themselves this session. */
 const skippedKept = new Set<string>();
+/** When a kept capture last failed to be read by itself (still no connection); 0: never. */
+let quietFailedAt = 0;
+const QUIET_RETRY_MS = 30_000;
 
 function stopTimers(): void {
   clearInterval(tickTimer);
@@ -246,9 +249,10 @@ export function pickTranscriber(fastProvider: ProviderId): { provider: ProviderI
 
 /** A question rather than an expense: leave the sheet and continue in the chat. */
 function handOffToChat(question: string, depth: Depth, input?: CaptureInput): void {
-  if (input?.keptId) void dropFromOutbox([input.keptId]);
   restoreText = null;
-  composerText.value = '';
+  // A kept capture is not in the composer: what is being typed there now stays.
+  if (input?.keptId) void dropFromOutbox([input.keptId]);
+  else composerText.value = '';
   capture.value = { kind: 'idle' };
   openChat(question, depth);
 }
@@ -316,7 +320,9 @@ async function run(input: CaptureInput, opts: RunOptions = {}): Promise<void> {
     }
     if (input.mode === 'text' && !payment) {
       restoreText = input.text;
-      composerText.value = '';
+      // A kept text is not in the composer any more: whatever is typed there now is left alone
+      // (closing the sheet still gives the kept text back if the composer is empty).
+      if (!input.keptId) composerText.value = '';
     }
     // A payment's time is known: it was when the card was tapped, whatever the AI made of it.
     // And one payment is one entry, whatever the AI read into a merchant's name.
@@ -339,7 +345,9 @@ async function run(input: CaptureInput, opts: RunOptions = {}): Promise<void> {
     // "aborted" is a cancel the person asked for: the sheet is already closed.
     if (code === 'aborted') return;
     if (opts.quiet && code === 'network') {
-      // Still no connection: it stays kept for the next try.
+      // Still no connection: it stays kept for the next try, not straight away (no sheet flashing
+      // on every return to Home while the network says it is up but cannot reach the provider).
+      quietFailedAt = Date.now();
       releaseInput(input);
       capture.value = { kind: 'idle' };
       return;
@@ -565,9 +573,11 @@ function inputOfKept(k: KeptCapture): CaptureInput {
  * normal confirm sheet. By itself it skips those whose error sheet was closed this session and
  * stays quiet when there is still no connection; `manual` tries them all and says what happened.
  */
-export function resumeKept(opts: { manual?: boolean } = {}): boolean {
+export function resumeKept(opts: { manual?: boolean; online?: boolean } = {}): boolean {
   if (capture.value.kind !== 'idle') return false;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+  // By itself, a try that just failed waits a little; the 'online' event always tries.
+  if (!opts.manual && !opts.online && Date.now() - quietFailedAt < QUIET_RETRY_MS) return false;
   const next = keptCaptures.value.find((k) => opts.manual || !skippedKept.has(k.id));
   if (!next) return false;
   skippedKept.delete(next.id);

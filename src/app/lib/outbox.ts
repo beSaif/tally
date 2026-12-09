@@ -14,7 +14,7 @@
 import { batch, computed, effect, signal, untracked } from '@preact/signals';
 import type { Entry, NewEntry } from '@shared/api';
 import { api, isApiError } from './api';
-import { addEntries, setPendingEntries } from './ledger';
+import { addEntries, loadCurrentMonth, offlineSince, setPendingEntries } from './ledger';
 import type { PaymentCapture } from './payments';
 import { categories, currency, user } from './store';
 import { onAppVisible } from './visible';
@@ -274,6 +274,11 @@ let started = false;
 export function initOutbox(): void {
   if (started) return;
   started = true;
-  window.addEventListener('online', () => void flushEntries());
+  window.addEventListener('online', () => {
+    void flushEntries();
+    // Any screen showing the offline copy (All entries, Transactions): fetch it again, so
+    // "Offline · last updated" does not stay after the connection is back.
+    if (offlineSince.value !== null) void loadCurrentMonth();
+  });
   onAppVisible(() => void flushEntries());
 }

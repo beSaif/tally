@@ -389,6 +389,35 @@ describe('offline', () => {
     expect(outbox.waitingCount.value).toBe(0);
   });
 
+  it('a kept text read again leaves what is being typed in the composer alone', async () => {
+    const { capture, closeCapture, composerText, resumeKept, outbox } = await signedIn();
+    await outbox.keepCapture({ mode: 'text', text: 'tram 3.60' }, Date.now());
+    composerText.value = 'lunch 14';
+    ai.parseExpenses.mockResolvedValueOnce(parsed);
+    resumeKept();
+    await settle();
+    expect(capture.value).toMatchObject({ kind: 'result' });
+    expect(composerText.value).toBe('lunch 14');
+    closeCapture();
+    expect(composerText.value).toBe('lunch 14');
+  });
+
+  it('after a quiet failure it waits before trying by itself again, unless the connection comes back', async () => {
+    const { capture, resumeKept, outbox } = await signedIn();
+    await outbox.keepCapture({ mode: 'text', text: 'tram 3.60' }, Date.now());
+    ai.parseExpenses.mockRejectedValueOnce(await networkError());
+    expect(resumeKept()).toBe(true);
+    await settle();
+    expect(capture.value).toEqual({ kind: 'idle' });
+    // Back to Home a moment later: no sheet flashing again.
+    expect(resumeKept()).toBe(false);
+    // The 'online' event tries at once.
+    ai.parseExpenses.mockResolvedValueOnce(parsed);
+    expect(resumeKept({ online: true })).toBe(true);
+    await settle();
+    expect(capture.value).toMatchObject({ kind: 'result' });
+  });
+
   it('a save that fails offline waits in the outbox with a client id, and the sheet closes', async () => {
     const { capture, saveCapture, submitText, outbox } = await signedIn();
     ai.parseExpenses.mockResolvedValueOnce(parsed);

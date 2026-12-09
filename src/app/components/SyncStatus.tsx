@@ -21,11 +21,12 @@ export function offlineLabel(since: number, today: string): string {
 }
 
 /** Sends waiting entries, then opens the oldest kept capture in the confirm sheet. */
-async function sendWaiting(manual: boolean): Promise<void> {
+async function sendWaiting(manual: boolean, online = false): Promise<void> {
   // Showing the offline copy: fetch the month again now that the connection may be back.
-  if (offlineSince.value !== null) void loadCurrentMonth();
+  // (On 'online' the outbox does that already, on every screen.)
+  if (!online && offlineSince.value !== null) void loadCurrentMonth();
   await flushEntries();
-  resumeKept({ manual });
+  resumeKept({ manual, online });
 }
 
 /**
@@ -37,7 +38,7 @@ export function useResumeOutbox(): void {
   useEffect(() => {
     if (!ready) return;
     void sendWaiting(false);
-    const online = () => void sendWaiting(false);
+    const online = () => void sendWaiting(false, true);
     window.addEventListener('online', online);
     const off = onAppVisible(() => void sendWaiting(false));
     return () => {
