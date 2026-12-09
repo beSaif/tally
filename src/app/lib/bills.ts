@@ -4,12 +4,13 @@
  */
 import { computed, effect, signal } from '@preact/signals';
 import type { Bill, BillPatch, BillSuggestion, Entry, NewBill, NewEntry } from '@shared/api';
-import { foldDescription } from '@shared/bills';
+import { foldDescription, type Rates } from '@shared/bills';
+import { CURRENCIES } from '@shared/constants';
 import { lang, t } from '../i18n';
 import { api, isApiError } from './api';
-import { todayLocal, weekdayDayMonth } from './format';
-import { addEntries, removeEntry } from './ledger';
-import { user } from './store';
+import { todayLocal, weekdayDayMonthYear } from './format';
+import { addEntries, months, removeEntry } from './ledger';
+import { currency, user } from './store';
 import { showToast } from './toast';
 
 const SNOOZE_KEY = 'tally.bills.snoozed';
@@ -17,6 +18,8 @@ const SNOOZE_KEY = 'tally.bills.snoozed';
 export const bills = signal<Bill[]>([]);
 export const billsLoaded = signal(false);
 export const suggestions = signal<BillSuggestion[]>([]);
+/** The latest reference rates for the bills' other currencies, from the last sync. */
+const syncedRates = signal<Rates>({});
 /** "Not yet": bill id → the local day it was put off. The card is back the next day. */
 export const snoozed = signal<Readonly<Record<string, string>>>(readSnoozed());
 
@@ -41,7 +44,41 @@ effect(() => {
   bills.value = [];
   suggestions.value = [];
   billsLoaded.value = false;
+  syncedRates.value = {};
 });
+
+/**
+ * What one unit of each other currency is worth in the person's: the latest rates from the sync,
+ * else what the loaded entries paid in it were converted at (offline, or before the first sync).
+ */
+export const rates = computed<Rates>(() => {
+  const sums = new Map<string, { amount: number; home: number }>();
+  for (const block of months.value) {
+    for (const e of block.entries) {
+      if (e.currency === currency.value || e.home_cents === null || e.amount_cents <= 0) continue;
+      const s = sums.get(e.currency) ?? { amount: 0, home: 0 };
+      s.amount += e.amount_cents;
+      s.home += e.home_cents;
+      sums.set(e.currency, s);
+    }
+  }
+  const fromEntries = Object.fromEntries([...sums].map(([c, s]) => [c, s.home / s.amount]));
+  return { ...fromEntries, ...syncedRates.value };
+});
+
+/**
+ * Currencies to offer first in a currency picker: the person's, `current`, then the ones their
+ * bills and loaded entries use, most used first. The rest of CURRENCIES follows apart.
+ */
+export function currencyChoices(current: string): { top: string[]; more: string[] } {
+  const counts = new Map<string, number>();
+  const count = (c: string) => counts.set(c, (counts.get(c) ?? 0) + 1);
+  for (const b of bills.value) count(b.currency);
+  for (const block of months.value) for (const e of block.entries) count(e.currency);
+  const used = [...counts].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+  const top = [...new Set([currency.value, current, ...used])];
+  return { top, more: CURRENCIES.map((c) => c.code).filter((c) => !top.includes(c)) };
+}
 
 const byDue = (list: readonly Bill[]): Bill[] =>
   [...list].sort((a, b) => (a.next_due === b.next_due ? a.description.localeCompare(b.description) : a.next_due < b.next_due ? -1 : 1));
@@ -58,6 +95,7 @@ export async function syncBills(): Promise<void> {
     if (gen !== generation) return;
     bills.value = byDue(res.bills);
     billsLoaded.value = true;
+    if (res.rates) syncedRates.value = res.rates;
     if (res.logged.length > 0) addEntries(res.logged, { fresh: false });
   } catch {
     /* offline or a hiccup: keep what is shown, the next sync catches up */
@@ -95,6 +133,24 @@ export async function createBill(input: NewBill): Promise<{ bill: Bill; entry: E
   dropSuggestionsFor(res.bill.description);
   if (res.entry) addEntries([res.entry], { fresh: true });
   return res;
+}
+
+/**
+ * "Keep" in one tap: the habit becomes a bill as it was seen (its amount, currency, beat and next
+ * day, asking first), with a toast that opens it to adjust.
+ */
+export async function keepSuggestion(s: BillSuggestion, onOpen: (bill: Bill) => void): Promise<Bill> {
+  const { bill } = await createBill({
+    amount_cents: s.amount_cents,
+    currency: s.currency,
+    description: s.description,
+    category_id: s.category_id,
+    cadence: s.cadence,
+    first_due: s.next_due,
+    mode: 'ask',
+  });
+  showToast({ text: t('bills.kept', { name: bill.description }), actionLabel: t('common.edit'), onAction: () => onOpen(bill), duration: 6000 });
+  return bill;
 }
 
 export async function updateBill(id: string, patch: BillPatch): Promise<Bill> {
@@ -194,7 +250,7 @@ export const dueNow = computed<Bill[]>(() => {
   return bills.value.filter((b) => b.mode === 'ask' && b.next_due <= today && snoozed.value[b.id] !== today);
 });
 
-/** "Thu 15 Oct" for a due day. */
+/** "Thu 15 Oct" for a due day; "Fri 15 Oct 2027" in another year. */
 export function nextLabel(day: string): string {
-  return weekdayDayMonth(day, lang.value);
+  return weekdayDayMonthYear(day, todayLocal(), lang.value);
 }

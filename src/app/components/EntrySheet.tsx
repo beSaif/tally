@@ -34,6 +34,7 @@ function diff(e: Entry, d: EntryDraft): EntryPatch {
   const patch: EntryPatch = {};
   const cents = parseAmount(d.amount);
   if (cents !== null && cents !== e.amount_cents) patch.amount_cents = cents;
+  if (d.currency !== e.currency) patch.currency = d.currency;
   if (d.description.trim() !== e.description) patch.description = d.description.trim();
   if (d.categoryId !== e.category_id) patch.category_id = d.categoryId;
   if (d.occurredAt !== e.occurred_at) patch.occurred_at = d.occurredAt;

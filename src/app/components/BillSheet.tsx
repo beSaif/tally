@@ -9,14 +9,16 @@ import { formatAmount, parseAmount } from '@shared/money';
 import { lang, t, type TKey } from '../i18n';
 import { createBill, dismissSuggestion, updateBill } from '../lib/bills';
 import { amountInputValue, dayShortMonth } from '../lib/format';
-import { categories } from '../lib/store';
+import { categories, currency } from '../lib/store';
 import { CadenceChips, ModeSwitch } from './BillBits';
+import CurrencyChip from './CurrencyChip';
 import Sheet from './Sheet';
 
 export type BillSheetFor = { kind: 'keep'; suggestion: BillSuggestion } | { kind: 'edit'; bill: Bill };
 
 interface Form {
   amount: string;
+  currency: string;
   description: string;
   categoryId: string | null;
   cadence: Cadence;
@@ -27,12 +29,12 @@ interface Form {
 function formOf(target: BillSheetFor): Form {
   if (target.kind === 'edit') {
     const b = target.bill;
-    return { amount: amountInputValue(b.amount_cents), description: b.description, categoryId: b.category_id, cadence: b.cadence, nextDue: b.next_due, mode: b.mode };
+    return { amount: amountInputValue(b.amount_cents), currency: b.currency, description: b.description, categoryId: b.category_id, cadence: b.cadence, nextDue: b.next_due, mode: b.mode };
   }
   const s = target.suggestion;
   // The category it had, if it is still one of the person's.
   const categoryId = s.category_id && categories.value.some((c) => c.id === s.category_id) ? s.category_id : null;
-  return { amount: amountInputValue(s.amount_cents), description: s.description, categoryId, cadence: s.cadence, nextDue: s.next_due, mode: 'ask' };
+  return { amount: amountInputValue(s.amount_cents), currency: s.currency, description: s.description, categoryId, cadence: s.cadence, nextDue: s.next_due, mode: 'ask' };
 }
 
 export default function BillSheet({ target, onClose, onSaved }: { target: BillSheetFor; onClose: () => void; onSaved?: (bill: Bill) => void }) {
@@ -54,11 +56,9 @@ export default function BillSheet({ target, onClose, onSaved }: { target: BillSh
     if (!isValidDay(form.nextDue)) return setError('capture.invalidWhen');
     setBusy(true);
     try {
-      const fields = { amount_cents: cents, description: form.description.trim(), category_id: form.categoryId, cadence: form.cadence, mode: form.mode };
+      const fields = { amount_cents: cents, currency: form.currency, description: form.description.trim(), category_id: form.categoryId, cadence: form.cadence, mode: form.mode };
       const bill =
-        target.kind === 'keep'
-          ? (await createBill({ ...fields, currency: target.suggestion.currency, first_due: form.nextDue })).bill
-          : await updateBill(target.bill.id, { ...fields, next_due: form.nextDue });
+        target.kind === 'keep' ? (await createBill({ ...fields, first_due: form.nextDue })).bill : await updateBill(target.bill.id, { ...fields, next_due: form.nextDue });
       onSaved?.(bill);
       onClose();
     } catch {
@@ -80,7 +80,10 @@ export default function BillSheet({ target, onClose, onSaved }: { target: BillSh
           {target.suggestion.seen.map((d) => (
             <li key={d}>
               <span class="lbl">{dayShortMonth(d, lang.value)}</span>
-              <span class="mono">{formatAmount(target.suggestion.amount_cents)}</span>
+              <span class="mono">
+                {formatAmount(target.suggestion.amount_cents)}
+                {target.suggestion.currency !== currency.value ? <span class="cur-inline"> {target.suggestion.currency}</span> : null}
+              </span>
             </li>
           ))}
         </ul>
@@ -98,7 +101,7 @@ export default function BillSheet({ target, onClose, onSaved }: { target: BillSh
             style={{ width: `calc(${Math.max(4, form.amount.length)}ch + 2px)` }}
             onInput={(e) => set({ amount: e.currentTarget.value })}
           />
-          <span class="cur">{target.kind === 'keep' ? target.suggestion.currency : target.bill.currency}</span>
+          <CurrencyChip value={form.currency} onChange={(currency) => set({ currency })} />
         </div>
         <label for={`${id}-w`}>{t('capture.what')}</label>
         <div>
