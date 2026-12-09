@@ -77,6 +77,13 @@ const COMPLEX = new Set(
 const ARTICLES = new Set(['a', 'an', 'the', 'un', 'une', 'le', 'la', 'les', "l'", 'du', 'des', 'my', 'mon', 'ma', 'mes']);
 /** What comes before a place: "at Coop", "à la gare", "chez Manor", "@ Migros". */
 const PLACE_WORDS = new Set(['at', '@', 'à', 'chez', 'au']);
+/** Inside the words, "à" and "au" are often part of a name ("café au lait 4"): a place only before a capital. */
+const WEAK_PLACE_WORDS = new Set(['à', 'au']);
+function isPlaceWord(list: readonly string[], i: number): boolean {
+  const w = list[i]?.toLowerCase();
+  if (!w || !PLACE_WORDS.has(w)) return false;
+  return !WEAK_PLACE_WORDS.has(w) || /^\p{Lu}/u.test(list[i + 1] ?? '');
+}
 
 /** Lower-case, accents off, so "Café" and "cafe" are the same thing. */
 export function normalize(s: string): string {
@@ -132,7 +139,7 @@ export function quickParse(text: string): QuickParse | null {
   // The place: "at Coop" after the amount, or after the words when the amount comes first.
   let place: string[] = [];
   let words: string[];
-  const placeAt = (list: string[]) => list.findIndex((w, i) => i > 0 && PLACE_WORDS.has(w.toLowerCase()));
+  const placeAt = (list: string[]) => list.findIndex((_, i) => i > 0 && isPlaceWord(list, i));
   if (before.length > 0) {
     words = before;
     if (after.length > 0) {

@@ -37,6 +37,9 @@ describe('quickParse', () => {
     expect(quickParse('groceries 23,40 at Coop')).toMatchObject({ amountCents: 2340, description: 'Groceries, Coop', head: 'groceries', place: 'Coop' });
     expect(quickParse('courses 23,40 chez Coop')).toMatchObject({ description: 'Courses, Coop' });
     expect(quickParse('café 4 à la gare')).toMatchObject({ description: 'Café, Gare' });
+    // Inside the words, "au" / "à" is part of the name unless a capital follows.
+    expect(quickParse('café au lait 4')).toMatchObject({ description: 'Café au lait', place: null });
+    expect(quickParse('lunch au Molard 18')).toMatchObject({ description: 'Lunch, Molard' });
     expect(quickParse('4.50 at Starbucks')).toMatchObject({ description: 'Starbucks', head: 'starbucks' });
     expect(quickParse('lunch at Chez Ma 24.90')).toMatchObject({ amountCents: 2490, description: 'Lunch, Chez Ma' });
   });
