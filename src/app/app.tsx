@@ -5,6 +5,7 @@ import { isDesktop } from './lib/desktop';
 import { gate, isAppScreen, type Screen } from './lib/gate';
 import { resyncPush, shareLanguageWithWorker } from './lib/push';
 import { hasAiKey, refreshBootstrap, sessionState, settings } from './lib/store';
+import { dismissOnNavigate } from './lib/toast';
 import { onAppVisible } from './lib/visible';
 import { navigate, route } from './router';
 import Shell from './components/Shell';
@@ -51,6 +52,9 @@ function Routed() {
     hasKey: hasAiKey.value,
     setupComplete: Boolean(settings.value?.setup_complete),
   });
+
+  // A toast from the screen being left does not follow to the next one.
+  useEffect(() => dismissOnNavigate(), [r.path]);
 
   useLayoutEffect(() => {
     if (result.redirect && location.pathname !== result.redirect) navigate(result.redirect, { replace: true });

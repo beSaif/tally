@@ -94,4 +94,27 @@ describe('toasts', () => {
     dismissToast(old);
     expect(toast.value?.id).toBe(current);
   });
+
+  it('a route change hides a toast left over from the screen before, not one the move itself showed', async () => {
+    const { dismissOnNavigate, showToast, toast, NAVIGATION_GRACE_MS } = await load();
+    showToast({ text: 'Entry deleted', actionLabel: 'Undo', duration: 5000 });
+    // "Bill stopped", then its page closes: the toast is about this move and stays.
+    dismissOnNavigate();
+    expect(toast.value?.text).toBe('Entry deleted');
+    vi.advanceTimersByTime(NAVIGATION_GRACE_MS);
+    dismissOnNavigate();
+    expect(toast.value).toBeNull();
+  });
+
+  it('a route change keeps a sticky toast, and brings back the sticky one a leftover covered', async () => {
+    const { dismissOnNavigate, showToast, toast } = await load();
+    showToast({ text: 'Update ready', sticky: true });
+    vi.advanceTimersByTime(2000);
+    dismissOnNavigate();
+    expect(toast.value?.text).toBe('Update ready');
+    showToast({ text: 'Saved.' });
+    vi.advanceTimersByTime(2000);
+    dismissOnNavigate();
+    expect(toast.value?.text).toBe('Update ready');
+  });
 });
