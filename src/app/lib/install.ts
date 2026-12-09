@@ -4,7 +4,7 @@
  */
 import { signal } from '@preact/signals';
 import { isStandalone } from './push';
-import { showToast } from './toast';
+import { showToast, toast } from './toast';
 import { lang, translate } from '../i18n';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -38,19 +38,43 @@ export async function promptInstall(): Promise<boolean> {
   return choice.outcome === 'accepted';
 }
 
-/** Offers installation once per device, after something was logged (the moment it is useful). */
+/** Set once something was logged on this device: the offer waits for the next one. */
+const FIRST_LOG_KEY = 'tally.installFirstLog';
+/** How long after the save the offer waits, so the person first sees the row they just made. */
+export const INSTALL_OFFER_DELAY_MS = 2500;
+
+let offerTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Offers installation once per device, after the second thing logged here (by then Tally is in
+ * use), a moment after the save so it does not cover the new row as it appears. A toast already
+ * on screen (a bill's "saved") is not pushed aside: the offer waits for the next log.
+ */
 export function offerInstallOnce(): void {
-  if (!installPrompt.value || installed.value) return;
+  if (installed.value) return;
   try {
     if (localStorage.getItem(OFFERED_KEY)) return;
-    localStorage.setItem(OFFERED_KEY, '1');
+    if (!localStorage.getItem(FIRST_LOG_KEY)) {
+      localStorage.setItem(FIRST_LOG_KEY, '1');
+      return;
+    }
   } catch {
     return;
   }
-  showToast({
-    text: translate(lang.value, 'toast.install'),
-    actionLabel: translate(lang.value, 'toast.installAction'),
-    onAction: () => void promptInstall(),
-    duration: 8000,
-  });
+  if (!installPrompt.value) return;
+  clearTimeout(offerTimer);
+  offerTimer = setTimeout(() => {
+    if (!installPrompt.value || installed.value || toast.value) return;
+    try {
+      localStorage.setItem(OFFERED_KEY, '1');
+    } catch {
+      return;
+    }
+    showToast({
+      text: translate(lang.value, 'toast.install'),
+      actionLabel: translate(lang.value, 'toast.installAction'),
+      onAction: () => void promptInstall(),
+      duration: 8000,
+    });
+  }, INSTALL_OFFER_DELAY_MS);
 }
