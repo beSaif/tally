@@ -12,7 +12,7 @@ import { audioPart, parseExpenses, type Depth, type ParseInput, type ParsedEntry
 import { openChat } from './chat';
 import { routeText } from './route';
 import { Recorder } from './audio';
-import { api } from './api';
+import { api, isApiError } from './api';
 import { BAR_COUNT, LevelMeter, loudness, voiceprint } from './bars';
 import { createBill, deleteBill, nextLabel } from './bills';
 import { amountInputValue, clipName, todayLocal } from './format';
@@ -525,12 +525,16 @@ export function loggedText(logged: Logged, home: string): string {
  * failure part-way leaves the rest on screen as it is on the server.
  */
 export async function undoSave(entryIds: readonly string[], billIds: readonly string[]): Promise<void> {
+  // Already gone (deleted by hand, or on another device, within the toast's 6s): nothing to take back.
+  const gone = (err: unknown) => {
+    if (!(isApiError(err) && err.status === 404)) throw err;
+  };
   try {
     for (const id of entryIds) {
-      await api.deleteEntry(id);
+      await api.deleteEntry(id).catch(gone);
       removeEntry(id);
     }
-    for (const id of billIds) await deleteBill(id);
+    for (const id of billIds) await deleteBill(id).catch(gone);
   } catch {
     showToast({ text: t('toast.error') });
   }

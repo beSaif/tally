@@ -19,7 +19,10 @@ const fake = vi.hoisted(() => ({
   removeEntry: vi.fn(),
   showToast: vi.fn(),
 }));
-vi.mock('@app/lib/api', () => ({ api: { createEntries: fake.createEntries, deleteEntry: fake.deleteEntry } }));
+vi.mock('@app/lib/api', () => ({
+  api: { createEntries: fake.createEntries, deleteEntry: fake.deleteEntry },
+  isApiError: (e: unknown) => typeof e === 'object' && e !== null && 'status' in e,
+}));
 vi.mock('@app/lib/bills', () => ({ createBill: fake.createBill, deleteBill: fake.deleteBill, nextLabel: (day: string) => `day ${day}` }));
 vi.mock('@app/lib/ledger', () => ({ addEntries: fake.addEntries, removeEntry: fake.removeEntry }));
 vi.mock('@app/lib/toast', () => ({ showToast: fake.showToast }));
@@ -162,6 +165,14 @@ describe('the saved toast', () => {
     await undoSave(['e1', 'e2'], []);
     expect(fake.removeEntry.mock.calls.map((c) => c[0])).toEqual(['e1']);
     expect(fake.showToast).toHaveBeenCalledWith({ text: 'Something went wrong.' });
+  });
+
+  it('an entry already deleted by hand does not make the Undo fail', async () => {
+    fake.deleteEntry.mockRejectedValueOnce({ status: 404 }).mockResolvedValueOnce(undefined);
+    fake.deleteBill.mockRejectedValueOnce({ status: 404 });
+    await undoSave(['e1', 'e2'], ['b1']);
+    expect(fake.removeEntry.mock.calls.map((c) => c[0])).toEqual(['e1', 'e2']);
+    expect(fake.showToast).not.toHaveBeenCalled();
   });
 
   it('no toast when the save fails', async () => {
