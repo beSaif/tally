@@ -219,17 +219,18 @@ test('the daily reminder from the scheduler: Log now opens the composer, Skip to
   await expect(page).toHaveURL(/\/$/);
 });
 
-test('a weekly summary click opens the week overview', async ({ page, context, baseURL }) => {
+test('a weekly summary click opens last week’s review', async ({ page, context, baseURL }) => {
   await allowNotifications(context, new URL(baseURL ?? '').origin);
   await prepare(page, { withKey: true, pushEndpoint: sink.endpointBase });
   await designAccount(page);
   await enableOnThisDevice(page);
   await page.goto('/');
-  await deliverPush(page, { kind: 'weekly', title: 'Last week: 256.90 CHF', body: 'Groceries led at 41% · 12 entries', url: '/overview?p=week', tag: 'weekly', lang: 'en' });
+  await deliverPush(page, { kind: 'weekly', title: 'Last week: 256.90 CHF', body: 'Groceries led at 41% · 12 entries', url: '/review', tag: 'weekly', lang: 'en' });
   await expect.poll(() => shown(page, 'weekly')).toHaveLength(1);
   await clickNotification(context, 'weekly', '');
-  await expect(page).toHaveURL(/\/overview\?p=week$/);
-  await expect(page.getByRole('tab', { name: 'Week' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/\/review$/);
+  await expect(page.locator('.rp-kicker')).toHaveText('Weekly review');
+  await expect(page.locator('.rp-title')).toHaveText('28 Sept – 4 Oct');
 });
 
 test('deleting the account: a failed deletion leaves notifications on, a successful one unsubscribes this browser', async ({ page, context, baseURL }) => {
