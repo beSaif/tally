@@ -13,7 +13,7 @@ import { loadSuggestions, syncBills } from '../lib/bills';
 import { fixedCents, monthKeyOf, sumCents } from '../lib/format';
 import { offerInstallOnce } from '../lib/install';
 import { freshIds, loadCurrentMonth, months } from '../lib/ledger';
-import { categories, currency, settings } from '../lib/store';
+import { categories, currency, hasAiKey, settings } from '../lib/store';
 import { today as todaySignal } from '../lib/today';
 import { onAppVisible } from '../lib/visible';
 import { linkTo, route, setQuery } from '../router';
@@ -24,6 +24,7 @@ import CaptureSheet from '../components/CaptureSheet';
 import Composer from '../components/Composer';
 import EntryList from '../components/EntryList';
 import EntrySheet from '../components/EntrySheet';
+import ExampleChips from '../components/ExampleChips';
 import Hero from '../components/Hero';
 import HomeBills from '../components/HomeBills';
 import HomePayments, { usePaymentLink } from '../components/HomePayments';
@@ -115,8 +116,9 @@ export default function Home() {
             </a>
           </div>
           {isEmpty ? (
-            <div class="empty">
-              <p>{t('home.empty')}</p>
+            <div class="empty home-empty">
+              <p>{t(hasAiKey.value ? 'home.empty' : 'home.emptyNoKey')}</p>
+              <ExampleChips />
             </div>
           ) : (
             <EntryList entries={latest} totalsFrom={entries} today={today} currency={currency.value} fresh={freshIds.value} onOpen={setOpen} />

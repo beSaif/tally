@@ -301,6 +301,11 @@ function showLocal(input: CaptureInput, draft: Draft, origin: DraftOrigin): void
   };
 }
 
+/** Voice or a receipt asked for without a key on this device: say what a key adds, nothing fails. */
+export function askForKey(mode: 'voice' | 'photo'): void {
+  if (capture.value.kind === 'idle') capture.value = { kind: 'nokey', mode };
+}
+
 /** A quick-repeat chip ("Coffee 4.20"): the confirm sheet, filled in, for now. */
 export function repeatEntry(r: Repeat): void {
   if (capture.value.kind !== 'idle') return;

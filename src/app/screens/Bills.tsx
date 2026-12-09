@@ -181,7 +181,7 @@ function BillsCalendar() {
       </div>
       </div>
 
-      <Composer placeholder={t('composer.billPlaceholder', { date: dayShortMonth(day, language) })} />
+      <Composer placeholder={t('composer.billPlaceholder', { date: dayShortMonth(day, language) })} repeats={false} />
       <CaptureSheet />
       {found ? (
         <FoundSheet

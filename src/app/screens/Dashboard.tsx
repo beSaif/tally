@@ -18,7 +18,7 @@ import { capture, composerFocusRequest } from '../lib/capture';
 import { cumulative, projectMonth, upcomingBills } from '../lib/dashboard';
 import { arrowPercent, comparedLabel, deltaPercent, elapsedDays, fixedCents, monthLongYear, sumCents } from '../lib/format';
 import { freshIds, loadCurrentMonth, months } from '../lib/ledger';
-import { categories, currency, settings } from '../lib/store';
+import { categories, currency, hasAiKey, settings } from '../lib/store';
 import { today as todaySignal } from '../lib/today';
 import { onAppVisible } from '../lib/visible';
 import { linkTo, navigate, route, setQuery } from '../router';
@@ -30,6 +30,7 @@ import CategoryBars from '../components/CategoryBars';
 import Composer from '../components/Composer';
 import EntryList from '../components/EntryList';
 import EntrySheet from '../components/EntrySheet';
+import ExampleChips from '../components/ExampleChips';
 import Hero from '../components/Hero';
 import HomeBills from '../components/HomeBills';
 import HomePayments, { usePaymentLink } from '../components/HomePayments';
@@ -183,7 +184,12 @@ export default function Dashboard() {
                 </button>
               </p>
             ) : null}
-            {isEmpty ? <p class="dash-note">{t('home.empty')}</p> : null}
+            {isEmpty ? (
+              <div class="dash-empty">
+                <p class="dash-note">{t(hasAiKey.value ? 'home.empty' : 'home.emptyNoKey')}</p>
+                <ExampleChips />
+              </div>
+            ) : null}
             {entries.length > 0 ? <EntryList entries={latestEntries(entries, RECENT)} totalsFrom={entries} today={today} currency={currency.value} fresh={freshIds.value} onOpen={setOpen} /> : null}
           </section>
 

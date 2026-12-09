@@ -228,8 +228,18 @@
     max-width: none;
     margin: 0;
   }
+  /* The head's composer drops its quick repeats below it, over the page, instead of pushing it down. */
+  .shell .page-head .composer .qchips {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    right: 0;
+    margin: 0;
+    flex-wrap: wrap;
+    z-index: 5;
+  }
   .shell .page-head .composer {
-    position: static;
+    position: relative;
     width: 440px;
     max-width: 100%;
     margin: 0;
