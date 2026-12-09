@@ -67,9 +67,11 @@ export const newEntrySchema = z.object({
   source: entrySourceSchema,
   raw_input: z.string().max(4000).nullable().optional(),
   fixed: z.boolean().optional(),
+  /** The device's id for this entry: the same id sent again is stored once (an offline retry). */
+  client_id: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional(),
 });
 export const entriesCreateSchema = z.object({ entries: z.array(newEntrySchema).min(1).max(50) });
-export const entryPatchSchema = newEntrySchema.partial();
+export const entryPatchSchema = newEntrySchema.omit({ client_id: true }).partial();
 
 export const cadenceSchema = z.enum(['weekly', 'monthly', 'quarterly', 'yearly']);
 export const billModeSchema = z.enum(['auto', 'ask']);
