@@ -38,6 +38,50 @@ export function allowanceInput(s: AllowanceSources): AllowanceInput | null {
   return { today: s.today, budgetCents: s.budgetCents, entries: b.entries, fixedCategories, bills: s.bills, currency: s.currency };
 }
 
+/** Of the monthly budget, the share from which one entry looks like a fixed cost (rent, a deposit). */
+export const FIXED_SHARE = 0.3;
+/** Rent, in the languages people write it in. */
+const RENT = /\b(rent|loyer|miete)\b/i;
+
+/**
+ * An entry worth asking about: is it rent or another fixed cost? It is at least 30% of the monthly
+ * budget, or its description or note says rent.
+ */
+export function looksLikeFixedCost(d: { amountCents: number; description: string; note?: string }, budgetCents: number | null): boolean {
+  if (d.amountCents <= 0) return false;
+  if (RENT.test(d.description) || RENT.test(d.note ?? '')) return true;
+  return budgetCents !== null && budgetCents > 0 && d.amountCents >= budgetCents * FIXED_SHARE;
+}
+
+/** A capture draft, as the allowance would count it once logged. */
+export interface DraftForAllowance {
+  amountCents: number;
+  currency: string;
+  categoryId: string | null;
+  occurredAt: string;
+  /** A recurring bill: its payment is a fixed cost. */
+  repeat: boolean;
+  fixed: boolean;
+}
+
+/**
+ * The drafts as allowance entries, or null when one cannot be counted honestly: it is in another
+ * currency (it is converted only once saved). Drafts dated in another month are left out (the
+ * allowance only counts today's month).
+ */
+export function draftEntries(drafts: readonly DraftForAllowance[], currency: string): AllowanceInput['entries'] | null {
+  if (drafts.some((d) => d.currency !== currency)) return null;
+  return drafts.map((d) => ({
+    amount_cents: d.amountCents,
+    home_cents: null,
+    currency: d.currency,
+    category_id: d.categoryId,
+    bill_id: null,
+    fixed: d.fixed || d.repeat,
+    occurred_at: d.occurredAt,
+  }));
+}
+
 /** The newest `n` entries, in the list's order. */
 export function latestEntries(entries: readonly Entry[], n: number): Entry[] {
   return sortEntries(entries).slice(0, Math.max(0, n));

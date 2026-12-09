@@ -37,6 +37,12 @@ describe('projectMonth', () => {
     expect(projectMonth(10_000, '2026-11-02', oct)).toBeNull();
     expect(projectMonth(10_000, '2026-09-30', oct)).toBeNull();
   });
+  it('adds fixed costs flat instead of extrapolating them', () => {
+    // 563 by the 5th, 475 of it rent and a phone bill: 88 a 5 days is 545.60 for the month, plus the 475.
+    expect(projectMonth(56_300, '2026-10-05', oct, 47_500)).toBe(54_560 + 47_500);
+    // A bill still due this month counts too.
+    expect(projectMonth(56_300, '2026-10-05', oct, 47_500, 50_500)).toBe(54_560 + 50_500);
+  });
 });
 
 describe('niceTicks', () => {

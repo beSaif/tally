@@ -261,3 +261,54 @@ export function weeklyAllowance(input: AllowanceInput): Allowance | null {
     next: nextWeek ? { range: nextWeek.range, allowanceCents: nextWeek.allowanceCents } : null,
   };
 }
+
+/**
+ * Where the month's spending should be by the end of `today` to land on budget: the fixed costs
+ * logged so far, plus the day-to-day budget's share of the days gone (today included). The pace
+ * marker on Home's month bar.
+ */
+export function paceCents(a: Allowance, today: string): number {
+  const days = daysBetween(a.month.from, a.month.to);
+  const gone = today < a.month.from ? 0 : today > a.month.to ? days : daysBetween(a.month.from, today);
+  return a.fixed.loggedCents + Math.round((Math.max(0, a.dailyBudgetCents) * gone) / days);
+}
+
+/** How the month still ends on budget after this week went over (see `recoveryPlan`). */
+export type RecoveryPlan =
+  /** The weeks ahead share what is left: `perWeekCents` a full week, instead of `usualPerWeekCents` without the overspend. */
+  | { kind: 'weeks'; overCents: number; weeks: number; perWeekCents: number; perDayCents: number; usualPerWeekCents: number }
+  /** This is the month's last week: the overspend is the month's. */
+  | { kind: 'last'; overCents: number }
+  /** Nothing is left for the weeks ahead: the month's day-to-day budget is spent. */
+  | { kind: 'spent'; overCents: number };
+
+/**
+ * When this week is over its share: what the weeks still ahead in the month can spend so the month
+ * ends on budget, as one figure for a full 7-day week (a shorter last week gets its days' part).
+ * Null while the week is within its share.
+ */
+export function recoveryPlan(a: Allowance): RecoveryPlan | null {
+  if (a.weekLeftCents >= 0) return null;
+  const overCents = -a.weekLeftCents;
+  const ahead = a.weeks.filter((w) => w.state === 'ahead');
+  if (ahead.length === 0) return { kind: 'last', overCents };
+  const days = ahead.reduce((n, w) => n + daysBetween(w.range.from, w.range.to), 0);
+  // What the month has left for day-to-day spending once this week's (and earlier) is counted;
+  // what is already dated in the weeks ahead is theirs to spend from it.
+  const spentAhead = ahead.reduce((n, w) => n + w.spentCents, 0);
+  const pool = a.dailyBudgetCents - a.dailySpentCents + spentAhead;
+  if (pool <= 0) return { kind: 'spent', overCents };
+  return {
+    kind: 'weeks',
+    overCents,
+    weeks: ahead.length,
+    perWeekCents: share(pool, 7, days),
+    perDayCents: share(pool, 1, days),
+    usualPerWeekCents: share(pool + overCents, 7, days),
+  };
+}
+
+/** The allowance as it would be with `extra` entries logged too: what the confirm sheet's "After this" reads. */
+export function allowanceWith(input: AllowanceInput, extra: readonly AllowanceEntry[]): Allowance | null {
+  return weeklyAllowance({ ...input, entries: [...input.entries, ...extra] });
+}

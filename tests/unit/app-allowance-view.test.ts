@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Bill, Category, Entry } from '@shared/api';
 import { weeklyAllowance } from '@shared/allowance';
-import { allowanceInput, bottles, latestEntries, monthUsedUp, weekShare, wholeDown } from '@app/lib/allowance-view';
+import { allowanceInput, bottles, draftEntries, latestEntries, looksLikeFixedCost, monthUsedUp, weekShare, wholeDown } from '@app/lib/allowance-view';
 import { msToNextDay, weekSpanLabel } from '@app/lib/format';
 
 let seq = 0;
@@ -143,5 +143,30 @@ describe('msToNextDay', () => {
   it('counts to the next local midnight', () => {
     expect(msToNextDay(new Date(2026, 11, 7, 23, 59, 0))).toBe(60_000);
     expect(msToNextDay(new Date(2026, 11, 7, 0, 0, 0))).toBe(24 * 3_600_000);
+  });
+});
+
+describe('looksLikeFixedCost', () => {
+  it('asks from 30% of the monthly budget', () => {
+    expect(looksLikeFixedCost({ amountCents: 27_000, description: 'Laptop repair' }, 90_000)).toBe(true);
+    expect(looksLikeFixedCost({ amountCents: 26_999, description: 'Laptop repair' }, 90_000)).toBe(false);
+    expect(looksLikeFixedCost({ amountCents: 27_000, description: 'Laptop repair' }, null)).toBe(false);
+  });
+  it('asks about rent whatever its size, in English, French and German', () => {
+    for (const description of ['Rent', 'October rent', 'Loyer octobre', 'Miete']) expect(looksLikeFixedCost({ amountCents: 5_000, description }, 90_000), description).toBe(true);
+    expect(looksLikeFixedCost({ amountCents: 5_000, description: 'Room', note: 'rent share' }, null)).toBe(true);
+    expect(looksLikeFixedCost({ amountCents: 5_000, description: 'Parent gift' }, 90_000)).toBe(false);
+    expect(looksLikeFixedCost({ amountCents: 0, description: 'Rent' }, 90_000)).toBe(false);
+  });
+});
+
+describe('draftEntries', () => {
+  const d = { amountCents: 450, currency: 'CHF', categoryId: 'food', occurredAt: '2026-12-07T09:00', repeat: false, fixed: false };
+  it('counts drafts as entries; a bill or a draft marked fixed as a fixed cost', () => {
+    expect(draftEntries([d, { ...d, repeat: true }, { ...d, fixed: true }], 'CHF')!.map((e) => e.fixed)).toEqual([false, true, true]);
+    expect(draftEntries([d], 'CHF')![0]).toMatchObject({ amount_cents: 450, category_id: 'food', occurred_at: '2026-12-07T09:00', bill_id: null });
+  });
+  it('gives up on a draft in another currency (not converted before it is saved)', () => {
+    expect(draftEntries([d, { ...d, currency: 'EUR' }], 'CHF')).toBeNull();
   });
 });
