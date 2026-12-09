@@ -3,14 +3,15 @@
  * changes against the four weeks before, sorting entries in one tap, a habit that looks like a
  * bill, this week's allowance and bills, the AI summary, "Done", stepping back, the desktop
  * sidebar and French. The clock is Monday 5 October 2026, 20:14: last week is Mon 28 Sep – Sun 4 Oct.
- * Screenshots: the feature's before/after set in the run's scratchpad, and e2e/__screenshots__/review-*.png.
+ * Screenshots: the walkthrough set in e2e/__screenshots__/weekly-review (or $REVIEW_SHOTS), and e2e/__screenshots__/review-*.png.
  */
 import { expect, test, type Page } from '@playwright/test';
 import type { NewEntry } from '../src/shared/api';
 import { designAccount, listEntries, prepare, seedEntries, shot } from './support/fixtures';
 import { MockGemini } from './support/mock-gemini';
 
-const OUT = '/private/tmp/claude-502/-Users-saif-Work-tally/8410dcca-dadd-4398-a700-7c44d7d5a404/scratchpad/features/weekly-review';
+/** Where the feature's walkthrough screenshots go: git-ignored by default, or REVIEW_SHOTS. */
+const OUT = process.env.REVIEW_SHOTS ?? 'e2e/__screenshots__/weekly-review';
 const DESKTOP = { width: 1440, height: 900 };
 
 async function snap(page: Page, name: string, fullPage = false): Promise<void> {
@@ -80,7 +81,7 @@ test('Home offers last week; the review sorts entries in a tap, and Done puts th
   await expect(pharmacy).toContainText('Filed under Other');
   // A habit paid last week that looks like a bill; this week's allowance and bill.
   await expect(page.locator('.rv-habits')).toContainText('Spotify');
-  await expect(page.locator('.rv-week')).toContainText(/To spend\s*5–11 Oct\s*151\.14/);
+  await expect(page.locator('.rv-week')).toContainText(/Left to spend\s*151\.14/);
   await expect(page.locator('.rv-week')).toContainText(/Swisscom mobile\s*Thu 8 Oct\s*45\.00/);
   await snap(page, 'after-02-review');
   await snap(page, 'after-03-review-full', true);
