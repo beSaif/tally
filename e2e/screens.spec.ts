@@ -405,7 +405,9 @@ test('install: Settings uses the captured prompt; the first log offers it once',
   await page.getByLabel('Describe an expense').press('Enter');
   await page.getByRole('dialog', { name: 'New expense' }).getByRole('button', { name: 'Save', exact: true }).click();
   const toast = page.locator('.toast');
-  await expect(toast).toContainText('Add Tally to your Home Screen');
+  // The saved toast and its Undo come first; the install offer waits for it to go.
+  await expect(toast).toContainText('Coffee 4.50 logged');
+  await expect(toast).toContainText('Add Tally to your Home Screen', { timeout: 9000 });
   await shot(page, 'screen-home-install-toast');
   await toast.getByRole('button', { name: 'Install' }).click();
   expect(await page.evaluate(() => (window as unknown as { __prompted?: number }).__prompted)).toBe(1);

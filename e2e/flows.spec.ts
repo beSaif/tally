@@ -125,12 +125,10 @@ test('sign in, log, edit, delete, overview, export, ask, notifications, log out 
   // ---- delete one, then undo
   await row(page, 'Train → Lausanne').click();
   await editSheet.getByRole('button', { name: 'Delete entry' }).click();
-  await expect(editSheet.getByText('Delete this entry?')).toBeVisible();
-  await editSheet.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(row(page, 'Train → Lausanne')).toHaveCount(0);
   await expect(page.locator('.hero .hero-num')).toHaveText('29.50');
   const toast = page.locator('.toast');
-  await expect(toast).toContainText('Entry deleted');
+  await expect(toast).toContainText('Train → Lausanne deleted');
   await toast.getByRole('button', { name: 'Undo' }).click();
   await expect(row(page, 'Train → Lausanne')).toContainText('22.80');
   await expect(page.locator('.hero .hero-num')).toHaveText('52.30');
