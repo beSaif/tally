@@ -13,6 +13,8 @@ const ai = vi.hoisted(() => ({
   transcribe: vi.fn(),
 }));
 vi.mock('@app/lib/chat', () => ({ openChat: ai.openChat }));
+const nav = vi.hoisted(() => ({ navigate: vi.fn() }));
+vi.mock('@app/router', () => ({ navigate: nav.navigate }));
 vi.mock('@app/lib/ai/client', () => ({ acceptsAudio: ai.acceptsAudio, canTranscribe: ai.canTranscribe, transcribe: ai.transcribe }));
 vi.mock('@app/lib/gemini', async (original) => ({
   ...(await original<typeof import('@app/lib/gemini')>()),
@@ -366,7 +368,8 @@ describe('read on the device, without the AI', () => {
     const { capture, submitText, closeCapture, composerText } = await setUp({});
     composerText.value = 'lunch with the grandkids 34.50';
     submitText('lunch with the grandkids 34.50');
-    expect(capture.value).toMatchObject({ kind: 'result', origin: 'manual', drafts: [{ amount: '34.50', description: 'Lunch with the grandkids', categoryId: null }] });
+    // "lunch" names a category in the keyword map.
+    expect(capture.value).toMatchObject({ kind: 'result', origin: 'manual', drafts: [{ amount: '34.50', description: 'Lunch with the grandkids', categoryId: 'd' }] });
     const s = capture.value as unknown as { editing: string[]; drafts: Array<{ key: string }> };
     expect(s.editing).toEqual([s.drafts[0]?.key]);
     // Dismissed: the line comes back.
@@ -375,6 +378,39 @@ describe('read on the device, without the AI', () => {
 
     submitText('two coffees 4 and 5');
     expect(capture.value).toMatchObject({ kind: 'result', origin: 'manual', drafts: [{ amount: '', description: 'Two coffees 4 and 5' }] });
+  });
+
+  it('with a key, a simple line whose category nothing knows still goes to the AI', async () => {
+    const { submitText } = await setUp({ gemini: 'g' });
+    ai.parseExpenses.mockResolvedValueOnce({ transcript: '', entries: [], reply: null, intent: 'log', depth: 'quick' });
+    submitText('Manor 45');
+    await settle();
+    expect(ai.parseExpenses).toHaveBeenCalledTimes(1);
+  });
+
+  it('without a key, the same line is read on the device (Other)', async () => {
+    const { capture, submitText } = await setUp({});
+    submitText('Manor 45');
+    expect(ai.parseExpenses).not.toHaveBeenCalled();
+    expect(capture.value).toMatchObject({ kind: 'result', origin: 'quick', drafts: [{ amount: '45.00', description: 'Manor', categoryId: null }] });
+  });
+
+  it('without a key, a question goes to the chat (which says how to add one) and stays in the composer', async () => {
+    const { capture, submitText, composerText } = await setUp({});
+    composerText.value = 'how much on coffee?';
+    submitText('how much on coffee?');
+    expect(nav.navigate).toHaveBeenCalledWith('/chat');
+    expect(capture.value).toEqual({ kind: 'idle' });
+    expect(composerText.value).toBe('how much on coffee?');
+  });
+
+  it('without a key, a payment in another currency or without an amount still keeps its time', async () => {
+    const { capture, submitPayment, closeCapture } = await setUp({});
+    submitPayment({ id: 'p2', merchant: 'Monoprix', amount: 'EUR 12.40', card: null, at: '2026-10-05T18:00' });
+    expect(capture.value).toMatchObject({ kind: 'result', origin: 'quick', drafts: [{ amount: '12.40', currency: 'EUR', description: 'Monoprix', occurredAt: '2026-10-05T18:00' }] });
+    closeCapture();
+    submitPayment({ id: 'p3', merchant: 'Some shop', amount: '', card: null, at: '2026-10-05T19:00' });
+    expect(capture.value).toMatchObject({ kind: 'result', origin: 'manual', drafts: [{ amount: '', description: 'Some shop', occurredAt: '2026-10-05T19:00' }] });
   });
 
   it('without a key, a payment is logged from its own merchant and amount', async () => {

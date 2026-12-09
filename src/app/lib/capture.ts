@@ -10,6 +10,7 @@ import { AiError, type AiErrorCode, type ProviderId } from './ai/types';
 import { acceptsAudio, canTranscribe, transcribe } from './ai/client';
 import { audioPart, parseExpenses, type Depth, type ParseInput, type ParsedEntry } from './gemini';
 import { openChat } from './chat';
+import { navigate } from '../router';
 import { routeText } from './route';
 import { Recorder } from './audio';
 import { api } from './api';
@@ -260,27 +261,49 @@ function localDraft(p: { amountCents: number | null; description: string; catego
   };
 }
 
-/** "coffee 4" read on the device, or (no key) a payment's own merchant and amount; null when the AI must read it. */
+/**
+ * "coffee 4" read on the device, or (no key) a payment's own merchant and amount; null when the AI
+ * must read it. With a key and a connection, a simple line whose category is unknown (history and
+ * the keyword map say nothing: "Manor 45") still goes to the AI, which knows more names than the map.
+ */
 function quickDraft(input: Extract<CaptureInput, { mode: 'text' }>): Draft | null {
   const past = pastEntries();
+  const online = typeof navigator === 'undefined' || navigator.onLine !== false;
   if (input.payment) {
     if (hasAiKey.value) return null;
     const merchant = input.payment.merchant.trim();
-    const parsed = { description: merchant, head: merchant.toLowerCase(), place: null };
-    return { ...localDraft({ amountCents: parseAmount(input.payment.amount), description: merchant, categoryId: guessCategory(parsed, past, categories.value) }), occurredAt: input.payment.at, repeat: null };
+    // "EUR 12.50" or a payment that came as one line: the same reading as a typed one.
+    const q = quickParse(paymentText(input.payment));
+    const amountCents = q?.amountCents ?? parseAmount(input.payment.amount);
+    if (!amountCents || !merchant) return null;
+    const description = input.payment.amount ? merchant : (q?.description ?? merchant);
+    const parsed = { description, head: description.toLowerCase(), place: null };
+    return {
+      ...localDraft({ amountCents, currency: q?.currency, description, categoryId: guessCategory(parsed, past, categories.value) }),
+      occurredAt: input.payment.at,
+      repeat: null,
+    };
   }
   const q = quickParse(input.text);
   if (!q) return null;
-  return localDraft({ amountCents: q.amountCents, currency: q.currency, description: pastSpelling(q.description, past), categoryId: guessCategory(q, past, categories.value) });
+  const categoryId = guessCategory(q, past, categories.value);
+  if (categoryId === null && hasAiKey.value && online) return null;
+  return localDraft({ amountCents: q.amountCents, currency: q.currency, description: pastSpelling(q.description, past), categoryId });
 }
 
-/** No key and a line too rich to read here: the form, with the line as "What" and its one number as the amount. */
-function manualDraft(text: string): Draft {
+/**
+ * No key and a line too rich to read here: the form, with the line as "What", its one number as
+ * the amount and a category from the keyword map when a word names one. A payment keeps its time.
+ */
+function manualDraft(input: Extract<CaptureInput, { mode: 'text' }>): Draft {
+  const text = input.text;
   const numbers = text.match(/\d+(?:['’]\d{3})*(?:[.,]\d{1,2})?/g) ?? [];
   const only = numbers.length === 1 ? (numbers[0] as string) : null;
   const words = (only ? text.replace(only, ' ') : text).replace(/\s+/g, ' ').trim().slice(0, 200);
   const description = words ? words[0]!.toLocaleUpperCase() + words.slice(1) : '';
-  return localDraft({ amountCents: only ? parseAmount(only.replace(/['’]/g, '')) : null, description, categoryId: null });
+  const categoryId = words ? guessCategory({ description, head: words.toLowerCase(), place: null }, [], categories.value) : null;
+  const draft = localDraft({ amountCents: only ? parseAmount(only.replace(/['’]/g, '')) : null, description, categoryId });
+  return input.payment ? { ...draft, occurredAt: input.payment.at, repeat: null } : draft;
 }
 
 function showLocal(input: CaptureInput, draft: Draft, origin: DraftOrigin): void {
@@ -346,7 +369,14 @@ async function run(input: CaptureInput): Promise<void> {
   if (input.mode === 'text') {
     const quick = quickDraft(input);
     if (quick) return showLocal(input, quick, 'quick');
-    if (!fast) return showLocal(input, manualDraft(input.text), 'manual');
+    if (!fast) {
+      // A question needs the AI: the chat says how to add a key (the line stays in the composer).
+      if (!input.payment && /\?\s*$/.test(input.text)) {
+        navigate('/chat');
+        return;
+      }
+      return showLocal(input, manualDraft(input), 'manual');
+    }
   }
   if (!fast) {
     capture.value = { kind: 'nokey', mode: input.mode === 'voice' ? 'voice' : 'photo' };
