@@ -170,6 +170,11 @@ test.describe('phone', () => {
         // Not at once: the new row shows first.
         await expect(toast).toHaveCount(0);
         await expect(toast).toBeVisible({ timeout: 5000 });
+        // At the top of the screen: the row just saved stays in view.
+        await page.waitForTimeout(250);
+        const t = await toast.boundingBox();
+        const row = await page.locator('.entries li').first().boundingBox();
+        expect(t && row && t.y + t.height <= row.y).toBe(true);
       }
       await snap(page, `07-install-after-${text.split(' ')[0]!.toLowerCase()}`);
     }

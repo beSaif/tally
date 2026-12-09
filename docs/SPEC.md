@@ -294,7 +294,7 @@ Same `.sheet` as the confirm sheet, pre-filled in edit mode (Amount, What, Categ
 - Amounts render as `formatAmount(cents)` → `1 284.60` (narrow no-break space U+202F thousands separator, dot decimals, always 2 decimals) regardless of UI language (Swiss convention, as in the design).
 - Dates render via `Intl.DateTimeFormat` with locale `en-CH` / `fr-CH`; uppercase in labels via CSS.
 - Toasts: bottom-centred just above the composer, ink background, white 13px text, one line when it fits, 4–5s, one at a time. Moving to another screen hides a toast left from the one before (one shown in the last second, as the result of that move, stays; sticky ones stay).
-- Install offer: a one-time toast "Add Tally to your Home Screen · INSTALL", after the second entry logged on the device and 2.5 s after it shows, never pushing another toast aside.
+- Install offer: a one-time toast "Add Tally to your Home Screen · INSTALL", after the second entry logged on the device and 2.5 s after it shows, at the top of the screen (not over the entry just saved), never pushing another toast aside.
 - Phone tab bar: each icon has its name under it (Home, Chat, Analytics, Bills); the full list of entries counts as Home.
 - Offline: the shell loads from the service worker; API calls fail with a toast "You're offline." (no queueing in v1).
 - Keyboard: Enter sends in the composer; Escape closes sheets; sheets trap focus.

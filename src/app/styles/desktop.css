@@ -322,7 +322,8 @@
   html.desktop body:has(.shell-main .composer:not(.page-head .composer)) .toast {
     bottom: 96px;
   }
-  html.desktop body.has-sheet .toast {
+  html.desktop body.has-sheet .toast,
+  html.desktop body .toast.top {
     bottom: auto;
     top: 20px;
   }

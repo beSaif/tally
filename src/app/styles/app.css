@@ -1508,10 +1508,17 @@ html.kb-open body.has-tabbar .composer {
      grow into a tall pill over the content. */
   width: max-content;
 }
-/* With a sheet open the bottom belongs to it: the toast moves to the top instead of covering it. */
-body.has-sheet .toast {
+/* With a sheet open the bottom belongs to it: the toast moves to the top instead of covering it.
+   An offer (install) also sits at the top, clear of the row that was just added. */
+body.has-sheet .toast,
+body .toast.top {
   bottom: auto;
   top: calc(16px + var(--safe-t));
+}
+/* Whatever bottom offset the layout gives toasts (tab bar, docked composer) must not also apply,
+   or the fixed box would stretch from top to bottom. */
+.toast.top {
+  bottom: auto !important;
 }
 .toast span {
   line-height: 1.35;

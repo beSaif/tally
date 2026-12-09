@@ -10,6 +10,8 @@ export interface Toast {
   actionLabel?: string;
   onAction?: () => void;
   sticky: boolean;
+  /** Shown at the top of the screen instead of above the composer, clear of the newest rows. */
+  top: boolean;
   /** When it was shown (performance.now(): a monotonic clock, unlike the wall clock). */
   shownAt: number;
 }
@@ -21,6 +23,8 @@ export interface ToastInput {
   /** Milliseconds; ignored for sticky toasts. */
   duration?: number;
   sticky?: boolean;
+  /** At the top of the screen: for an offer that should not cover what was just added. */
+  top?: boolean;
 }
 
 export const toast = signal<Toast | null>(null);
@@ -39,6 +43,7 @@ export function showToast(input: ToastInput): number {
     id: nextId++,
     text: input.text,
     sticky: input.sticky ?? false,
+    top: input.top ?? false,
     shownAt: performance.now(),
     ...(input.actionLabel ? { actionLabel: input.actionLabel } : {}),
     ...(input.onAction ? { onAction: input.onAction } : {}),

@@ -47,7 +47,7 @@ let offerTimer: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * Offers installation once per device, after the second thing logged here (by then Tally is in
- * use), a moment after the save so it does not cover the new row as it appears. A toast already
+ * use), a moment after the save, at the top of the screen so it does not cover the new row. A toast already
  * on screen (a bill's "saved") is not pushed aside: the offer waits for the next log.
  */
 export function offerInstallOnce(): void {
@@ -75,6 +75,8 @@ export function offerInstallOnce(): void {
       actionLabel: translate(lang.value, 'toast.installAction'),
       onAction: () => void promptInstall(),
       duration: 8000,
+      // Above, not over the entry just saved (the newest rows sit right above the composer).
+      top: true,
     });
   }, INSTALL_OFFER_DELAY_MS);
 }
