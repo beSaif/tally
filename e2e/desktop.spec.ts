@@ -134,7 +134,8 @@ test('typed capture shows a centred dialog', async ({ page }) => {
   await composer(page).fill('coffee 4');
   await composer(page).press('Enter');
   const sheet = page.getByRole('dialog', { name: 'New expense' });
-  await expect(sheet.getByText('Parsed by AI')).toBeVisible();
+  // A simple line is read on the device at once (no-key mode); the dialog is the same.
+  await expect(sheet.getByText('Read instantly')).toBeVisible();
   await page.waitForTimeout(400);
   const box = (await sheet.boundingBox())!;
   const vp = page.viewportSize()!;
