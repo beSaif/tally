@@ -14,10 +14,11 @@ import { chat, deletePastChat, openPastChat, pastChats, resetChat, sendChat, typ
 import { clearVoiceError, sendPhoto, startVoice, stopVoice, voice } from '../lib/chat-input';
 import { formatDuration, weekdayDayMonth } from '../lib/format';
 import { categoryNames, hasAiKey } from '../lib/store';
-import { back, linkTo } from '../router';
+import { linkTo } from '../router';
 import ChatCards from '../components/ChatCards';
 import EntrySheet from '../components/EntrySheet';
-import { IconBack, IconCam, IconChat, IconClose, IconMic, IconSend, IconStop, IconTrash } from '../components/Icons';
+import { MenuButton } from '../components/AppTopline';
+import { IconClose, IconCompose, IconHistory, IconMic, IconPlus, IconSend, IconStop, IconTrash, ReceiptMark } from '../components/Icons';
 import Sheet from '../components/Sheet';
 
 const SUGGESTIONS: Array<{ key: 'chat.suggest.top' | 'chat.suggest.compare' | 'chat.suggest.save' | 'chat.suggest.log' | 'chat.suggest.chart'; depth: Depth | 'auto' }> = [
@@ -64,16 +65,18 @@ export default function Chat() {
   return (
     <main class="screen chat">
       <header class="chat-head">
-        <button type="button" class="ibtn ghost xs chat-back" aria-label={t('common.back')} onClick={() => back('/')}>
-          <IconBack />
-        </button>
+        <MenuButton />
         <h1 class="chat-title">{t('chat.title')}</h1>
-        <button type="button" class="chat-new" onClick={() => setShowHistory(true)}>
-          {t('chat.history')}
-        </button>
-        <button type="button" class="chat-new" onClick={resetChat} disabled={!turns.length}>
-          {t('chat.new')}
-        </button>
+        <span class="app-top-right">
+          {turns.length ? (
+            <button type="button" class="rbtn" aria-label={t('chat.new')} title={t('chat.new')} onClick={resetChat}>
+              <IconCompose />
+            </button>
+          ) : null}
+          <button type="button" class="rbtn" aria-label={t('chat.history')} title={t('chat.history')} onClick={() => setShowHistory(true)}>
+            <IconHistory />
+          </button>
+        </span>
       </header>
 
       {!hasAiKey.value ? (
@@ -87,10 +90,13 @@ export default function Chat() {
           <div class="chat-log" aria-live="polite">
             {turns.length === 0 ? (
               <div class="chat-empty">
-                <span class="chat-empty-icon">
-                  <IconChat />
-                </span>
-                <p>{t('chat.intro')}</p>
+                <div class="chat-hello">
+                  <span class="chat-mark">
+                    <ReceiptMark />
+                  </span>
+                  <p class="chat-greet">{t('chat.greeting')}</p>
+                  <p class="chat-intro">{t('chat.intro')}</p>
+                </div>
                 <div class="chat-sugg">
                   {SUGGESTIONS.map((s) => (
                     <button key={s.key} type="button" class="chat-chip" onClick={() => submit(t(s.key), s.depth)}>
@@ -133,8 +139,8 @@ export default function Chat() {
                   submit(text, depth);
                 }}
               >
-                <button type="button" class="ibtn ghost chat-att" aria-label={t('chat.photo')} disabled={busy} onClick={() => fileRef.current?.click()}>
-                  <IconCam />
+                <button type="button" class="ibtn soft chat-att" aria-label={t('chat.photo')} disabled={busy} onClick={() => fileRef.current?.click()}>
+                  <IconPlus />
                 </button>
                 <input
                   ref={fileRef}

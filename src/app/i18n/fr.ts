@@ -193,8 +193,6 @@ export const fr: Dict = {
   'entry.fixedByCategory': 'Sa catégorie est une charge fixe.',
 
   // ---- views (ledger | analytics) ----
-  'nav.views': 'Vues',
-  'nav.ledger': 'Journal',
   'nav.analytics': 'Analyse',
 
   // ---- overview ----
@@ -474,6 +472,9 @@ export const fr: Dict = {
   'nav.collapse': 'Réduire la barre latérale',
   'nav.expand': 'Déployer la barre latérale',
   'nav.report': 'Rapport mensuel',
+  'nav.home': 'Accueil',
+  'nav.menu': 'Menu',
+  'chat.greeting': 'Où est passé l’argent ?',
   'nav.chat': 'Discussion',
   'chat.title': 'Discussion',
   'chat.intro': 'Posez vos questions sur vos dépenses, ou demandez-lui de faire les choses : noter une dépense, corriger une catégorie, créer une facture ou un budget. Envoyez la photo d’un ticket ou parlez. Rien n’est enregistré avant votre confirmation.',

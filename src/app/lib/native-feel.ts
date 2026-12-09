@@ -52,7 +52,11 @@ export function installNativeFeel(): void {
   const vv = window.visualViewport;
   if (vv) {
     const update = () => {
-      root.style.setProperty('--kb', `${keyboardInset(window.innerHeight, vv.height, vv.offsetTop)}px`);
+      const kb = keyboardInset(window.innerHeight, vv.height, vv.offsetTop);
+      root.style.setProperty('--kb', `${kb}px`);
+      // The keyboard is up: on iOS it covers the page (kb > 0); on Android the page shrinks under it.
+      // The tab bar steps aside then, so the composer sits right on the keyboard.
+      root.classList.toggle('kb-open', kb > 0 || window.innerHeight < screen.height * 0.7);
       root.style.setProperty('--vvh', `${Math.round(vv.height)}px`);
     };
     vv.addEventListener('resize', update);

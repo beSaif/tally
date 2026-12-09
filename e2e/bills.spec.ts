@@ -133,7 +133,7 @@ test('calendar: the month of bills, a day picked, a bill said for that day', asy
   await newBill(page, {});
   await newBill(page, { description: 'SIG electricity', amount_cents: 9_640, cadence: 'quarterly', first_due: '2026-10-28' });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Bills', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Bills' }).click();
   await expect(page).toHaveURL(/\/bills$/);
   await expect(page.locator('.month-title')).toHaveText('October 2026');
   await expect(page.locator('.bill-sums')).toContainText(/Paid\s*1\s250\.00/);

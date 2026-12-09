@@ -192,8 +192,6 @@ export const en = {
   'entry.fixedByCategory': 'Its category is a fixed cost.',
 
   // ---- views (ledger | analytics) ----
-  'nav.views': 'Views',
-  'nav.ledger': 'Ledger',
   'nav.analytics': 'Analytics',
 
   // ---- overview ----
@@ -580,6 +578,9 @@ export const en = {
   'nav.collapse': 'Collapse sidebar',
   'nav.expand': 'Expand sidebar',
   'nav.report': 'Monthly report',
+  'nav.home': 'Home',
+  'nav.menu': 'Menu',
+  'chat.greeting': 'Where did the money go?',
   'keys.title': 'Keyboard shortcuts',
   'keys.new': 'New expense',
   'keys.search': 'Filter transactions',

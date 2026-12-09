@@ -1,13 +1,14 @@
+import type { ComponentChildren } from 'preact';
+import { useState } from 'preact/hooks';
 import { t } from '../i18n';
-import { back, navigate } from '../router';
-import { IconCalendar, IconChat, IconGear } from './Icons';
+import { linkTo, navigate } from '../router';
+import { IconChat, IconChevronRight, IconMenu } from './Icons';
+import Sheet from './Sheet';
 import Wordmark from './Wordmark';
-
-export type View = 'ledger' | 'analytics';
 
 let lastAnalytics = '/overview';
 
-/** Analytics records where it is, so the switch (and the report's back) return to that period. */
+/** Analytics records where it is, so its tab (and the report's back) return to that period. */
 export function rememberAnalytics(url: string): void {
   lastAnalytics = url;
 }
@@ -17,47 +18,63 @@ export function analyticsUrl(): string {
 }
 
 /**
- * Top line of Home and Analytics: wordmark (→ settings), the Ledger | Analytics switch and the gear.
- * Analytics is pushed on top of the ledger, so going back to the ledger is a history step and the
- * phone's back button does the same.
+ * Top of a tab screen (round 02): the menu on the left, one round button on the right (Chat unless
+ * the screen brings its own). The menu holds what the tab bar does not: every entry, the monthly
+ * report and settings.
  */
-export default function AppTopline({ view }: { view: View }) {
+export default function AppTopline({ right }: { right?: ComponentChildren }) {
   return (
-    <header class="topline app-topline">
-      <button type="button" class="wm-btn" aria-label={`Tally · ${t('common.settings')}`} onClick={() => navigate('/settings')}>
-        <Wordmark />
-      </button>
-      <span class="right">
-        <span class="views" role="tablist" aria-label={t('nav.views')}>
-          <ViewTab on={view === 'ledger'} label={t('nav.ledger')} go={() => back('/')} />
-          <ViewTab on={view === 'analytics'} label={t('nav.analytics')} go={() => navigate(lastAnalytics)} />
-        </span>
-        <button type="button" class="ibtn ghost xs" aria-label={t('nav.chat')} onClick={() => navigate('/chat')}>
-          <IconChat />
-        </button>
-        <button type="button" class="ibtn ghost xs" aria-label={t('nav.bills')} onClick={() => navigate('/bills')}>
-          <IconCalendar />
-        </button>
-        <button type="button" class="ibtn ghost xs" aria-label={t('common.settings')} onClick={() => navigate('/settings')}>
-          <IconGear />
-        </button>
+    <header class="app-top">
+      <MenuButton />
+      <span class="app-top-right">
+        {right ?? (
+          <button type="button" class="rbtn" aria-label={t('nav.chat')} onClick={() => navigate('/chat')}>
+            <IconChat />
+          </button>
+        )}
       </span>
     </header>
   );
 }
 
-function ViewTab({ on, label, go }: { on: boolean; label: string; go: () => void }) {
+export function MenuButton() {
+  const [open, setOpen] = useState(false);
   return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={on}
-      class={on ? 'on' : ''}
-      onClick={() => {
-        if (!on) go();
-      }}
-    >
-      {label}
-    </button>
+    <>
+      <button type="button" class="rbtn" aria-label={t('nav.menu')} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <IconMenu />
+      </button>
+      {open ? <MenuSheet onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
+
+function MenuSheet({ onClose }: { onClose: () => void }) {
+  const items: Array<{ href: string; label: string }> = [
+    { href: '/transactions', label: t('nav.transactions') },
+    { href: '/report', label: t('nav.report') },
+    { href: '/settings', label: t('common.settings') },
+  ];
+  return (
+    <Sheet label={t('nav.menu')} onClose={onClose} class="menu-sheet">
+      <div class="sheet-head">
+        <Wordmark />
+      </div>
+      <nav class="menu-list">
+        {items.map((item) => (
+          <a
+            key={item.href}
+            href={item.href}
+            onClick={(e) => {
+              onClose();
+              linkTo(item.href)(e);
+            }}
+          >
+            <span>{item.label}</span>
+            <IconChevronRight />
+          </a>
+        ))}
+      </nav>
+    </Sheet>
   );
 }

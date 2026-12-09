@@ -113,7 +113,7 @@ export default function Overview() {
 
   return (
     <main class="screen overview">
-      <AppTopline view="analytics" />
+      <AppTopline />
 
       <div class="ov-cols">
       <div class="ov-main">

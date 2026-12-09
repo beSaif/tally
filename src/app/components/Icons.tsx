@@ -244,3 +244,83 @@ export function IconSidebar() {
     </Line>
   );
 }
+
+/** The receipt alone, in the accent (Chat's empty screen): its lines and band are cut out of it. */
+export function ReceiptMark() {
+  return (
+    <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
+      <path d={WHITE} fill="var(--acc)" />
+      <path d={ORANGE} fill="var(--acc)" opacity="0.45" />
+    </svg>
+  );
+}
+
+/* ---- round 02: the top buttons and the tab bar (filled, like the tab icons of a native app) ---- */
+
+export function IconMenu() {
+  return (
+    <Line>
+      <path d="M4 7.5h16M4 12h11M4 16.5h7" />
+    </Line>
+  );
+}
+
+export function IconHistory() {
+  return (
+    <Line>
+      <path d="M4 12a8 8 0 1 0 2.4-5.7M4 5v4h4" />
+      <path d="M12 8v4.5l3 2" />
+    </Line>
+  );
+}
+
+export function IconCompose() {
+  return (
+    <Line>
+      <path d="M12 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V12" />
+      <path d="M17.6 3.9a1.6 1.6 0 0 1 2.3 2.3L12.5 13.6l-3 .8.8-3z" />
+    </Line>
+  );
+}
+
+function Fill({ children }: { children: ComponentChildren }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+      {children}
+    </svg>
+  );
+}
+
+export function TabHome() {
+  return (
+    <Fill>
+      <path d="M3.5 10.6 12 3.8l8.5 6.8V19a1.5 1.5 0 0 1-1.5 1.5h-4.2v-5.6H9.2v5.6H5A1.5 1.5 0 0 1 3.5 19z" />
+    </Fill>
+  );
+}
+
+export function TabChat() {
+  return (
+    <Fill>
+      <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-5 3.8V17A2.5 2.5 0 0 1 4 14.5z" />
+    </Fill>
+  );
+}
+
+export function TabAnalytics() {
+  return (
+    <Fill>
+      <rect x="4" y="11" width="4" height="9" rx="1.5" />
+      <rect x="10" y="5" width="4" height="15" rx="1.5" />
+      <rect x="16" y="8.5" width="4" height="11.5" rx="1.5" />
+    </Fill>
+  );
+}
+
+export function TabBills() {
+  return (
+    <Fill>
+      <path d="M7 3.5a1 1 0 0 1 2 0V5h6V3.5a1 1 0 0 1 2 0V5h1.5A2.5 2.5 0 0 1 21 7.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5v-11A2.5 2.5 0 0 1 5.5 5H7zM5 10v8.5a.5.5 0 0 0 .5.5h13a.5.5 0 0 0 .5-.5V10z" />
+    </Fill>
+  );
+}

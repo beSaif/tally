@@ -33,7 +33,7 @@ test('switching to French in Settings translates every screen', async ({ page })
   await expect(page.locator('.bottles-head')).toHaveText(/Ce mois, semaine par semaine\s*Reste 168 cette semaine/);
   await expect(page.getByRole('heading', { name: 'Dernières dépenses' })).toBeVisible();
   await expect(page.locator('.daygrp').nth(0)).toContainText('Aujourd’hui');
-  await expect(page.getByRole('tablist', { name: 'Vues' }).getByRole('tab', { selected: true })).toHaveText('Journal');
+  await expect(page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Accueil' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByLabel('Décrivez une dépense')).toHaveAttribute('placeholder', 'Café 4.50 — ou dites-le');
   await shot(page, 'fr-home');
 
@@ -61,7 +61,7 @@ test('switching to French in Settings translates every screen', async ({ page })
   await page.getByLabel('Décrivez une dépense').fill('');
 
   // Analytics.
-  await page.getByRole('tablist', { name: 'Vues' }).getByRole('tab', { name: 'Analyse' }).click();
+  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Analyse' }).click();
   await expect(page.getByRole('heading', { name: 'octobre 2026' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Semaine' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Mois' })).toHaveAttribute('aria-selected', 'true');

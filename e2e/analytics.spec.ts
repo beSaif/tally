@@ -26,17 +26,17 @@ async function sixMonthAccount(page: Page): Promise<void> {
   await seedEntries(page, earlierMonths());
 }
 
-test('ledger | analytics switch: one tap each way, back returns to the ledger', async ({ page }) => {
+test('home | analytics tabs: one tap each way, back returns to home', async ({ page }) => {
   await sixMonthAccount(page);
   await page.goto('/');
-  const views = page.getByRole('tablist', { name: 'Views' });
-  await expect(views.getByRole('tab', { name: 'Ledger' })).toHaveAttribute('aria-selected', 'true');
+  const tabs = page.getByRole('navigation', { name: 'Main' });
+  await expect(tabs.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
   await shot(page, 'analytics-switch-ledger');
 
-  await views.getByRole('tab', { name: 'Analytics' }).click();
+  await tabs.getByRole('link', { name: 'Analytics' }).click();
   await expect(page).toHaveURL(/\/overview$/);
   await expect(page.locator('.ov-num')).toHaveText('1 284.60');
-  await expect(page.getByRole('tablist', { name: 'Views' }).getByRole('tab', { name: 'Analytics' })).toHaveAttribute('aria-selected', 'true');
+  await expect(tabs.getByRole('link', { name: 'Analytics' })).toHaveAttribute('aria-current', 'page');
   // 5 October compares with 1–5 September, when only the bills had come in.
   await expect(page.locator('.bars-cap')).toHaveText('Change vs 1–5 Sept');
   await expect(page.locator('.bars li').first()).toHaveText(/^Groceries\s*32%\s*412\.30/);
@@ -45,26 +45,26 @@ test('ledger | analytics switch: one tap each way, back returns to the ledger', 
   await expect(page.locator('.ov-total .split')).toHaveText('Fixed 240.00 · Day-to-day 1 044.60');
   await shot(page, 'analytics-month');
 
-  await page.getByRole('tablist', { name: 'Views' }).getByRole('tab', { name: 'Ledger' }).click();
+  await tabs.getByRole('link', { name: 'Home' }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
 
   // Analytics remembers the period it was left on.
-  await page.getByRole('tablist', { name: 'Views' }).getByRole('tab', { name: 'Analytics' }).click();
+  await tabs.getByRole('link', { name: 'Analytics' }).click();
   await page.getByRole('tab', { name: 'Week' }).click();
   await page.getByRole('button', { name: 'Previous period' }).click();
   await expect(page.getByRole('heading', { name: 'Week 40 · 28 Sept – 4 Oct' })).toBeVisible();
-  await page.getByRole('tablist', { name: 'Views' }).getByRole('tab', { name: 'Ledger' }).click();
+  await tabs.getByRole('link', { name: 'Home' }).click();
   await expect(page).toHaveURL(/\/$/);
-  await page.getByRole('tablist', { name: 'Views' }).getByRole('tab', { name: 'Analytics' }).click();
+  await tabs.getByRole('link', { name: 'Analytics' }).click();
   await expect(page.getByRole('heading', { name: 'Week 40 · 28 Sept – 4 Oct' })).toBeVisible();
   await page.getByRole('tab', { name: 'Month' }).click();
   await page.getByRole('button', { name: 'Next period' }).click();
   await expect(page.getByRole('heading', { name: 'October 2026' })).toBeVisible();
-  await page.getByRole('tablist', { name: 'Views' }).getByRole('tab', { name: 'Ledger' }).click();
+  await tabs.getByRole('link', { name: 'Home' }).click();
 
-  // The phone's back button does the same as the Ledger tab.
-  await page.getByRole('tablist', { name: 'Views' }).getByRole('tab', { name: 'Analytics' }).click();
+  // The phone's back button does the same as the Home tab.
+  await tabs.getByRole('link', { name: 'Analytics' }).click();
   await expect(page).toHaveURL(/\/overview\?p=month$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/$/);

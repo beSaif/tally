@@ -2,31 +2,26 @@
 .chat {
   padding-bottom: calc(var(--composer-h) + 16px + var(--safe-b));
 }
+.has-tabbar .chat {
+  padding-bottom: calc(var(--composer-h) + var(--tab-h) + 16px + var(--safe-b));
+}
+/* Round 02: the menu on the left, new chat and history on the right; the title is for screen
+   readers on phones (the tab bar says where you are) and shows on desktop. */
 .chat-head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding: 6px 0 10px;
-  border-bottom: 1px solid var(--line);
-  min-height: 35px;
+  padding: 6px 0 4px;
+  margin: 0 -2px;
 }
 .chat-title {
-  margin: 0;
-  flex: 1;
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-.chat-new {
-  font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--mute);
-  padding: 6px 0;
-}
-.chat-new:disabled {
-  opacity: 0.4;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 .chat-nokey {
   margin-top: 24px;
@@ -38,9 +33,10 @@
 }
 
 .chat-log {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   padding: 16px 0 8px;
   min-width: 0;
 }
@@ -58,11 +54,11 @@
 .chat-bubble {
   margin: 0;
   max-width: 85%;
-  padding: 9px 13px;
-  border-radius: var(--r-box) var(--r-box) 4px var(--r-box);
-  background: var(--ink);
-  color: #fff;
-  font-size: 14.5px;
+  padding: 11px 16px;
+  border-radius: 22px;
+  background: var(--surface2);
+  color: var(--ink);
+  font-size: 16px;
   line-height: 1.4;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -72,8 +68,8 @@
 }
 .answer.chat-answer {
   margin: 0;
-  /* .answer is the Overview's one-line headline; a conversation reads at body size. */
-  font-size: 16px;
+  /* .answer is the Overview's one-line headline; a conversation reads at body size, in the serif. */
+  font-size: 18px;
   font-weight: 400;
   letter-spacing: -0.005em;
   line-height: 1.5;
@@ -111,9 +107,7 @@
 }
 .chat-meta {
   margin-top: 6px;
-  font-family: var(--mono);
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
+  font-size: 12.5px;
   color: var(--mute);
 }
 .chat-err {
@@ -124,11 +118,10 @@
 }
 
 .chat-empty {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  padding-top: 24px;
+  gap: 16px;
   color: var(--mute);
   font-size: 14px;
   line-height: 1.45;
@@ -136,60 +129,81 @@
 .chat-empty p {
   margin: 0;
 }
-.chat-empty-icon svg {
-  width: 26px;
-  height: 26px;
-  color: var(--ink);
-}
-.chat-sugg {
+/* Empty, the screen is a greeting: the mark and one line in the serif, in the middle. */
+.chat-hello {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px 8px;
+}
+.chat-mark svg {
+  display: block;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 20px;
+}
+.chat-greet {
+  font-family: var(--serif);
+  font-size: 31px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: var(--ink2);
+  text-wrap: balance;
+}
+.chat-intro {
+  margin-top: 12px !important;
+  max-width: 34ch;
+  font-size: 13.5px;
+  color: var(--mute);
+  text-wrap: pretty;
+}
+/* The suggestions: one row to swipe, just above the composer. */
+.chat-sugg {
+  display: flex;
   gap: 8px;
-  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 calc(-1 * var(--pad-x));
+  padding: 0 var(--pad-x) 2px;
+}
+.chat-sugg::-webkit-scrollbar {
+  display: none;
 }
 .chat-chip {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  max-width: 100%;
-  text-align: left;
-  padding: 9px 14px;
+  white-space: nowrap;
+  padding: 10px 16px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: #fff;
-  color: var(--ink);
+  background: var(--surface);
+  color: var(--ink2);
   font-size: 14px;
 }
 .chat-chip:hover {
-  border-color: var(--ink);
+  border-color: var(--edge);
 }
 .chat-chip-tag {
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--acc);
 }
 
-.chat-box {
-  border-color: var(--line);
-}
-.chat-box:focus-within {
-  border-color: var(--ink);
-  box-shadow: none;
-}
 .chat-deep {
   flex: none;
-  height: 28px;
-  padding: 0 11px;
-  border: 1px solid var(--line);
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--edge);
   border-radius: 999px;
-  font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.04em;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--mute);
-  background: #fff;
+  background: transparent;
 }
 .chat-deep[aria-pressed='true'] {
   background: var(--acc);
@@ -202,17 +216,20 @@
     padding-bottom: 0;
     max-width: 760px;
   }
-  /* the sidebar replaces the back button */
-  .shell .chat-back {
+  /* the sidebar replaces the menu; the title shows */
+  .shell .chat-head > .rbtn:first-child {
     display: none;
   }
-  .shell .chat-head {
-    border-bottom: 0;
-    padding-bottom: 0;
-  }
   .shell .chat-title {
-    font-size: 28px;
-    letter-spacing: -0.03em;
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    flex: 1;
+    font-family: var(--serif);
+    font-size: 32px;
+    font-weight: 400;
   }
   .shell .chat-log {
     flex: 1;
@@ -299,12 +316,13 @@
 }
 .chat-att {
   flex: none;
-  color: var(--mute);
+  color: var(--ink);
 }
 .chat-voice {
   display: flex;
   align-items: center;
   gap: 10px;
+  padding-left: 14px;
 }
 .chat-voice-dot {
   width: 9px;
@@ -336,7 +354,7 @@
 .ccard {
   border: 1px solid var(--line);
   border-radius: var(--r-box);
-  background: #fff;
+  background: var(--surface);
   padding: 12px 14px;
 }
 .ccard-head {
@@ -347,10 +365,7 @@
   margin-bottom: 4px;
 }
 .ccard-lbl {
-  font-family: var(--mono);
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 12.5px;
   color: var(--mute);
 }
 .ccard-head .mono,
@@ -472,10 +487,7 @@
 }
 .ccard-ok {
   flex: 1;
-  font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 12.5px;
   color: var(--ok);
 }
 .ccard-foot .err {
@@ -551,7 +563,7 @@
   border: 1px solid var(--ink);
   border-radius: 999px;
   font-size: 14px;
-  background: #fff;
+  background: var(--surface);
 }
 .ccard-memory p {
   margin: 4px 0 6px;

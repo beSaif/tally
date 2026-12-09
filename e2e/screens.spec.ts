@@ -35,7 +35,7 @@ test('home: the month against its budget, its weeks as spent against their share
   // Only the latest three entries.
   await expect(page.locator('.entries li')).toHaveCount(3);
   await expect(page.locator('.entries li').first()).toHaveText(/18:05\s*TPG ticket\s*Transport\s*3\.00/);
-  await expect(page.getByRole('tablist', { name: 'Views' }).getByRole('tab', { selected: true })).toHaveText('Ledger');
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
   await shot(page, 'screen-home');
   await shot(page, 'screen-home-full', { fullPage: true });
 
@@ -421,7 +421,8 @@ test('install: Settings uses the captured prompt; the first log offers it once',
       }),
     );
   });
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Install Tally' }).click();
   expect(await page.evaluate(() => (window as unknown as { __prompted?: number }).__prompted)).toBe(2);
   await expect(page.getByRole('button', { name: 'Install Tally' })).toHaveCount(0);

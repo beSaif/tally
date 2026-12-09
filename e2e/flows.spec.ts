@@ -139,7 +139,7 @@ test('sign in, log, edit, delete, overview, export, ask, notifications, log out 
   expect(afterUndo.find((e) => e.description === 'Train → Lausanne')).toMatchObject({ amount_cents: 2280, note: '½ fare', category_name: 'Transport' });
 
   // ---- analytics: totals and bars
-  await page.getByRole('tablist', { name: 'Views' }).getByRole('tab', { name: 'Analytics' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Analytics' }).click();
   await expect(page).toHaveURL(/\/overview$/);
   await expect(page.getByRole('heading', { name: 'October 2026' })).toBeVisible();
   await expect(page.locator('.ov-num')).toHaveText('52.30');
@@ -184,9 +184,10 @@ test('sign in, log, edit, delete, overview, export, ask, notifications, log out 
   await shot(page, 'flow-overview-ask', { fullPage: true });
 
   // ---- settings: notifications on this device, then a test notification
-  await page.getByRole('tablist', { name: 'Views' }).getByRole('tab', { name: 'Ledger' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
   await expect(page).toHaveURL(/\/$/);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Settings' }).click();
   await expect(page).toHaveURL(/\/settings$/);
   await page.getByRole('link', { name: /^Notifications/ }).click();
   await expect(page).toHaveURL(/\/settings\/notifications$/);

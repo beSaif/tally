@@ -38,7 +38,7 @@
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: var(--r-box);
-  background: #fff;
+  background: var(--well);
   font-size: 14px;
   -webkit-appearance: none;
   appearance: none;
@@ -97,7 +97,7 @@
   border: 1px solid var(--line);
   border-radius: var(--r-card);
   padding: 20px 22px;
-  background: #fff;
+  background: var(--surface);
   position: sticky;
   top: 28px;
 }
@@ -175,7 +175,7 @@
   border-radius: var(--r-card);
   padding: 8px 22px 18px;
   margin-top: 16px;
-  background: #fff;
+  background: var(--surface);
 }
 
 /* ---------- lead polish ---------- */
@@ -239,7 +239,7 @@
   border: 1px solid var(--line);
   border-radius: var(--r-card);
   padding: 8px 26px 24px;
-  background: #fff;
+  background: var(--surface);
 }
 .shell .set-page-title {
   font-size: 22px;

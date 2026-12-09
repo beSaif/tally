@@ -8,6 +8,7 @@ import { hasAiKey, refreshBootstrap, sessionState, settings } from './lib/store'
 import { onAppVisible } from './lib/visible';
 import { navigate, route } from './router';
 import Shell from './components/Shell';
+import TabBar from './components/TabBar';
 import ToastHost from './components/ToastHost';
 import AuthScreen from './screens/Auth';
 import Bills from './screens/Bills';
@@ -64,11 +65,18 @@ function Routed() {
       ) : (
         <ScreenView screen={result.screen} />
       )}
+      {!desktop && hasTabBar(result.screen, r.query) ? <TabBar screen={result.screen} /> : null}
       <ToastHost
         withComposer={!desktop && (result.screen === 'home' || result.screen === 'transactions' || (result.screen === 'bills' && !r.query.get('id')) || (result.screen === 'overview' && hasAiKey.value))}
       />
     </>
   );
+}
+
+/** Phones show the tab bar on the tab screens and the full list of entries; not on a bill's own page. */
+function hasTabBar(screen: Screen, query: URLSearchParams): boolean {
+  if (screen === 'bills') return !query.get('id');
+  return screen === 'home' || screen === 'chat' || screen === 'overview' || screen === 'transactions';
 }
 
 function ScreenView({ screen }: { screen: Screen }) {

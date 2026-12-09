@@ -1,5 +1,6 @@
 /**
- * The bottom input bar (spec §3.4): text (Enter sends), camera, and a mic. Pressing the mic starts
+ * The bottom input bar (spec §3.4, round 02's pill): + for a receipt (camera or library), text
+ * (Enter sends), and a mic. Pressing the mic starts
  * listening; letting go does nothing: the sheet's "Stop & send" (or the mic again) ends it.
  */
 import { useEffect, useRef } from 'preact/hooks';
@@ -14,7 +15,7 @@ import {
   submitPhoto,
   submitText,
 } from '../lib/capture';
-import { IconCam, IconMic, IconSend } from './Icons';
+import { IconMic, IconPlus, IconSend } from './Icons';
 
 /** `placeholder` overrides the usual hint (the bills calendar names the picked day). */
 export default function Composer({ placeholder }: { placeholder?: string } = {}) {
@@ -74,21 +75,8 @@ export default function Composer({ placeholder }: { placeholder?: string } = {})
           send();
         }}
       >
-        <input
-          ref={inputRef}
-          type="text"
-          name="expense"
-          value={text}
-          placeholder={placeholder ?? t('composer.placeholder')}
-          aria-label={t('composer.label')}
-          autocomplete="off"
-          autocapitalize="sentences"
-          enterkeyhint="send"
-          disabled={busy}
-          onInput={(e) => (composerText.value = e.currentTarget.value)}
-        />
-        <button type="button" class="ibtn ghost" aria-label={t('composer.camera')} disabled={busy} onClick={() => fileRef.current?.click()}>
-          <IconCam />
+        <button type="button" class="ibtn soft" aria-label={t('composer.camera')} disabled={busy} onClick={() => fileRef.current?.click()}>
+          <IconPlus />
         </button>
         <input
           ref={fileRef}
@@ -103,6 +91,19 @@ export default function Composer({ placeholder }: { placeholder?: string } = {})
             e.currentTarget.value = '';
             if (file) submitPhoto(file);
           }}
+        />
+        <input
+          ref={inputRef}
+          type="text"
+          name="expense"
+          value={text}
+          placeholder={placeholder ?? t('composer.placeholder')}
+          aria-label={t('composer.label')}
+          autocomplete="off"
+          autocapitalize="sentences"
+          enterkeyhint="send"
+          disabled={busy}
+          onInput={(e) => (composerText.value = e.currentTarget.value)}
         />
         {hasText ? (
           <button type="submit" class="ibtn dark" aria-label={t('composer.send')} disabled={busy}>

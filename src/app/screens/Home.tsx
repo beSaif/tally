@@ -78,7 +78,7 @@ export default function Home() {
 
   return (
     <main class={`screen screen--list home${capture.value.kind !== 'idle' ? ' capturing' : ''}`}>
-      <AppTopline view="ledger" />
+      <AppTopline />
 
       <Hero totalCents={total} fixedCents={fixedCents(entries, categories.value)} budgetCents={hasBudget ? budget : null} currency={currency.value} today={today} />
       {hasBudget ? (
