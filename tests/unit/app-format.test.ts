@@ -18,6 +18,8 @@ import {
   totalsByCategory,
   weekRangeLabel,
   whenLabel,
+  weekdayDayMonthYear,
+  dayShortMonthYear,
 } from '@app/lib/format';
 
 const TODAY = '2026-10-05'; // a Monday
@@ -53,6 +55,18 @@ describe('day and time labels', () => {
     expect(whenLabel('2026-10-04T12:40', TODAY, 'en')).toBe('Yesterday, 12:40');
     expect(whenLabel('2026-10-03T11:20', TODAY, 'en')).toBe('Sat 03, 11:20');
     expect(whenLabel('2026-10-05T20:14', TODAY, 'fr')).toBe('Aujourd’hui, 20:14');
+    // Another month is named, another year too: a backdated entry can be checked.
+    expect(whenLabel('2026-09-20T12:00', TODAY, 'en')).toBe('Sun 20 Sept, 12:00');
+    expect(whenLabel('2026-09-20T12:00', TODAY, 'fr')).toBe('dim. 20 sept., 12:00');
+    expect(whenLabel('2025-12-24T19:00', TODAY, 'en')).toBe('Wed 24 Dec 2025, 19:00');
+    expect(whenLabel('2026-09-30T12:00', '2026-10-01', 'en')).toBe('Yesterday, 12:00');
+  });
+
+  it('adds the year to a date in another year only', () => {
+    expect(weekdayDayMonthYear('2026-10-15', TODAY, 'fr')).toBe('jeu. 15 oct.');
+    expect(weekdayDayMonthYear('2027-10-15', TODAY, 'fr')).toBe('ven. 15 oct. 2027');
+    expect(dayShortMonthYear('2026-10-15', TODAY, 'en')).toBe('15 Oct');
+    expect(dayShortMonthYear('2028-01-15', TODAY, 'en')).toBe('15 Jan 2028');
   });
 
   it('labels months and periods', () => {
