@@ -35,8 +35,8 @@ test('voice: tap the mic, Stop & send, then confirm (A.2)', async ({ page }) => 
 
   gemini.hold();
   await strip.getByRole('button', { name: 'Stop & send' }).click();
-  await expect(sheet.getByText('Listening…')).toBeVisible();
-  await expect(sheet.locator('.skeleton')).toBeVisible();
+  await expect(strip.getByText('Writing down what you said…')).toBeVisible();
+  await expect(sheet).toBeHidden();
   await shot(page, 'capture-04-thinking-voice');
   gemini.release();
 
@@ -87,6 +87,23 @@ test('voice: Cancel drops the note, and a press held down still waits for Stop &
   await expect(sheet.getByText('Parsed by AI')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
+});
+
+test('voice: × while the note is worked on cancels it, and nothing is logged', async ({ page }) => {
+  const { gemini } = await home(page);
+  const sheet = sheetOf(page);
+  const strip = page.locator('.composer .chat-voice');
+  await tapMic(page);
+  await page.waitForTimeout(700);
+  gemini.hold();
+  await strip.getByRole('button', { name: 'Stop & send' }).click();
+  await expect(strip.getByText('Writing down what you said…')).toBeVisible();
+  await strip.getByRole('button', { name: 'Cancel' }).click();
+  await expect(strip).toBeHidden();
+  gemini.release();
+  await page.waitForTimeout(300);
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Record a voice note' })).toBeVisible();
 });
 
 test('text: thinking, one entry, edit and cancel, save; Escape and the focus trap', async ({ page }) => {

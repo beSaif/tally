@@ -133,7 +133,6 @@ export const en = {
   'capture.listening': 'Listening · {time}',
   'capture.tapToStop': 'Tap to stop',
   'capture.stopSend': 'Stop & send',
-  'capture.thinkingListen': 'Listening…',
   'capture.thinkingRead': 'Reading…',
   'capture.voiceNote': 'Voice note · {time}',
   'capture.photo': 'Receipt photo',

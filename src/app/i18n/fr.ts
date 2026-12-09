@@ -134,7 +134,6 @@ export const fr: Dict = {
   'capture.listening': 'Écoute · {time}',
   'capture.tapToStop': 'Touchez pour arrêter',
   'capture.stopSend': 'Arrêter et envoyer',
-  'capture.thinkingListen': 'Écoute en cours…',
   'capture.thinkingRead': 'Lecture en cours…',
   'capture.voiceNote': 'Message vocal · {time}',
   'capture.photo': 'Photo du ticket',

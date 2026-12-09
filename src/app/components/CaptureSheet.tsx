@@ -21,7 +21,7 @@ import {
   type Draft,
   type ResultState,
 } from '../lib/capture';
-import { frozenWave, noteWave } from '../lib/bars';
+import { noteWave } from '../lib/bars';
 import { formatDuration, todayLocal } from '../lib/format';
 import { categories, currency, resolveModel } from '../lib/store';
 import { navigate } from '../router';
@@ -33,8 +33,9 @@ import Wave from './Wave';
 
 export default function CaptureSheet() {
   const s = capture.value;
-  // Listening happens inline in the composer (as in chat); the sheet opens once there is a note.
-  if (s.kind === 'idle' || s.kind === 'recording') return null;
+  // A voice note is recorded and worked on inline in the composer (as in chat); the sheet opens
+  // once there is something to confirm.
+  if (s.kind === 'idle' || s.kind === 'recording' || (s.kind === 'thinking' && s.input.mode === 'voice')) return null;
   const focusKey = s.kind === 'result' ? `res-${s.editing.length > 0}` : s.kind;
   return (
     <Sheet label={t('capture.sheet')} onClose={closeCapture} focusKey={focusKey} class={`capture ${s.kind}`}>
@@ -101,17 +102,11 @@ function Thinking({ input }: { input: CaptureInput }) {
       <div class="sheet-head">
         <span class="lbl acc state" role="status">
           <span class="dot pulse" />
-          {input.mode === 'voice' ? t('capture.thinkingListen') : t('capture.thinkingRead')}
+          {t('capture.thinkingRead')}
         </span>
         <CloseButton />
       </div>
-      {input.mode === 'voice' ? (
-        <div class="wave-wrap">
-          <Wave values={frozenWave(input.wave)} tone="frozen" />
-        </div>
-      ) : (
-        <Source input={input} />
-      )}
+      <Source input={input} />
       <div class="skeleton" aria-hidden="true">
         <i style={{ width: '74%' }} />
         <i style={{ width: '52%' }} />
