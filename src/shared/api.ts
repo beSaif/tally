@@ -157,9 +157,14 @@ export interface NewEntry {
   raw_input?: string | null;
   /** See `Entry.fixed`; false when left out. */
   fixed?: boolean;
+  /**
+   * The device's own id for this entry (8–64 of A–Z a–z 0–9 _ -). Sent again, the entry is not
+   * stored twice: the response holds the one already saved.
+   */
+  client_id?: string;
 }
 
-export type EntryPatch = Partial<NewEntry>;
+export type EntryPatch = Partial<Omit<NewEntry, 'client_id'>>;
 
 /** GET /api/entries/search: the matches newest first (at most SEARCH_LIMIT), and how many and how much match in all. */
 export interface EntrySearchResult {

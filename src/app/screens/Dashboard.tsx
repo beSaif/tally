@@ -26,6 +26,7 @@ import AllowanceSheet from '../components/AllowanceSheet';
 import { analyticsUrl } from '../components/AppTopline';
 import BillSheet from '../components/BillSheet';
 import CaptureSheet from '../components/CaptureSheet';
+import SyncStatus, { useResumeOutbox } from '../components/SyncStatus';
 import CategoryBars from '../components/CategoryBars';
 import Composer from '../components/Composer';
 import EntryList from '../components/EntryList';
@@ -68,6 +69,7 @@ export default function Dashboard() {
   }, [today]);
 
   usePaymentLink();
+  useResumeOutbox();
 
   useEffect(() => {
     if (compose !== '1') return;
@@ -133,6 +135,7 @@ export default function Dashboard() {
         <div>
           <span class="lbl">{t('nav.dashboard')}</span>
           <h1 class="page-title">{monthLongYear(today, language)}</h1>
+          <SyncStatus class="in-head" />
         </div>
         <Composer />
       </div>

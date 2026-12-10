@@ -310,6 +310,50 @@ describe('entries', () => {
     expect((await patch(s, plain!.id, { fixed: 'yes' } as never)).status).toBe(400);
   });
 
+  it('stores an entry sent again with the same client_id once, and answers with the saved one', async () => {
+    const s = await signup();
+    const [first] = await create(s, [entry({ client_id: 'c-offline-0001', description: 'Tram ticket' })]);
+    expect(Object.keys(first!).sort()).toEqual(ENTRY_KEYS);
+    // A retry after a lost response, mixed with a new entry: the old one comes back, the new one is added.
+    const again = await create(s, [entry({ client_id: 'c-offline-0001', description: 'Tram ticket' }), entry({ client_id: 'c-offline-0002', description: 'Coffee' })]);
+    expect(again).toHaveLength(2);
+    expect(again[0]).toEqual(first);
+    expect(again[1]!.id).not.toBe(first!.id);
+    expect(again[1]!.description).toBe('Coffee');
+    // Even a retry whose fields differ keeps the first version: the id names the entry.
+    const changed = await create(s, [entry({ client_id: 'c-offline-0001', description: 'Changed', amount_cents: 1 })]);
+    expect(changed).toEqual([first]);
+    const stored = await list(s, '2026-10-05', '2026-10-05');
+    expect(stored.map((e) => e.description).sort()).toEqual(['Coffee', 'Tram ticket']);
+  });
+
+  it('keeps client ids per account and leaves entries without one alone', async () => {
+    const a = await signup();
+    const b = await signup();
+    const [mine] = await create(a, [entry({ client_id: 'shared-id-123', description: 'A' })]);
+    const [theirs] = await create(b, [entry({ client_id: 'shared-id-123', description: 'B' })]);
+    expect(theirs!.id).not.toBe(mine!.id);
+    expect(theirs!.description).toBe('B');
+    expect((await list(a, '2026-10-05', '2026-10-05')).map((e) => e.description)).toEqual(['A']);
+    // Without a client_id the same payload is two entries, as before.
+    await create(a, [entry({ description: 'plain' })]);
+    await create(a, [entry({ description: 'plain' })]);
+    expect((await list(a, '2026-10-05', '2026-10-05')).filter((e) => e.description === 'plain')).toHaveLength(2);
+  });
+
+  it('rejects malformed client ids, and a client_id in a patch', async () => {
+    const s = await signup();
+    for (const client_id of ['short', 'has space in it', 'x'.repeat(65), 'semi;colon-id']) {
+      const res = await api('/api/entries', { body: { entries: [entry({ client_id })] }, cookie: s.cookie });
+      expect(res.status, client_id).toBe(400);
+    }
+    const [e] = await create(s, [entry({ client_id: 'patch-test-01' })]);
+    const res = await patch(s, e!.id, { client_id: 'patch-test-02', description: 'Renamed' });
+    expect(res.status).toBe(200);
+    // The patch's client_id is ignored: sending the original id again still finds the entry.
+    expect(await create(s, [entry({ client_id: 'patch-test-01' })])).toMatchObject([{ id: e!.id, description: 'Renamed' }]);
+  });
+
   it('rejects bad patches and unknown ids', async () => {
     const s = await signup();
     const [e] = await create(s, [entry()]);

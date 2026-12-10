@@ -18,6 +18,7 @@ import { currency } from '../lib/store';
 import { onAppVisible } from '../lib/visible';
 import { back, route, setQuery } from '../router';
 import CaptureSheet from '../components/CaptureSheet';
+import SyncStatus from '../components/SyncStatus';
 import Composer from '../components/Composer';
 import EntryList, { type Selection } from '../components/EntryList';
 import EntrySheet from '../components/EntrySheet';
@@ -82,6 +83,7 @@ export default function Ledger() {
           {selecting ? t('tx.done') : t('tx.select')}
         </button>
       </header>
+      <SyncStatus />
 
       <div class="tx-search ledger-search">
         <SearchField filter={filter} setFilter={setFilter} />

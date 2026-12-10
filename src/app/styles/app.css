@@ -2789,3 +2789,67 @@ body .toast.top {
 .set-page > .note:first-of-type {
   margin-top: 0;
 }
+
+/* ---- offline: the kept copy, the outbox, pending rows ---- */
+.sync-status {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 -8px;
+  min-height: 28px;
+}
+/* Home, online with something waiting: the pill sits on the "Spent this month" line. */
+.app-top + .sync-status.only-pill {
+  justify-content: flex-end;
+  margin: 17px 0 -45px;
+  position: relative;
+  z-index: 1;
+}
+.sync-status.in-head {
+  justify-content: flex-start;
+  margin: 8px 0 0;
+}
+.sync-offline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--mute);
+  min-width: 0;
+}
+/* Hollow: not live, only waiting. Orange stays for what is live. */
+.sync-ring {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  box-sizing: border-box;
+  flex: 0 0 7px;
+  display: inline-block;
+}
+.sync-pill {
+  cursor: pointer;
+  font-family: var(--sans);
+  font-feature-settings: 'tnum' 1;
+}
+.sync-pill:active {
+  transform: scale(0.97);
+}
+.entries li.pending .a {
+  color: var(--mute);
+}
+.pending-mark {
+  white-space: pre;
+}
+.pending-mark .sync-ring {
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  vertical-align: 1px;
+}
+/* No connection is not a mistake: said plainly, with a way out. */
+.big-err.keep-err {
+  color: var(--ink2);
+}

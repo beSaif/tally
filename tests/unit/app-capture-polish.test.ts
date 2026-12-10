@@ -24,7 +24,8 @@ vi.mock('@app/lib/api', () => ({
   isApiError: (e: unknown) => typeof e === 'object' && e !== null && 'status' in e,
 }));
 vi.mock('@app/lib/bills', () => ({ createBill: fake.createBill, deleteBill: fake.deleteBill, nextLabel: (day: string) => `day ${day}` }));
-vi.mock('@app/lib/ledger', () => ({ addEntries: fake.addEntries, removeEntry: fake.removeEntry }));
+vi.mock('@app/lib/ledger', async () => ({ addEntries: fake.addEntries, removeEntry: fake.removeEntry, months: (await import('@preact/signals')).signal([]), setPendingEntries: vi.fn(), pendingIds: (await import('@preact/signals')).signal(new Set()) }));
+vi.mock('@app/router', () => ({ navigate: vi.fn() }));
 vi.mock('@app/lib/toast', () => ({ showToast: fake.showToast }));
 vi.mock('@app/lib/chat', () => ({ openChat: vi.fn() }));
 

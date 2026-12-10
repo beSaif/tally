@@ -3,6 +3,8 @@ import type { Entry } from '@shared/api';
 import { formatAmount } from '@shared/money';
 import { lang, t } from '../i18n';
 import { dayLabel, groupByDay, timeOf } from '../lib/format';
+import { pendingIds } from '../lib/ledger';
+import { showToast } from '../lib/toast';
 import { RepeatMark } from './BillBits';
 
 /**
@@ -59,6 +61,9 @@ export default function EntryList({ entries, today, currency, fresh, onOpen, sho
 
 function EntryRow({ entry, currency, fresh, onOpen, showCategory, selection }: { entry: Entry; currency: string; fresh: boolean; onOpen: (e: Entry) => void; showCategory: boolean; selection?: Selection }) {
   const category = entry.category_name ?? t('common.other');
+  // Saved on this device, not on the server yet: nothing to edit or pick there until it syncs.
+  const pending = pendingIds.value.has(entry.id);
+  if (pending) selection = undefined;
   const picked = selection?.selected.has(entry.id) ?? false;
   const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number; fired: number } | null>(null);
   const endPress = () => {
@@ -66,10 +71,11 @@ function EntryRow({ entry, currency, fresh, onOpen, showCategory, selection }: {
   };
   const activate = (shift: boolean) => {
     if (selection && (selection.tap === 'toggle' || (shift && selection.selected.size > 0))) selection.onToggle(entry, shift);
+    else if (pending) showToast({ text: t('outbox.pendingRow') });
     else onOpen(entry);
   };
   const longPress = selection?.onLongPress;
-  const cls = ['row-btn', fresh ? 'fresh' : '', selection ? `selectable boxes-${selection.boxes}` : '', picked ? 'picked' : ''].filter(Boolean).join(' ');
+  const cls = ['row-btn', fresh ? 'fresh' : '', pending ? 'pending' : '', selection ? `selectable boxes-${selection.boxes}` : '', picked ? 'picked' : ''].filter(Boolean).join(' ');
   return (
     <li
       class={cls}
@@ -154,10 +160,17 @@ function EntryRow({ entry, currency, fresh, onOpen, showCategory, selection }: {
       <span class="t">{timeOf(entry.occurred_at)}</span>
       <span>
         <span class="n">{entry.description}</span>
-        {showCategory || entry.bill_id || (selection && entry.fixed) ? (
+        {showCategory || entry.bill_id || pending || (selection && entry.fixed) ? (
           <span class="c">
+            {pending ? (
+              <span class="pending-mark">
+                <span class="sync-ring" aria-hidden="true" />
+                {t('outbox.pending')}
+                {showCategory ? ' · ' : ''}
+              </span>
+            ) : null}
             {entry.bill_id ? <RepeatMark /> : null}
-            {showCategory ? category : t('bills.fromBill')}
+            {showCategory ? category : entry.bill_id ? t('bills.fromBill') : ''}
             {selection && entry.fixed && !entry.bill_id ? ` · ${t('entry.fixed')}` : null}
           </span>
         ) : null}

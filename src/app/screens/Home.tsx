@@ -29,6 +29,7 @@ import Hero, { LeftHero } from '../components/Hero';
 import HomeBills from '../components/HomeBills';
 import HomePayments, { usePaymentLink } from '../components/HomePayments';
 import ReviewCard from '../components/ReviewCard';
+import SyncStatus, { useResumeOutbox } from '../components/SyncStatus';
 import { BudgetPrompt, RecoveryCard, WeekBottles, WeekPending } from '../components/WeekHero';
 
 /** Entries shown on Home; the rest are on /transactions. */
@@ -54,6 +55,7 @@ export default function Home() {
   }, [today]);
 
   usePaymentLink();
+  useResumeOutbox();
 
   useEffect(() => {
     if (compose !== '1') return;
@@ -81,6 +83,7 @@ export default function Home() {
   return (
     <main class={`screen screen--list home${capture.value.kind !== 'idle' ? ' capturing' : ''}`}>
       <AppTopline />
+      <SyncStatus />
 
       {hasBudget && !failed && !(a === null && billsStalled.value) ? (
         // With a budget, what is left this week leads; the month is the line under it. Offline

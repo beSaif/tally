@@ -274,10 +274,13 @@ test('offline: the shell opens from the service worker and API calls say so', as
   await context.setOffline(true);
   await page.reload();
   await expect(page.locator('.toast')).toHaveText("You're offline.");
-  await expect(page.getByText('Could not load your entries.')).toBeVisible();
+  // The list's last copy stands in for the error state (e2e/offline.spec.ts goes further).
+  await expect(page.getByText(/^Offline · last updated/)).toBeVisible();
+  await expect(page.locator('.hero .meta-row')).toContainText('1 284.60 of 2 000 spent this month');
   await expect(page.getByLabel('Describe an expense')).toBeVisible();
 
+  // Back online, the month is fetched again and the offline line goes.
   await context.setOffline(false);
-  await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.locator('.hero .meta-row')).toContainText('1 284.60 of 2 000 spent this month');
+  await expect(page.getByText(/^Offline · last updated/)).toBeHidden();
+  await expect(page.locator('.hero .meta-row')).toContainText('1 284.60 of 2 000 spent this month');
 });

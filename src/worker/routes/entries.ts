@@ -16,8 +16,9 @@ import { advanceBill, type PaymentRow, unpayTarget } from '../lib/bills';
 import { ensureRates, fillHomeCents, foreignDays, settleHomeCents } from '../lib/fx';
 
 const INSERT_ENTRY = `INSERT INTO entries
-  (id, user_id, amount_cents, currency, description, category_id, occurred_at, note, source, raw_input, fixed, created_at, updated_at)
-  VALUES (?, ?, ?, ?, ?, ${OWN_CATEGORY_SQL}, ?, ?, ?, ?, ?, ?, ?)`;
+  (id, user_id, amount_cents, currency, description, category_id, occurred_at, note, source, raw_input, fixed, client_id, created_at, updated_at)
+  VALUES (?, ?, ?, ?, ?, ${OWN_CATEGORY_SQL}, ?, ?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT (user_id, client_id) DO NOTHING`;
 
 export const entriesRoutes = new Hono<AppEnv>();
 
@@ -55,17 +56,28 @@ entriesRoutes.post('/', requireUser, async (c) => {
         e.source,
         e.raw_input ?? null,
         e.fixed ? 1 : 0,
+        e.client_id ?? null,
         now,
         now,
       ),
   );
   const idList = ids.map(() => '?').join(', ');
+  // An entry whose client_id is already stored (a retry) was not inserted again: it answers with
+  // the one saved the first time, so the device can replace its pending copy either way.
+  const clientIds = [...new Set(input.flatMap((e) => (e.client_id ? [e.client_id] : [])))];
+  const clientList = clientIds.map(() => '?').join(', ');
   // Reading back in the same transaction returns exactly what was stored (category names included).
-  const readBack = db.prepare(`${ENTRY_SELECT} WHERE e.user_id = ? AND e.id IN (${idList})`).bind(userId, ...ids);
-  const results = await db.batch<EntryRow>([...inserts, settleHomeCents(db, userId, `id IN (${idList})`, ...ids), readBack]);
-  const byId = new Map((results[results.length - 1]?.results ?? []).map((r) => [r.id, r]));
-  const entries: Entry[] = ids.flatMap((id) => {
-    const row = byId.get(id);
+  const readBack = db
+    .prepare(`${ENTRY_SELECT} WHERE e.user_id = ? AND (e.id IN (${idList})${clientIds.length ? ` OR e.client_id IN (${clientList})` : ''})`)
+    .bind(userId, ...ids, ...clientIds);
+  const known = clientIds.length ? [db.prepare(`SELECT id, client_id FROM entries WHERE user_id = ? AND client_id IN (${clientList})`).bind(userId, ...clientIds)] : [];
+  const results = await db.batch([...inserts, settleHomeCents(db, userId, `id IN (${idList})`, ...ids), readBack, ...known]);
+  const rows = (results[inserts.length + 1]?.results ?? []) as EntryRow[];
+  const knownRows = (clientIds.length ? (results[inserts.length + 2]?.results ?? []) : []) as Array<{ id: string; client_id: string }>;
+  const byClient = new Map(knownRows.map((r) => [r.client_id, r.id]));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const entries: Entry[] = input.flatMap((e, i) => {
+    const row = byId.get((e.client_id && byClient.get(e.client_id)) || (ids[i] as string));
     return row ? [entryFromRow(row)] : [];
   });
 

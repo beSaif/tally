@@ -446,3 +446,127 @@ describe('read on the device, without the AI', () => {
     expect(composerFocusRequest.value).toBe(before + 1);
   });
 });
+
+describe('offline', () => {
+  const oneEntry = {
+    amount_cents: 360,
+    currency: 'CHF',
+    description: 'Tram',
+    category: null,
+    occurred_at: '2026-10-05T08:10',
+    note: null,
+    confidence: 0.9,
+    repeat: null,
+  };
+  const parsed = { transcript: 'tram 3.60', entries: [oneEntry], reply: null, intent: 'log' as const, depth: 'quick' as const };
+
+  async function signedIn() {
+    const cap = await load();
+    const store = await import('@app/lib/store');
+    const outbox = await import('@app/lib/outbox');
+    outbox.setOutboxStore(outbox.memoryStore());
+    store.aiKeys.value = { gemini: 'g' };
+    store.user.value = { id: 'u1', email: 'lea@example.com', created_at: 0 };
+    await vi.waitFor(() => expect(outbox.outboxReady.value).toBe(true));
+    return { ...cap, outbox };
+  }
+
+  async function networkError() {
+    const { AiError } = await import('@app/lib/ai/types');
+    return new AiError('network', 'Failed to fetch');
+  }
+
+  it('"Keep for later" keeps what was typed, with when, and takes it out of the composer', async () => {
+    const { capture, composerText, keepForLater, submitText, outbox } = await signedIn();
+    ai.parseExpenses.mockRejectedValueOnce(await networkError());
+    composerText.value = 'tram 3.60';
+    submitText('tram 3.60');
+    await settle();
+    expect(capture.value).toMatchObject({ kind: 'error', code: 'network' });
+    await keepForLater();
+    expect(capture.value).toEqual({ kind: 'idle' });
+    expect(composerText.value).toBe('');
+    expect(outbox.keptCaptures.value).toHaveLength(1);
+    expect(outbox.keptCaptures.value[0]).toMatchObject({ input: { mode: 'text', text: 'tram 3.60' }, at: expect.any(Number) });
+  });
+
+  it('a kept capture is read as of when it was captured and opens the confirm sheet; closing it is done with it', async () => {
+    const { capture, closeCapture, resumeKept, outbox } = await signedIn();
+    const at = new Date(2026, 9, 5, 8, 10).getTime();
+    await outbox.keepCapture({ mode: 'text', text: 'tram 3.60' }, at);
+    const keptId = outbox.keptCaptures.value[0]?.id;
+    ai.parseExpenses.mockResolvedValueOnce(parsed);
+    expect(resumeKept()).toBe(true);
+    await settle();
+    expect((ai.parseExpenses.mock.calls[0]?.[2] as { now: Date }).now.getTime()).toBe(at);
+    expect(capture.value).toMatchObject({ kind: 'result', input: { mode: 'text', text: 'tram 3.60', keptId, at } });
+    closeCapture();
+    await settle();
+    expect(outbox.waitingCount.value).toBe(0);
+  });
+
+  it('read again by itself with still no connection: it stays kept, with no sheet', async () => {
+    const { capture, discardCapture, resumeKept, outbox } = await signedIn();
+    await outbox.keepCapture({ mode: 'text', text: 'tram 3.60' }, Date.now());
+    ai.parseExpenses.mockRejectedValueOnce(await networkError());
+    resumeKept();
+    await settle();
+    expect(capture.value).toEqual({ kind: 'idle' });
+    expect(outbox.waitingCount.value).toBe(1);
+
+    // Tapped by hand, the error shows; Discard lets it go for good.
+    ai.parseExpenses.mockRejectedValueOnce(await networkError());
+    resumeKept({ manual: true });
+    await settle();
+    expect(capture.value).toMatchObject({ kind: 'error', code: 'network' });
+    discardCapture();
+    await settle();
+    expect(outbox.waitingCount.value).toBe(0);
+  });
+
+  it('a kept text read again leaves what is being typed in the composer alone', async () => {
+    const { capture, closeCapture, composerText, resumeKept, outbox } = await signedIn();
+    await outbox.keepCapture({ mode: 'text', text: 'tram 3.60' }, Date.now());
+    composerText.value = 'lunch 14';
+    ai.parseExpenses.mockResolvedValueOnce(parsed);
+    resumeKept();
+    await settle();
+    expect(capture.value).toMatchObject({ kind: 'result' });
+    expect(composerText.value).toBe('lunch 14');
+    closeCapture();
+    expect(composerText.value).toBe('lunch 14');
+  });
+
+  it('after a quiet failure it waits before trying by itself again, unless the connection comes back', async () => {
+    const { capture, resumeKept, outbox } = await signedIn();
+    await outbox.keepCapture({ mode: 'text', text: 'tram 3.60' }, Date.now());
+    ai.parseExpenses.mockRejectedValueOnce(await networkError());
+    expect(resumeKept()).toBe(true);
+    await settle();
+    expect(capture.value).toEqual({ kind: 'idle' });
+    // Back to Home a moment later: no sheet flashing again.
+    expect(resumeKept()).toBe(false);
+    // The 'online' event tries at once.
+    ai.parseExpenses.mockResolvedValueOnce(parsed);
+    expect(resumeKept({ online: true })).toBe(true);
+    await settle();
+    expect(capture.value).toMatchObject({ kind: 'result' });
+  });
+
+  it('a save that fails offline waits in the outbox with a client id, and the sheet closes', async () => {
+    const { capture, saveCapture, submitText, outbox } = await signedIn();
+    ai.parseExpenses.mockResolvedValueOnce(parsed);
+    submitText('tram 3.60');
+    await settle();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))),
+    );
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: true }), scrollTo: () => undefined });
+    expect(await saveCapture()).toBe(true);
+    expect(capture.value).toEqual({ kind: 'idle' });
+    const [waiting] = outbox.waitingEntries.value;
+    expect(waiting?.entry).toMatchObject({ amount_cents: 360, description: 'Tram', occurred_at: '2026-10-05T08:10', source: 'text', client_id: waiting?.id });
+    expect(waiting?.id).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+  });
+});
