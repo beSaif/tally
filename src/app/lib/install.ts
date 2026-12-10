@@ -40,18 +40,16 @@ export async function promptInstall(): Promise<boolean> {
 
 /** Set once something was logged on this device: the offer waits for the next one. */
 const FIRST_LOG_KEY = 'tally.installFirstLog';
-/** How long after the save the offer waits, so the person first sees the row they just made. */
-export const INSTALL_OFFER_DELAY_MS = 2500;
 
-let offerTimer: ReturnType<typeof setTimeout> | undefined;
+let waiting: (() => void) | null = null;
 
 /**
  * Offers installation once per device, after the second thing logged here (by then Tally is in
- * use), a moment after the save, at the top of the screen so it does not cover the new row. A toast already
- * on screen (a bill's "saved") is not pushed aside: the offer waits for the next log.
+ * use). It waits for the "logged · Undo" toast to go first, so it never takes that Undo away, and
+ * sits at the top of the screen so it does not cover the row just added.
  */
 export function offerInstallOnce(): void {
-  if (installed.value) return;
+  if (installed.value || waiting) return;
   try {
     if (localStorage.getItem(OFFERED_KEY)) return;
     if (!localStorage.getItem(FIRST_LOG_KEY)) {
@@ -62,21 +60,32 @@ export function offerInstallOnce(): void {
     return;
   }
   if (!installPrompt.value) return;
-  clearTimeout(offerTimer);
-  offerTimer = setTimeout(() => {
-    if (!installPrompt.value || installed.value || toast.value) return;
-    try {
-      localStorage.setItem(OFFERED_KEY, '1');
-    } catch {
-      return;
-    }
-    showToast({
-      text: translate(lang.value, 'toast.install'),
-      actionLabel: translate(lang.value, 'toast.installAction'),
-      onAction: () => void promptInstall(),
-      duration: 8000,
-      // Above, not over the entry just saved (the newest rows sit right above the composer).
-      top: true,
+  waiting = toast.subscribe((shown) => {
+    if (shown) return;
+    // Called at once when nothing is shown: let the subscription be stored before letting go of it.
+    queueMicrotask(() => {
+      if (!waiting || toast.value) return;
+      waiting();
+      waiting = null;
+      offerNow();
     });
-  }, INSTALL_OFFER_DELAY_MS);
+  });
+}
+
+function offerNow(): void {
+  if (!installPrompt.value || installed.value) return;
+  try {
+    if (localStorage.getItem(OFFERED_KEY)) return;
+    localStorage.setItem(OFFERED_KEY, '1');
+  } catch {
+    return;
+  }
+  showToast({
+    text: translate(lang.value, 'toast.install'),
+    actionLabel: translate(lang.value, 'toast.installAction'),
+    onAction: () => void promptInstall(),
+    duration: 8000,
+    // Above, not over the entry just saved (the newest rows sit right above the composer).
+    top: true,
+  });
 }

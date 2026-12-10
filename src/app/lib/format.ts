@@ -217,6 +217,12 @@ export function amountInputValue(cents: number): string {
   return (cents / 100).toFixed(2);
 }
 
+/** A name short enough for a one-line toast: "Dinner, Bains des P…" (whitespace before the cut dropped). */
+export function clipName(name: string, max = 20): string {
+  const chars = [...name.trim()];
+  return chars.length <= max ? chars.join('') : `${chars.slice(0, max - 1).join('').trimEnd()}…`;
+}
+
 /** "Thu 15 Oct" / "jeu. 15 oct.". */
 export function weekdayDayMonth(day: string, language: ResolvedLanguage): string {
   const p = parts(dayToDate(day), language, { weekday: 'short', day: 'numeric', month: 'short' });

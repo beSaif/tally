@@ -152,7 +152,7 @@ test.describe('phone', () => {
     await snap(page, '06b-edit-text');
   });
 
-  test('install: offered after the second entry, a moment after it shows', async ({ page }) => {
+  test('install: offered after the second entry, once its saved toast has gone', async ({ page }) => {
     await prepare(page, { withKey: true });
     await signUp(page, { settings: { setup_complete: true, budget_cents: 200_000 } });
     await page.goto('/');
@@ -167,9 +167,9 @@ test.describe('phone', () => {
         await page.waitForTimeout(3000);
         await expect(toast).toHaveCount(0);
       } else {
-        // Not at once: the new row shows first.
+        // Not at once: the saved toast and its Undo go first.
         await expect(toast).toHaveCount(0);
-        await expect(toast).toBeVisible({ timeout: 5000 });
+        await expect(toast).toBeVisible({ timeout: 9000 });
         // At the top of the screen: the row just saved stays in view.
         await page.waitForTimeout(250);
         const t = await toast.boundingBox();

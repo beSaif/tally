@@ -344,7 +344,7 @@ test.describe('a microphone that cannot start', () => {
   });
 });
 
-test('entry sheet: edit, delete with confirm, undo (§3.7)', async ({ page }) => {
+test('entry sheet: edit, delete in one tap, undo (§3.7)', async ({ page }) => {
   await home(page);
   const row = page.locator('.entries li', { hasText: 'Migros lunch' });
   await row.click();
@@ -368,17 +368,12 @@ test('entry sheet: edit, delete with confirm, undo (§3.7)', async ({ page }) =>
   const [edited] = (await listEntries(page, '2026-10-04', '2026-10-04')).filter((e) => e.description === 'Migros lunch, two');
   expect(edited).toMatchObject({ amount_cents: 1640, category_id: null, occurred_at: '2026-10-04T21:00' });
 
+  // One tap deletes (Undo is the safety net), and the toast names what went.
   await moved.click();
   await sheet.getByRole('button', { name: 'Delete entry' }).click();
-  await expect(sheet.getByText('Delete this entry?')).toBeVisible();
-  await shot(page, 'entry-02-delete-confirm');
-  await sheet.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(sheet.getByLabel('Amount')).toBeVisible();
-  await sheet.getByRole('button', { name: 'Delete entry' }).click();
-  await sheet.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(moved).toHaveCount(0);
-  await expect(page.locator('.toast')).toContainText('Entry deleted');
+  await expect(page.locator('.toast')).toContainText('Migros lunch, two deleted');
   await shot(page, 'entry-03-undo-toast');
   await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
   await expect(moved).toContainText('16.40');

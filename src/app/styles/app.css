@@ -736,6 +736,107 @@ button.link {
 .kv.edit .chips {
   padding: 2px 0;
 }
+
+/* tap-to-fix: each readout value is a button that opens just that field */
+.kv.fixable .kv-k {
+  cursor: pointer;
+}
+.kv > .kv-v {
+  padding: 0;
+}
+.kv-fix {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 100%;
+  padding: 9px 0;
+  text-align: left;
+  border-radius: 0;
+}
+.kv-fix > :first-child {
+  min-width: 0;
+}
+.kv-go {
+  flex: none;
+  display: grid;
+  color: var(--faint);
+  transition: color 0.15s, transform 0.15s;
+}
+.kv-go svg {
+  width: 14px;
+  height: 14px;
+}
+.kv-fix:hover .kv-go,
+.kv-fix:focus-visible .kv-go {
+  color: var(--ink);
+  transform: translateX(2px);
+}
+.kv > .kv-open {
+  padding: 7px 0 8px;
+}
+.kv-open input {
+  padding: 2px 0 3px;
+}
+.kv-open input:focus {
+  box-shadow: 0 1px 0 var(--ink);
+}
+.kv-open .chips {
+  padding: 2px 0;
+}
+.focus-wrap {
+  display: contents;
+}
+.repeats-link {
+  display: inline-block;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--mute);
+}
+.repeats-link:hover {
+  color: var(--ink);
+}
+
+/* the receipt: thumbnail → full size */
+.thumb-btn {
+  display: block;
+  padding: 0;
+  border-radius: 12px;
+  cursor: zoom-in;
+}
+.photo-view {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: calc(64px + var(--safe-t)) 16px calc(32px + var(--safe-b));
+  background: rgba(14, 14, 13, 0.9);
+  cursor: zoom-out;
+  animation: photo-in 0.18s ease-out;
+}
+.photo-view img {
+  max-width: min(100%, 760px);
+  max-height: calc(100dvh - 96px - var(--safe-t) - var(--safe-b));
+  object-fit: contain;
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+.photo-view .photo-close {
+  position: absolute;
+  top: calc(14px + var(--safe-t));
+  right: 14px;
+  color: #faf9f5;
+  background: rgba(255, 255, 255, 0.12);
+}
+@keyframes photo-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .photo-view { animation: none; }
+}
 .kv .fixed-field {
   display: flex;
   align-items: flex-start;

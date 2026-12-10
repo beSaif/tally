@@ -2,14 +2,20 @@
  * The capture sheet (design A.2 + C.2, spec §3.5): result (single or
  * batch, with edit mode) | nothing parsed | error.
  */
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { createPortal } from 'preact/compat';
 import { formatAmount, parseAmount } from '@shared/money';
 import { t } from '../i18n';
 import {
   cancelEditing,
+  cancelFixing,
   capture,
   closeCapture,
   editAll,
   editDraft,
+  doneFixing,
+  fixField,
+  pickCategory,
   retryCapture,
   saveCapture,
   toggleDraft,
@@ -60,7 +66,7 @@ function Source({ input, transcript, label, big }: { input: CaptureInput; transc
     return (
       <div class="source">
         {label ? <div class="lbl you">{t('capture.photo')}</div> : null}
-        <img class="thumb" src={input.thumbUrl} alt={t('capture.photo')} />
+        <PhotoThumb url={input.thumbUrl} />
       </div>
     );
   }
@@ -77,6 +83,49 @@ function Source({ input, transcript, label, big }: { input: CaptureInput; transc
       <p class="quote ink">{t('capture.quote', { text: transcript })}</p>
     </div>
   ) : null;
+}
+
+/** The receipt's thumbnail: a tap shows the whole picture, to check what the AI read. */
+function PhotoThumb({ url }: { url: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" class="thumb-btn" aria-label={t('capture.viewPhoto')} onClick={() => setOpen(true)}>
+        <img class="thumb" src={url} alt="" />
+      </button>
+      {open ? <PhotoView url={url} onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
+
+/** The receipt full size over everything; a tap anywhere, × or Escape goes back to the sheet. */
+function PhotoView({ url, onClose }: { url: string; onClose: () => void }) {
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    close.current?.focus({ preventScroll: true });
+    // Caught on the way down, before the sheet's own keys: Escape closes only the picture, Tab stays on it.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' && e.key !== 'Tab') return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      opener?.focus({ preventScroll: true });
+    };
+  }, []);
+  return createPortal(
+    <div class="photo-view" role="dialog" aria-modal="true" aria-label={t('capture.photo')} onClick={onClose}>
+      <img src={url} alt={t('capture.photo')} />
+      <button type="button" ref={close} class="ibtn photo-close" aria-label={t('capture.closePhoto')} onClick={onClose}>
+        <IconClose />
+      </button>
+    </div>,
+    document.body,
+  );
 }
 
 /** A finished voice note keeps the design's header + wave, with an honest label (no longer live). */
@@ -113,7 +162,22 @@ function Single({ state }: { state: ResultState }) {
           {t('capture.ai')}
         </span>
       </div>
-      {editing ? <EntryFields draft={draft} onChange={(p) => updateDraft(draft.key, p)} /> : <EntryReadout draft={draft} today={todayLocal()} />}
+      {editing ? (
+        <EntryFields draft={draft} onChange={(p) => updateDraft(draft.key, p)} />
+      ) : (
+        <EntryReadout
+          draft={draft}
+          today={todayLocal()}
+          fix={{
+            open: state.fixing?.field ?? null,
+            onOpen: fixField,
+            onChange: (p) => updateDraft(draft.key, p),
+            onPick: (id) => pickCategory(draft.key, id),
+            onDone: doneFixing,
+            onCancel: cancelFixing,
+          }}
+        />
+      )}
       {draft.repeat ? <ModeSwitch value={draft.mode} onChange={(mode) => updateDraft(draft.key, { mode })} /> : null}
       {state.error ? (
         <p class="err line" role="alert">

@@ -1,6 +1,6 @@
 /**
- * Edit / delete an existing entry (spec §3.7). Deleting shows a 5s "Entry deleted · UNDO" toast;
- * undo re-creates the entry with the same fields. Deleting a bill's latest payment makes that
+ * Edit / delete an existing entry (spec §3.7). The trash deletes at once, as Undo is there: a 5s
+ * "Coffee deleted · UNDO" toast; undo re-creates the entry with the same fields. Deleting a bill's latest payment makes that
  * occurrence due again, and undo pays it again.
  */
 import { useState } from 'preact/hooks';
@@ -10,7 +10,7 @@ import { parseAmount } from '@shared/money';
 import { t, type TKey } from '../i18n';
 import { api } from '../lib/api';
 import { deletePayment, recreate } from '../lib/bills';
-import { amountInputValue } from '../lib/format';
+import { amountInputValue, clipName } from '../lib/format';
 import { addEntries, removeEntry, replaceEntry } from '../lib/ledger';
 import { showToast } from '../lib/toast';
 import { EntryFields, type EntryDraft } from './EntryFields';
@@ -52,7 +52,6 @@ async function deleteEntry(e: Entry): Promise<() => Promise<void>> {
 
 export default function EntrySheet({ entry, onClose }: { entry: Entry; onClose: () => void }) {
   const [draft, setDraft] = useState<EntryDraft>(() => draftOf(entry));
-  const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<TKey | null>(null);
 
@@ -82,7 +81,7 @@ export default function EntrySheet({ entry, onClose }: { entry: Entry; onClose: 
       const undo = await deleteEntry(entry);
       onClose();
       const onAction = () => void undo().catch(() => showToast({ text: t('entry.saveFailed') }));
-      showToast({ text: t('entry.deleted'), actionLabel: t('entry.undo'), onAction, duration: 5000 });
+      showToast({ text: t('entry.deletedNamed', { name: clipName(entry.description) }), actionLabel: t('entry.undo'), onAction, duration: 5000 });
     } catch {
       setBusy(false);
       setError('entry.deleteFailed');
@@ -90,48 +89,31 @@ export default function EntrySheet({ entry, onClose }: { entry: Entry; onClose: 
   };
 
   return (
-    <Sheet label={t('entry.title')} onClose={busy ? undefined : onClose} focusKey={confirming ? 'confirm' : 'edit'}>
+    <Sheet label={t('entry.title')} onClose={busy ? undefined : onClose} focusKey="edit">
       <div class="sheet-head">
         <span class="lbl">{t('entry.title')}</span>
-        <button type="button" class="ibtn ghost sm" aria-label={t('entry.delete')} onClick={() => setConfirming(true)} disabled={busy || confirming}>
+        <button type="button" class="ibtn ghost sm" aria-label={t('entry.delete')} onClick={() => void remove()} disabled={busy}>
           <IconTrash />
         </button>
       </div>
-      {confirming ? (
-        <div class="confirm">
-          <p class="confirm-q">{t('entry.confirmDelete')}</p>
-          {error ? <p class="err line">{t(error)}</p> : null}
-          <div class="btns even">
-            <button type="button" class="btn" onClick={() => setConfirming(false)} disabled={busy}>
-              {t('common.cancel')}
-            </button>
-            <button type="button" class="btn danger-fill" onClick={() => void remove()} disabled={busy}>
-              {busy ? '…' : t('common.delete')}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <>
-          <div class="sheet-body">
-            <EntryFields
-              draft={draft}
-              onChange={(p) => {
-                setError(null);
-                setDraft((d) => ({ ...d, ...p }));
-              }}
-            />
-          </div>
-          {error ? <p class="err line">{t(error)}</p> : null}
-          <div class="btns">
-            <button type="button" class="btn" onClick={onClose} disabled={busy}>
-              {t('common.cancel')}
-            </button>
-            <button type="button" class="btn primary" onClick={() => void save()} disabled={busy}>
-              {busy ? '…' : t('common.save')}
-            </button>
-          </div>
-        </>
-      )}
+      <div class="sheet-body">
+        <EntryFields
+          draft={draft}
+          onChange={(p) => {
+            setError(null);
+            setDraft((d) => ({ ...d, ...p }));
+          }}
+        />
+      </div>
+      {error ? <p class="err line">{t(error)}</p> : null}
+      <div class="btns">
+        <button type="button" class="btn" onClick={onClose} disabled={busy}>
+          {t('common.cancel')}
+        </button>
+        <button type="button" class="btn primary" onClick={() => void save()} disabled={busy}>
+          {busy ? '…' : t('common.save')}
+        </button>
+      </div>
     </Sheet>
   );
 }

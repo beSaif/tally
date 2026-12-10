@@ -260,7 +260,6 @@ test('one bill: next dates, what it paid, how it is logged; skip, pay, edit and 
   await page.locator('.bill-page .entries li').first().click();
   const entrySheet = page.getByRole('dialog', { name: 'Edit entry' });
   await entrySheet.getByRole('button', { name: 'Delete entry' }).click();
-  await entrySheet.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(page.locator('.next-dates li').first()).toHaveText(/Sat\s*14 Nov/);
   await expect(page.locator('.bill-page .entries li')).toHaveCount(1);
   expect((await billsOf(page))[0]?.next_due).toBe('2026-11-14');

@@ -5,18 +5,18 @@
 import { signal } from '@preact/signals';
 import type { BillMode, Cadence, EntrySource, NewEntry } from '@shared/api';
 import { isValidMinute } from '@shared/dates';
-import { parseAmount } from '@shared/money';
+import { formatAmount, parseAmount } from '@shared/money';
 import { AiError, type AiErrorCode, type ProviderId } from './ai/types';
 import { acceptsAudio, canTranscribe, transcribe } from './ai/client';
 import { audioPart, parseExpenses, type Depth, type ParseInput, type ParsedEntry } from './gemini';
 import { openChat } from './chat';
 import { routeText } from './route';
 import { Recorder } from './audio';
-import { api } from './api';
+import { api, isApiError } from './api';
 import { BAR_COUNT, LevelMeter, loudness, voiceprint } from './bars';
-import { createBill, nextLabel } from './bills';
-import { amountInputValue, todayLocal } from './format';
-import { addEntries } from './ledger';
+import { createBill, deleteBill, nextLabel } from './bills';
+import { amountInputValue, clipName, todayLocal } from './format';
+import { addEntries, removeEntry } from './ledger';
 import { clearPayment, paymentText, type PaymentCapture } from './payments';
 import { showToast } from './toast';
 import { aiKeys, categoryIdFor, categoryNames, currency, resolveModel } from './store';
@@ -52,6 +52,9 @@ export interface Draft {
 
 export type CaptureErrorCode = AiErrorCode | 'mic' | 'micDenied' | 'tooShort';
 
+/** A readout row opened by a tap to fix just that value (single result only). */
+export type FixField = 'amount' | 'description' | 'category' | 'when';
+
 export interface ResultState {
   kind: 'result';
   input: CaptureInput;
@@ -61,6 +64,8 @@ export interface ResultState {
   editing: readonly string[];
   /** The drafts as they were before editing began, for "Cancel". */
   before: Draft[] | null;
+  /** The one readout row open for a quick fix, and the draft as it was when it opened (for Escape). */
+  fixing: { field: FixField; from: Draft } | null;
   saving: boolean;
   error: TKey | null;
 }
@@ -309,6 +314,7 @@ async function run(input: CaptureInput): Promise<void> {
       drafts,
       editing: [],
       before: null,
+      fixing: null,
       saving: false,
       error: null,
     };
@@ -340,7 +346,35 @@ export function toggleDraft(key: string): void {
 /** Edit mode for these drafts; the first edit remembers the values to go back to. */
 function startEditing(s: ResultState, keys: readonly string[]): ResultState {
   const editing = [...new Set([...s.editing, ...keys])];
-  return { ...s, editing, before: s.before ?? s.drafts.map((d) => ({ ...d })) };
+  return { ...s, editing, fixing: null, before: s.before ?? s.drafts.map((d) => ({ ...d })) };
+}
+
+/** A tap on one readout row: only that value opens; the rest stays as read. */
+export function fixField(field: FixField): void {
+  patchResult((s) => {
+    const draft = s.drafts[0];
+    if (!draft || s.drafts.length !== 1 || s.editing.length > 0) return s;
+    return { ...s, fixing: { field, from: { ...draft } } };
+  });
+}
+
+/** Back to the readout, keeping what was typed. */
+export function doneFixing(): void {
+  patchResult((s) => (s.fixing ? { ...s, fixing: null } : s));
+}
+
+/** Escape in an open row: the value it had when the row opened comes back. */
+export function cancelFixing(): void {
+  patchResult((s) => {
+    const from = s.fixing?.from;
+    if (!from) return s;
+    return { ...s, fixing: null, drafts: s.drafts.map((d) => (d.key === from.key ? { ...from, checked: d.checked } : d)) };
+  });
+}
+
+/** A category chip in an open row: that is the fix, so the row closes on it (two taps in all). */
+export function pickCategory(key: string, categoryId: string | null): void {
+  patchResult((s) => ({ ...s, error: null, fixing: null, drafts: s.drafts.map((d) => (d.key === key ? { ...d, categoryId } : d)) }));
 }
 
 export function editAll(): void {
@@ -359,7 +393,7 @@ export function cancelEditing(): void {
       const old = before.get(d.key);
       return old ? { ...old, checked: d.checked } : d;
     });
-    return { ...s, drafts, editing: [], before: null, error: null };
+    return { ...s, drafts, editing: [], before: null, fixing: null, error: null };
   });
 }
 
@@ -392,7 +426,10 @@ export async function saveCapture(): Promise<boolean> {
   const recurring = chosen.filter((d) => d.repeat);
   // Saved drafts leave the sheet as they go, so a failure part-way never saves anything twice.
   const saved = new Set<string>();
-  const done: Array<{ name: string; next: string; paid: boolean }> = [];
+  const logged: Logged = { entries: [], bills: [] };
+  // Everything this save created, so one Undo can take it all back.
+  const entryIds: string[] = [];
+  const billIds: string[] = [];
   try {
     if (plain.length > 0) {
       const entries: NewEntry[] = plain.map((d) => ({
@@ -409,11 +446,15 @@ export async function saveCapture(): Promise<boolean> {
       const res = await api.createEntries(entries);
       addEntries(res.entries, { fresh: true });
       for (const d of plain) saved.add(d.key);
+      for (const e of res.entries) {
+        entryIds.push(e.id);
+        logged.entries.push({ description: e.description, amount_cents: e.amount_cents, currency: e.currency });
+      }
     }
     for (const d of recurring) {
       const day = d.occurredAt.slice(0, 10);
       const paid = day <= today;
-      const { bill } = await createBill({
+      const { bill, entry } = await createBill({
         amount_cents: parseAmount(d.amount) ?? 0,
         currency: d.currency,
         description: d.description.trim(),
@@ -427,7 +468,9 @@ export async function saveCapture(): Promise<boolean> {
         raw_input: rawInput,
       });
       saved.add(d.key);
-      done.push({ name: bill.description, next: bill.next_due, paid });
+      billIds.push(bill.id);
+      if (entry) entryIds.push(entry.id);
+      logged.bills.push({ name: bill.description, next: bill.next_due, paid });
     }
   } catch {
     const now = capture.value;
@@ -443,15 +486,58 @@ export async function saveCapture(): Promise<boolean> {
   // A queued payment leaves the queue once logged. Logged already: a failure here is not the person's problem.
   const paymentId = s.input.mode === 'text' ? s.input.payment?.id : null;
   if (paymentId) void clearPayment(paymentId).catch(() => undefined);
-  const first = done[0];
-  if (done.length === 1 && first) {
-    showToast({ text: t(first.paid ? 'bills.savedPaid' : 'bills.saved', { name: first.name, date: nextLabel(first.next) }) });
-  } else if (done.length > 1) {
-    showToast({ text: t('bills.savedMany', { count: done.length }) });
-  }
+  showToast({
+    text: loggedText(logged, currency.value),
+    actionLabel: t('entry.undo'),
+    onAction: () => void undoSave(entryIds, billIds),
+    duration: 6000,
+  });
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
   return true;
+}
+
+/** What one save created, for its toast. */
+export interface Logged {
+  entries: Array<{ description: string; amount_cents: number; currency: string }>;
+  bills: Array<{ name: string; next: string; paid: boolean }>;
+}
+
+/** "Coffee 4.00 logged", "Netflix saved · first on Thu 15 Oct", "3 logged". */
+export function loggedText(logged: Logged, home: string): string {
+  const { entries, bills } = logged;
+  const entry = entries[0];
+  const bill = bills[0];
+  if (entries.length === 1 && bills.length === 0 && entry) {
+    const amount = formatAmount(entry.amount_cents) + (entry.currency !== home ? ` ${entry.currency}` : '');
+    return t('capture.logged', { name: clipName(entry.description), amount });
+  }
+  if (entries.length === 0 && bills.length === 1 && bill) {
+    return t(bill.paid ? 'bills.savedPaid' : 'bills.saved', { name: clipName(bill.name), date: nextLabel(bill.next) });
+  }
+  if (entries.length === 0) return t('bills.savedMany', { count: bills.length });
+  return t('capture.loggedMany', { count: entries.length + bills.length });
+}
+
+/**
+ * Undo on the saved toast: deletes what that save created. A bill's first payment goes before the
+ * bill (stopping a bill keeps what it paid). Each one leaves the screen as soon as it is gone, so a
+ * failure part-way leaves the rest on screen as it is on the server.
+ */
+export async function undoSave(entryIds: readonly string[], billIds: readonly string[]): Promise<void> {
+  // Already gone (deleted by hand, or on another device, within the toast's 6s): nothing to take back.
+  const gone = (err: unknown) => {
+    if (!(isApiError(err) && err.status === 404)) throw err;
+  };
+  try {
+    for (const id of entryIds) {
+      await api.deleteEntry(id).catch(gone);
+      removeEntry(id);
+    }
+    for (const id of billIds) await deleteBill(id).catch(gone);
+  } catch {
+    showToast({ text: t('toast.error') });
+  }
 }
 
 // ---------------------------------------------------------------- closing, retrying

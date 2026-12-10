@@ -403,16 +403,16 @@ test('install: Settings uses the captured prompt; the second log offers it once'
     window.dispatchEvent(event);
   });
 
-  // The first thing logged here is not interrupted; the second is, a moment after it shows.
   const toast = page.locator('.toast');
+  // The first thing logged here is not interrupted; with the second, the offer waits for its
+  // saved toast and Undo to go, then shows at the top.
   for (const text of ['Coffee 4.50', 'Bakery 6.10']) {
     await page.getByLabel('Describe an expense').fill(text);
     await page.getByLabel('Describe an expense').press('Enter');
     await page.getByRole('dialog', { name: 'New expense' }).getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.locator('.entries li.fresh').first()).toBeVisible();
-    await expect(toast).toHaveCount(0);
+    await expect(toast).toContainText(`${text} logged`);
   }
-  await expect(toast).toContainText('Add Tally to your Home Screen', { timeout: 5000 });
+  await expect(toast).toContainText('Add Tally to your Home Screen', { timeout: 9000 });
   await shot(page, 'screen-home-install-toast');
   await toast.getByRole('button', { name: 'Install' }).click();
   expect(await page.evaluate(() => (window as unknown as { __prompted?: number }).__prompted)).toBe(1);
