@@ -21,6 +21,7 @@ import { addEntries, months, removeEntry } from './ledger';
 import { dropFromOutbox, keepCapture, keptCaptures, newClientId, queueEntries, type KeptCapture, type KeptInput, type WaitingNewEntry } from './outbox';
 import { guessCategory, pastSpelling, quickParse, type PastEntry, type Repeat } from './quickparse';
 import { clearPayment, paymentText, type PaymentCapture } from './payments';
+import { loadBalances, NO_SPLIT, splitDraftOf, splitFields, splitProblem, type SplitDraft } from './shared-costs';
 import { showToast } from './toast';
 import { aiKeys, categories, categoryIdFor, categoryNames, currency, hasAiKey, resolveModel } from './store';
 import { lang, t, type TKey } from '../i18n';
@@ -63,6 +64,8 @@ export interface Draft {
   mode: BillMode;
   /** Counted as a fixed cost on its own (the confirm sheet's rent question); see `Entry.fixed`. */
   fixed?: boolean;
+  /** Shared with someone who owes the rest; `amount` is then only the person's share. */
+  split: SplitDraft;
 }
 
 export type CaptureErrorCode = AiErrorCode | 'mic' | 'micDenied' | 'tooShort';
@@ -252,6 +255,7 @@ function toDraft(p: ParsedEntry): Draft {
     checked: true,
     repeat: p.repeat,
     mode: 'auto',
+    split: splitDraftOf(p.amount_cents, p.split_with, p.owed_cents),
   };
 }
 
@@ -279,6 +283,7 @@ function localDraft(p: { amountCents: number | null; description: string; catego
     currency: p.currency || currency.value,
     checked: true,
     mode: 'auto',
+    split: NO_SPLIT,
     ...localWhen(),
   };
 }
@@ -566,7 +571,8 @@ function draftProblem(d: Draft): TKey | null {
   if (cents === null || cents > 1_000_000_000) return 'capture.invalidAmount';
   if (!d.description.trim()) return 'capture.invalidWhat';
   if (!isValidMinute(d.occurredAt)) return 'capture.invalidWhen';
-  return null;
+  // A bill is never split (the control is not offered for one).
+  return d.repeat ? null : splitProblem(d.split);
 }
 
 export async function saveCapture(): Promise<boolean> {
@@ -610,9 +616,11 @@ export async function saveCapture(): Promise<boolean> {
         source,
         raw_input: rawInput,
         ...(d.fixed ? { fixed: true } : {}),
+        ...splitFields(d.split),
       }));
       try {
         const res = await api.createEntries(entries);
+        if (plain.some((d) => d.split.on)) void loadBalances();
         addEntries(res.entries, { fresh: true });
         for (const e of res.entries) {
           entryIds.push(e.id);

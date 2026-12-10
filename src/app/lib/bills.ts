@@ -287,7 +287,7 @@ export async function restorePayments(payments: readonly Entry[], dueBefore: Rea
 
 /** The same entry, as new (the bill link stays with the bill). */
 export function recreate(e: Entry): NewEntry {
-  return { amount_cents: e.amount_cents, currency: e.currency, description: e.description, category_id: e.category_id, occurred_at: e.occurred_at, note: e.note, source: e.source, fixed: e.fixed };
+  return { amount_cents: e.amount_cents, currency: e.currency, description: e.description, category_id: e.category_id, occurred_at: e.occurred_at, note: e.note, source: e.source, fixed: e.fixed, split_with: e.split_with ?? null, owed_cents: e.owed_cents ?? 0 };
 }
 
 /** "Skip this one": the due occurrence passes without an entry. */

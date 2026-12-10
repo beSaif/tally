@@ -9,15 +9,15 @@ import { searchEntries } from '../lib/search';
 import { nowMs, uuid } from '../lib/db';
 import { requireUser } from '../lib/auth';
 import { loadCategoryRefs } from '../lib/categories';
-import { ENTRY_SELECT, type EntryRow, entryFromRow, listEntries, needsCategoryNames, OWN_CATEGORY_SQL, resolveCategoryId } from '../lib/entries';
+import { ENTRY_SELECT, type EntryRow, entryFromRow, listEntries, needsCategoryNames, OWN_CATEGORY_SQL, resolveCategoryId, splitOf } from '../lib/entries';
 import { MAX_RANGE_DAYS, readRange } from '../lib/range';
 import { queueAlertsFor, queueBudgetAlerts } from '../lib/alerts';
 import { advanceBill, type PaymentRow, unpayTarget } from '../lib/bills';
 import { ensureRates, fillHomeCents, foreignDays, settleHomeCents } from '../lib/fx';
 
 const INSERT_ENTRY = `INSERT INTO entries
-  (id, user_id, amount_cents, currency, description, category_id, occurred_at, note, source, raw_input, fixed, client_id, created_at, updated_at)
-  VALUES (?, ?, ?, ?, ?, ${OWN_CATEGORY_SQL}, ?, ?, ?, ?, ?, ?, ?, ?)
+  (id, user_id, amount_cents, currency, description, category_id, occurred_at, note, source, raw_input, fixed, client_id, split_with, owed_cents, created_at, updated_at)
+  VALUES (?, ?, ?, ?, ?, ${OWN_CATEGORY_SQL}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT (user_id, client_id) DO NOTHING`;
 
 export const entriesRoutes = new Hono<AppEnv>();
@@ -40,8 +40,10 @@ entriesRoutes.post('/', requireUser, async (c) => {
   await ensureRates(c.env, foreignDays(currency, input.map((e) => ({ currency: e.currency ?? currency, day: e.occurred_at.slice(0, 10) }))));
   const now = nowMs();
   const ids = input.map(() => uuid());
-  const inserts = input.map((e, i) =>
-    db
+  const inserts = input.map((e, i) => {
+    // A new entry without a name is not shared, whatever owed_cents says.
+    const split = splitOf({ split_with: e.split_with ?? null, owed_cents: e.owed_cents });
+    return db
       .prepare(INSERT_ENTRY)
       .bind(
         ids[i],
@@ -57,10 +59,12 @@ entriesRoutes.post('/', requireUser, async (c) => {
         e.raw_input ?? null,
         e.fixed ? 1 : 0,
         e.client_id ?? null,
+        split.split_with ?? null,
+        split.owed_cents ?? 0,
         now,
         now,
-      ),
-  );
+      );
+  });
   const idList = ids.map(() => '?').join(', ');
   // An entry whose client_id is already stored (a retry) was not inserted again: it answers with
   // the one saved the first time, so the device can replace its pending copy either way.
@@ -105,6 +109,13 @@ entriesRoutes.patch('/:id', requireUser, async (c) => {
   if (patch.source !== undefined) set('source = ?', patch.source);
   if (patch.raw_input !== undefined) set('raw_input = ?', patch.raw_input);
   if (patch.fixed !== undefined) set('fixed = ?', patch.fixed ? 1 : 0);
+  const split = splitOf(patch);
+  if (split.split_with !== undefined) set('split_with = ?', split.split_with);
+  if (split.split_with !== undefined) set('owed_cents = ?', split.owed_cents ?? 0);
+  // Owed alone only means something on an entry that is already shared.
+  else if (split.owed_cents !== undefined) set('owed_cents = CASE WHEN split_with IS NULL THEN 0 ELSE ? END', split.owed_cents);
+  // Not shared any more: nothing is left to settle either.
+  if (split.split_with === null) set('settled_at = NULL');
   const categories = needsCategoryNames(patch) ? await loadCategoryRefs(c.env, userId) : [];
   const categoryId = resolveCategoryId(patch, categories);
   if (categoryId !== undefined) set(`category_id = ${OWN_CATEGORY_SQL}`, categoryId, userId);

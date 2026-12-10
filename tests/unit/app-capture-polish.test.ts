@@ -35,6 +35,7 @@ const { cancelFixing, capture, doneFixing, editAll, fixField, loggedText, pickCa
 function draft(over: Partial<Draft> = {}): Draft {
   return {
     key: 'd1',
+    split: { on: false, name: '', owed: '', mode: 'half' },
     amount: '4.00',
     description: 'Coffee',
     categoryId: 'dining',

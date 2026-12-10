@@ -43,6 +43,7 @@ const EXPECTED_INSTRUCTION = [
   'Rules:',
   '- Return one entry per purchase. "groceries 23.40, coffee 4 and the train 22.80" is three entries.',
   '- amount is the number the person pays, in CHF, as a decimal number. Words like "forty-two" are numbers. If they say an amount was split ("we split it", "half each"), amount is their share and note states the total.',
+  '- split_with and owed: when the person paid for someone who owes them the rest ("dinner 92, half for Marc", "Marc owes me 30 of it", "dîner 92, moitié pour Marc"), split_with is that person\'s name as said and owed is what they owe, in the same currency; amount is then only the person\'s own share (92 half for Marc: amount 46, owed 46). Otherwise split_with is null and owed is 0. "We split it" or "half each" without anyone owing them: no split_with.',
   '- If another currency is named, keep that currency code in "currency" and mention it in the note.',
   '- description: short, specific, Title Case for names ("Migros lunch", "TPG ticket", "Dinner, Bains des Pâquis"); no amounts, no dates.',
   '- occurred_at: ISO local "YYYY-MM-DDTHH:MM". Resolve "yesterday", "this morning", "Saturday". Default to now. Receipts: use the printed date/time if legible.',
@@ -349,7 +350,7 @@ describe('parseExpenses: response parsing', () => {
     const result = await parseExpenses(MODEL, { kind: 'text', text: 'Coffee 4.50' }, CTX);
     expect(result).toEqual({
       transcript: 'Coffee 4.50',
-      entries: [{ amount_cents: 450, currency: 'CHF', description: 'Coffee', category: 'Dining', occurred_at: '2026-10-05T14:30', note: null, confidence: 0.9, repeat: null }],
+      entries: [{ amount_cents: 450, currency: 'CHF', description: 'Coffee', category: 'Dining', occurred_at: '2026-10-05T14:30', note: null, confidence: 0.9, repeat: null, split_with: null, owed_cents: 0 }],
       reply: null,
       intent: 'log',
       depth: 'quick',
@@ -376,16 +377,38 @@ describe('parseExpenses: response parsing', () => {
     expect(parseResponseText(text, CTX)).toEqual({
       transcript: 'coffee and the rest',
       entries: [
-        { amount_cents: 435, currency: 'EUR', description: 'Migros lunch', category: 'Dining', occurred_at: '2026-10-04T12:40', note: null, confidence: 1, repeat: null },
-        { amount_cents: 2000, currency: 'CHF', description: 'Expense', category: 'Santé', occurred_at: '2026-10-05T14:30', note: null, confidence: 0, repeat: null },
-        { amount_cents: 1250, currency: 'CHF', description: 'Rent', category: null, occurred_at: '2026-10-04T14:30', note: 'split with Anna', confidence: 0.8, repeat: null },
-        { amount_cents: 300, currency: 'CHF', description: 'Bus', category: null, occurred_at: '2026-10-05T14:30', note: null, confidence: 0.5, repeat: null },
-        { amount_cents: 700, currency: 'CHF', description: 'Expense', category: null, occurred_at: '2026-10-05T14:30', note: null, confidence: 0.5, repeat: null },
+        { amount_cents: 435, currency: 'EUR', description: 'Migros lunch', category: 'Dining', occurred_at: '2026-10-04T12:40', note: null, confidence: 1, repeat: null, split_with: null, owed_cents: 0 },
+        { amount_cents: 2000, currency: 'CHF', description: 'Expense', category: 'Santé', occurred_at: '2026-10-05T14:30', note: null, confidence: 0, repeat: null, split_with: null, owed_cents: 0 },
+        { amount_cents: 1250, currency: 'CHF', description: 'Rent', category: null, occurred_at: '2026-10-04T14:30', note: 'split with Anna', confidence: 0.8, repeat: null, split_with: null, owed_cents: 0 },
+        { amount_cents: 300, currency: 'CHF', description: 'Bus', category: null, occurred_at: '2026-10-05T14:30', note: null, confidence: 0.5, repeat: null, split_with: null, owed_cents: 0 },
+        { amount_cents: 700, currency: 'CHF', description: 'Expense', category: null, occurred_at: '2026-10-05T14:30', note: null, confidence: 0.5, repeat: null, split_with: null, owed_cents: 0 },
       ],
       reply: null,
       intent: 'log',
       depth: 'quick',
     });
+  });
+
+  it('reads who owes the rest of a shared cost, and drops a split without a name or an amount', () => {
+    const entries = [
+      { amount: 46, description: 'Dinner', split_with: '  Marc ', owed: 46 },
+      { amount: 46, description: 'Dinner', split_with: 'Marc', owed: '12.345' },
+      { amount: 46, description: 'Dinner', split_with: '', owed: 46 },
+      { amount: 46, description: 'Dinner', split_with: 'Marc', owed: 0 },
+      { amount: 46, description: 'Dinner', split_with: null, owed: null },
+      { amount: 46, description: 'Dinner', split_with: 'Marc', owed: 'lots' },
+      { amount: 46, description: 'Dinner' },
+    ];
+    const result = parseResponseText(JSON.stringify({ transcript: '', entries }), CTX);
+    expect(result.entries.map((e) => [e.split_with, e.owed_cents])).toEqual([
+      ['Marc', 4600],
+      ['Marc', 1235],
+      [null, 0],
+      [null, 0],
+      [null, 0],
+      [null, 0],
+      [null, 0],
+    ]);
   });
 
   it('reads the beat of a repeating bill; anything else is a one-off', () => {

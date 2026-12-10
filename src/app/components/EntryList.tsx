@@ -1,6 +1,7 @@
 import { useRef } from 'preact/hooks';
 import type { Entry } from '@shared/api';
 import { formatAmount } from '@shared/money';
+import { isOpenShare } from '@shared/split';
 import { lang, t } from '../i18n';
 import { dayLabel, groupByDay, timeOf } from '../lib/format';
 import { pendingIds } from '../lib/ledger';
@@ -172,6 +173,7 @@ function EntryRow({ entry, currency, fresh, onOpen, showCategory, selection }: {
             {entry.bill_id ? <RepeatMark /> : null}
             {showCategory ? category : entry.bill_id ? t('bills.fromBill') : ''}
             {selection && entry.fixed && !entry.bill_id ? ` · ${t('entry.fixed')}` : null}
+            {isOpenShare(entry) ? ` · ${t('split.entryRow', { name: entry.split_with ?? '', amount: formatAmount(entry.owed_cents ?? 0) })}` : ''}
           </span>
         ) : null}
       </span>

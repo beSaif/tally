@@ -12,6 +12,7 @@ import { api } from '../lib/api';
 import { deletePayment, recreate } from '../lib/bills';
 import { amountInputValue, clipName } from '../lib/format';
 import { addEntries, removeEntry, replaceEntry } from '../lib/ledger';
+import { loadBalances, splitFields, splitOfEntry, splitProblem } from '../lib/shared-costs';
 import { showToast } from '../lib/toast';
 import { EntryFields, type EntryDraft } from './EntryFields';
 import { IconTrash } from './Icons';
@@ -27,6 +28,8 @@ function draftOf(e: Entry): EntryDraft {
     currency: e.currency,
     // A bill's payment is a fixed cost already.
     fixed: e.bill_id ? undefined : e.fixed,
+    // A bill's payment is never shared.
+    split: e.bill_id ? undefined : splitOfEntry(e),
   };
 }
 
@@ -41,6 +44,10 @@ function diff(e: Entry, d: EntryDraft): EntryPatch {
   const note = d.note.trim() || null;
   if (note !== (e.note ?? null)) patch.note = note;
   if (d.fixed !== undefined && d.fixed !== e.fixed) patch.fixed = d.fixed;
+  if (d.split) {
+    const split = splitFields(d.split);
+    if (split.split_with !== (e.split_with ?? null) || split.owed_cents !== (e.owed_cents ?? 0)) Object.assign(patch, split);
+  }
   return patch;
 }
 
@@ -61,6 +68,8 @@ export default function EntrySheet({ entry, onClose }: { entry: Entry; onClose: 
     if (cents === null) return setError('capture.invalidAmount');
     if (!draft.description.trim()) return setError('capture.invalidWhat');
     if (!isValidMinute(draft.occurredAt)) return setError('capture.invalidWhen');
+    const splitError = splitProblem(draft.split);
+    if (splitError) return setError(splitError);
     const patch = diff(entry, draft);
     if (Object.keys(patch).length === 0) return onClose();
     setBusy(true);
@@ -68,6 +77,7 @@ export default function EntrySheet({ entry, onClose }: { entry: Entry; onClose: 
     try {
       const res = await api.patchEntry(entry.id, patch);
       replaceEntry(res.entry);
+      if (patch.split_with !== undefined || entry.split_with) void loadBalances();
       onClose();
     } catch {
       setBusy(false);
@@ -80,8 +90,12 @@ export default function EntrySheet({ entry, onClose }: { entry: Entry; onClose: 
     setError(null);
     try {
       const undo = await deleteEntry(entry);
+      if (entry.split_with) void loadBalances();
       onClose();
-      const onAction = () => void undo().catch(() => showToast({ text: t('entry.saveFailed') }));
+      const onAction = () =>
+        void undo()
+          .then(() => (entry.split_with ? loadBalances() : undefined))
+          .catch(() => showToast({ text: t('entry.saveFailed') }));
       showToast({ text: t('entry.deletedNamed', { name: clipName(entry.description) }), actionLabel: t('entry.undo'), onAction, duration: 5000 });
     } catch {
       setBusy(false);

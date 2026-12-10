@@ -35,6 +35,7 @@ import {
   type ResultState,
 } from '../lib/capture';
 import { noteWave } from '../lib/bars';
+import { toggleSplit } from '../lib/shared-costs';
 import { formatDuration, todayLocal } from '../lib/format';
 import { categories, currency, resolveModel, settings } from '../lib/store';
 import { navigate } from '../router';
@@ -289,6 +290,11 @@ function Single({ state }: { state: ResultState }) {
             onDone: doneFixing,
             onCancel: cancelFixing,
           }}
+          onSplit={(on) => {
+            updateDraft(draft.key, toggleSplit(draft.amount, draft.split, on));
+            // Who owes it, and how much, are set in the fields.
+            if (on) editDraft(draft.key);
+          }}
         />
       )}
       {draft.repeat ? <ModeSwitch value={draft.mode} onChange={(mode) => updateDraft(draft.key, { mode })} /> : null}
@@ -443,6 +449,7 @@ function BatchRow({ draft, editing }: { draft: Draft; editing: boolean }) {
             ) : null}
             {category}
             {draft.currency !== currency.value ? ` · ${draft.currency}` : ''}
+            {draft.split.on && draft.split.name.trim() ? ` · ${t('split.entryRow', { name: draft.split.name.trim(), amount: draft.split.owed })}` : ''}
             {draft.note ? ` · ${draft.note}` : ''}
           </span>
         </span>

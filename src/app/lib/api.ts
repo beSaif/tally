@@ -34,6 +34,8 @@ import type {
   ResolvedLanguage,
   Settings,
   SettingsInput,
+  SettleInput,
+  SharedBalance,
   Summary,
 } from '@shared/api';
 import type { EntrySearchParams } from '@shared/search';
@@ -159,6 +161,10 @@ export const api = {
   deleteEntry: (id: string) => request<void>('DELETE', `/entries/${encodeURIComponent(id)}`),
   searchEntries: (params: EntrySearchParams, opts?: RequestOptions) => request<EntrySearchResult>('GET', `/entries/search${q({ ...params })}`, undefined, opts),
   bulkEntries: (body: EntriesBulkInput) => request<EntriesBulkResult>('POST', '/entries/bulk', body),
+
+  // ---- shared costs ----
+  shared: () => request<{ balances: SharedBalance[] }>('GET', '/shared'),
+  settleShared: (body: SettleInput) => request<{ settled: number; settled_at: number }>('POST', '/shared/settle', body),
 
   // ---- bills ----
   bills: () => request<{ bills: Bill[] }>('GET', '/bills'),

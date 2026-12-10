@@ -2853,3 +2853,111 @@ body .toast.top {
 .big-err.keep-err {
   color: var(--ink2);
 }
+/* ---------- shared costs ---------- */
+/* Home's quiet "Marc owes you 128.40 ›" under the hero: plain text, a tap away from the sheet. */
+.owed-lines {
+  margin: 10px 0 2px;
+}
+.owed-line {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 0;
+  font-size: 14px;
+  color: var(--ink2);
+  font-feature-settings: 'tnum' 1;
+  text-align: left;
+}
+.owed-line .chev {
+  color: var(--faint);
+  font-size: 16px;
+  line-height: 1;
+}
+.owed-line:hover .chev {
+  color: var(--mute);
+}
+.owed-total {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 10px;
+}
+.owed-total .big {
+  font-family: var(--serif);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-size: 46px;
+}
+.owed-count {
+  margin-top: 6px;
+}
+.owed-rows {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.owed-rows li {
+  min-height: 0;
+}
+.owed-amt {
+  font-feature-settings: 'tnum' 1;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.owed-hint {
+  margin-top: 14px;
+  max-width: 52ch;
+}
+
+/* The Split control on the confirm and edit sheets. */
+.kv .split-read {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.kv .split-read .toggle {
+  flex: none;
+}
+.split-line {
+  font-size: 14px;
+  color: var(--ink);
+  font-feature-settings: 'tnum' 1;
+}
+.split-line > span {
+  display: inline-block;
+}
+.kv .split-field {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.kv .split-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 28px;
+}
+.kv .split-top .toggle {
+  flex: none;
+}
+.kv .split-top .note {
+  font-size: 12.5px;
+  padding-top: 0;
+}
+.kv .split-owed {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--mute);
+}
+.kv .split-owed input {
+  font-family: var(--mono);
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--ink);
+  flex: 0 1 auto;
+  min-width: 4ch;
+}
