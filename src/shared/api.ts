@@ -161,6 +161,28 @@ export interface NewEntry {
 
 export type EntryPatch = Partial<NewEntry>;
 
+/** GET /api/entries/search: the matches newest first (at most SEARCH_LIMIT), and how many and how much match in all. */
+export interface EntrySearchResult {
+  entries: Entry[];
+  count: number;
+  /** In the person's currency (home_cents where known). */
+  total_cents: number;
+}
+
+/** What one bulk change sets. */
+export interface BulkPatch {
+  category_id?: string | null;
+  fixed?: boolean;
+}
+
+export type EntriesBulkInput = { action: 'update'; changes: Array<{ ids: string[]; patch: BulkPatch }> } | { action: 'delete'; ids: string[] };
+
+/** POST /api/entries/bulk: the entries as they are now (update), or how many went (delete). */
+export interface EntriesBulkResult {
+  entries: Entry[];
+  deleted: number;
+}
+
 // ---- recurring bills ----
 export type Cadence = 'weekly' | 'monthly' | 'quarterly' | 'yearly';
 /** auto: logged by itself on the due day; ask: waits for "Paid it". */

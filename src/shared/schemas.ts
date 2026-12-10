@@ -71,6 +71,43 @@ export const newEntrySchema = z.object({
 export const entriesCreateSchema = z.object({ entries: z.array(newEntrySchema).min(1).max(50) });
 export const entryPatchSchema = newEntrySchema.partial();
 
+/** Transactions search (GET /api/entries/search and the filtered export): every key optional. */
+export const entrySearchQuerySchema = z.object({
+  q: z.string().max(200).optional(),
+  c: z
+    .string()
+    .max(2000)
+    .refine((s) => s.split(',').every((id) => id === 'none' || z.string().uuid().safeParse(id).success), 'expected category ids')
+    .optional(),
+  from: daySchema.optional(),
+  to: daySchema.optional(),
+  min: z.string().regex(/^\d{1,9}(?:[.,]\d{1,2})?$/, 'expected an amount').optional(),
+  max: z.string().regex(/^\d{1,9}(?:[.,]\d{1,2})?$/, 'expected an amount').optional(),
+});
+
+/** Most entries one bulk request may touch. */
+export const MAX_BULK = 1000;
+const bulkIdsSchema = z.array(z.string().uuid()).min(1).max(MAX_BULK);
+/** What a bulk change may set: the category (null clears it) and the fixed-cost mark. */
+export const bulkPatchSchema = z
+  .object({ category_id: z.string().uuid().nullable().optional(), fixed: z.boolean().optional() })
+  .refine((p) => p.category_id !== undefined || p.fixed !== undefined, 'nothing to change');
+/**
+ * POST /api/entries/bulk. `update` applies each change to its ids (several changes let an undo put
+ * back what each entry had); `delete` removes the ids.
+ */
+export const entriesBulkSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('update'),
+    changes: z
+      .array(z.object({ ids: bulkIdsSchema, patch: bulkPatchSchema }))
+      .min(1)
+      .max(100)
+      .refine((cs) => cs.reduce((n, c) => n + c.ids.length, 0) <= MAX_BULK, `at most ${MAX_BULK} entries`),
+  }),
+  z.object({ action: z.literal('delete'), ids: bulkIdsSchema }),
+]);
+
 export const cadenceSchema = z.enum(['weekly', 'monthly', 'quarterly', 'yearly']);
 export const billModeSchema = z.enum(['auto', 'ask']);
 const amountCentsSchema = z.number().int().min(0).max(1_000_000_000);
