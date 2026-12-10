@@ -91,6 +91,7 @@ export const newBillSchema = z.object({
 export const billPatchSchema = z
   .object({
     amount_cents: amountCentsSchema.optional(),
+    currency: currencySchema.optional(),
     description: descriptionSchema.optional(),
     category_id: z.string().uuid().nullable().optional(),
     cadence: cadenceSchema.optional(),

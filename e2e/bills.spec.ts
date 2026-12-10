@@ -104,8 +104,10 @@ test('found: the calendar lists what looks like a bill, to keep or dismiss', asy
   await expect(found.locator('.found li')).toHaveCount(2);
   await shot(page, 'bills-found');
   await found.locator('.found li', { hasText: 'Spotify' }).getByRole('button', { name: 'Not a bill' }).click();
+  // Keep is one tap: the bill is made as it was seen, and the toast offers to adjust it.
   await found.locator('.found li', { hasText: 'Salt Home internet' }).getByRole('button', { name: 'Keep' }).click();
-  await page.getByRole('dialog', { name: 'Spotted in your entries' }).getByRole('button', { name: 'Save bill' }).click();
+  await expect(found).toBeHidden();
+  await expect(page.getByRole('status')).toContainText('Salt Home internet added to bills');
   await expect(page.getByRole('button', { name: /found$/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Wed 21 Oct: 49.95' })).toBeVisible();
 });

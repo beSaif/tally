@@ -14,7 +14,7 @@ import { queueAlertsFor } from '../lib/alerts';
 import { advanceBill, BILL_SELECT, billFromRow, insertBillEntry, loadBills, type BillRow } from '../lib/bills';
 import { loadSettingsRow, nowMs, uuid } from '../lib/db';
 import { ENTRY_SELECT, entryFromRow, OWN_CATEGORY_SQL, type EntryRow } from '../lib/entries';
-import { ensureRates, foreignDays, settleHomeCents } from '../lib/fx';
+import { ensureRates, foreignDays, latestRates, settleHomeCents } from '../lib/fx';
 import { ApiError, notFound, readJson, readQuery, validation } from '../lib/http';
 import { requireUser } from '../lib/auth';
 
@@ -65,7 +65,10 @@ billsRoutes.post('/sync', requireUser, async (c) => {
     }
     writes.push(advanceBill(db, userId, bill.id, bill.next_due, nextAfter(bill.anchor, bill.cadence, last), now));
   }
-  if (writes.length === 0) return c.json({ bills: await loadBills(c.env, userId), logged: [] });
+  if (writes.length === 0) {
+    const bills = await loadBills(c.env, userId);
+    return c.json({ bills, logged: [], ...(await billRates(c.env, userId, bills, today)) });
+  }
   await ensureRates(c.env, foreign);
 
   const idList = ids.map(() => '?').join(', ');
@@ -78,8 +81,16 @@ billsRoutes.post('/sync', requireUser, async (c) => {
   const bills = ((results[results.length - 2]?.results ?? []) as BillRow[]).map(billFromRow);
   const logged = ((results[results.length - 1]?.results ?? []) as EntryRow[]).map(entryFromRow);
   queueAlertsFor(c, logged.map((e) => e.occurred_at));
-  return c.json({ bills, logged });
+  return c.json({ bills, logged, ...(await billRates(c.env, userId, bills, today)) });
 });
+
+/** Today's rates for the currencies the bills use besides the person's, so totals never add two currencies raw. */
+async function billRates(env: Env, userId: string, bills: readonly Bill[], today: string): Promise<{ rates: Record<string, number>; home?: string }> {
+  const currencies = [...new Set(bills.map((b) => b.currency))];
+  if (currencies.length === 0) return { rates: {} };
+  const home = (await loadSettingsRow(env, userId))?.currency ?? DEFAULT_CURRENCY;
+  return { rates: await latestRates(env, home, currencies, today), home };
+}
 
 /** Habits in the last year of entries that look like bills and are neither bills nor dismissed. */
 billsRoutes.get('/suggestions', requireUser, async (c) => {
@@ -190,6 +201,10 @@ billsRoutes.patch('/:id', requireUser, async (c) => {
   if (patch.amount_cents !== undefined) {
     sets.push('amount_cents = ?');
     values.push(patch.amount_cents);
+  }
+  if (patch.currency !== undefined) {
+    sets.push('currency = ?');
+    values.push(patch.currency);
   }
   if (patch.description !== undefined) {
     sets.push('description = ?');

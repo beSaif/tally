@@ -72,13 +72,29 @@ export function dayLabel(day: string, today: string, language: ResolvedLanguage)
   return weekdayAndDay(day, language);
 }
 
-/** Confirm-sheet "When": "Today, 20:14" / "Yesterday, 12:40" / "Sat 03, 11:20". */
+/**
+ * Confirm-sheet "When": "Today, 20:14" / "Yesterday, 12:40" / "Sat 03, 11:20" in this month; another
+ * month is named ("Sun 20 Sept, 12:00"), and another year too.
+ */
 export function whenLabel(minute: string, today: string, language: ResolvedLanguage): string {
   const day = dayOf(minute);
   const time = timeOf(minute);
   if (day === today) return translate(language, 'when.today', { time });
   if (day === addDays(today, -1)) return translate(language, 'when.yesterday', { time });
-  return translate(language, 'when.day', { day: weekdayAndDay(day, language), time });
+  const label = monthKeyOf(day) === monthKeyOf(today) ? weekdayAndDay(day, language) : weekdayDayMonthYear(day, today, language);
+  return translate(language, 'when.day', { day: label, time });
+}
+
+/** "Thu 15 Oct", with the year when it is not `today`'s ("Fri 15 Oct 2027"). */
+export function weekdayDayMonthYear(day: string, today: string, language: ResolvedLanguage): string {
+  const label = weekdayDayMonth(day, language);
+  return day.slice(0, 4) === today.slice(0, 4) ? label : `${label} ${day.slice(0, 4)}`;
+}
+
+/** "15 Oct", with the year when it is not `today`'s ("15 Oct 2027"). */
+export function dayShortMonthYear(day: string, today: string, language: ResolvedLanguage): string {
+  const label = dayShortMonth(day, language);
+  return day.slice(0, 4) === today.slice(0, 4) ? label : `${label} ${day.slice(0, 4)}`;
 }
 
 /** "5–11 Oct" within a month, "28 Sep – 4 Oct" across months. */

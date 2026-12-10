@@ -9,10 +9,11 @@ import type { BillMode, Cadence } from '@shared/api';
 import { formatAmount, parseAmount } from '@shared/money';
 import { lang, t } from '../i18n';
 import type { FixField } from '../lib/capture';
-import { cadenceLabel, dayOf, todayLocal, weekdayDayMonth, whenLabel } from '../lib/format';
+import { cadenceLabel, dayOf, todayLocal, weekdayDayMonthYear, whenLabel } from '../lib/format';
 import { categories } from '../lib/store';
 import { CadenceChips, RepeatMark } from './BillBits';
 import { Toggle } from './Controls';
+import CurrencyChip from './CurrencyChip';
 import { IconChevronRight } from './Icons';
 
 export interface EntryDraft {
@@ -67,7 +68,7 @@ export function EntryReadout({ draft, today, fix }: { draft: EntryDraft; today: 
 
   const future = dayOf(draft.occurredAt) > today;
   const whenTitle = draft.repeat ? (future ? t('bills.firstDue') : t('bills.paid')) : t('capture.when');
-  const whenText = draft.repeat && future ? weekdayDayMonth(dayOf(draft.occurredAt), lang.value) : whenLabel(draft.occurredAt, today, lang.value);
+  const whenText = draft.repeat && future ? weekdayDayMonthYear(dayOf(draft.occurredAt), today, lang.value) : whenLabel(draft.occurredAt, today, lang.value);
   const amountBad = parseAmount(draft.amount) === null;
 
   const keys = (e: KeyboardEvent) => {
@@ -276,7 +277,7 @@ export function EntryFields({ draft, onChange, autoFocus }: { draft: EntryDraft;
           style={{ width: `calc(${Math.max(4, draft.amount.length)}ch + 2px)` }}
           onInput={(e) => onChange({ amount: e.currentTarget.value })}
         />
-        <span class="cur">{draft.currency}</span>
+        <CurrencyChip value={draft.currency} onChange={(currency) => onChange({ currency })} />
       </div>
       <label for={`${id}-w`}>{t('capture.what')}</label>
       <div>

@@ -130,6 +130,34 @@ describe('bills', () => {
     expect(await entriesIn(s, '2026-08-01', '2026-10-31')).toHaveLength(3);
   });
 
+  it("sync gives today's rates for the bills' other currencies, in the person's currency", async () => {
+    const s = await signup();
+    const sync = () => api('/api/bills/sync', { body: { today: '2026-10-15' }, cookie: s.cookie }).then((r) => json<BillsSync>(r));
+    // Only CHF bills: nothing to convert.
+    await create(s);
+    expect((await sync()).rates).toEqual({});
+    await create(s, { description: 'EDF', currency: 'EUR' });
+    await create(s, { description: 'Hosting', currency: 'USD', mode: 'auto', first_due: '2026-10-15' });
+    // Test rates per euro: CHF 0.9, USD 1.2. One EUR is 0.9 CHF, one USD 0.75 CHF.
+    const res = await sync();
+    expect(res.logged).toHaveLength(1);
+    expect(res.rates?.EUR).toBeCloseTo(0.9, 6);
+    expect(res.rates?.USD).toBeCloseTo(0.75, 6);
+    expect(res.home).toBe('CHF');
+    expect(Object.keys(res.rates ?? {}).sort()).toEqual(['EUR', 'USD']);
+  });
+
+  it("changes a bill's currency; payments already logged keep theirs", async () => {
+    const s = await signup();
+    const { bill, entry } = await create(s, { description: 'Adobe', amount_cents: 5_999, first_due: '2026-10-01', paid_at: '2026-10-01T09:00' });
+    expect(entry?.currency).toBe('CHF');
+    const res = await api(`/api/bills/${bill.id}`, { method: 'PATCH', body: { currency: 'EUR' }, cookie: s.cookie });
+    expect(res.status).toBe(200);
+    expect((await json<{ bill: Bill }>(res)).bill).toMatchObject({ currency: 'EUR', amount_cents: 5_999, next_due: '2026-11-01', anchor: '2026-10-01' });
+    expect((await entriesIn(s, '2026-10-01', '2026-10-31'))[0]?.currency).toBe('CHF');
+    expect((await api(`/api/bills/${bill.id}`, { method: 'PATCH', body: { currency: 'euro' }, cookie: s.cookie })).status).toBe(400);
+  });
+
   it('edits a bill: a day on the beat keeps it, a new cadence or a day off it restarts it', async () => {
     const s = await signup();
     const { bill } = await create(s, { first_due: '2026-01-31' });

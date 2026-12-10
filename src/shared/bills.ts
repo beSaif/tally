@@ -69,6 +69,86 @@ export function monthlyCents(amountCents: number, cadence: Cadence): number {
   return Math.round(amountCents / MONTH_STEP[cadence]);
 }
 
+/** What a bill costs in a year, in cents (weekly ×52, monthly ×12, every 3 months ×4). */
+export function yearlyCents(amountCents: number, cadence: Cadence): number {
+  if (cadence === 'weekly') return amountCents * 52;
+  return amountCents * (12 / MONTH_STEP[cadence]);
+}
+
+// ---------------------------------------------------------------- two currencies
+
+/** Units of the person's currency one unit of another currency is worth (EUR → CHF 0.93). */
+export type Rates = Readonly<Record<string, number>>;
+
+/** An amount in the person's currency: as it is, converted at `rates`, or null with no rate for it. */
+export function toHomeCents(cents: number, currency: string, home: string, rates: Rates): number | null {
+  if (currency === home) return cents;
+  const rate = rates[currency];
+  return rate !== undefined && rate > 0 ? Math.round(cents * rate) : null;
+}
+
+/**
+ * Amounts in several currencies added up in the person's: `cents` is what could be counted there
+ * (`converted` when some of it came from another currency), `rest` what had no rate, per currency,
+ * largest first. Two currencies are never added raw.
+ */
+export interface HomeSum {
+  cents: number;
+  converted: boolean;
+  rest: Array<{ currency: string; cents: number }>;
+}
+
+export function sumInHome(items: ReadonlyArray<{ cents: number; currency: string }>, home: string, rates: Rates): HomeSum {
+  let cents = 0;
+  let converted = false;
+  const rest = new Map<string, number>();
+  for (const it of items) {
+    const h = toHomeCents(it.cents, it.currency, home, rates);
+    if (h === null) rest.set(it.currency, (rest.get(it.currency) ?? 0) + it.cents);
+    else {
+      cents += h;
+      if (it.currency !== home) converted = true;
+    }
+  }
+  return { cents, converted, rest: [...rest].map(([currency, c]) => ({ currency, cents: c })).sort((a, b) => b.cents - a.cents) };
+}
+
+export interface Subscription<B> {
+  bill: B;
+  /** What it costs per month in its own currency. */
+  monthlyCents: number;
+  /** The same in the person's currency; null with no rate for its currency. */
+  monthlyHome: number | null;
+}
+
+/**
+ * Every bill by what it costs per month in the person's currency, dearest first, with the totals
+ * per month and per year. A bill whose currency has no rate sorts by its own amount and is
+ * totalled apart (HomeSum.rest).
+ */
+export function subscriptions<B extends { amount_cents: number; currency: string; cadence: Cadence; description: string }>(
+  list: readonly B[],
+  home: string,
+  rates: Rates,
+): { items: Array<Subscription<B>>; perMonth: HomeSum; perYear: HomeSum } {
+  const items = list.map((bill) => {
+    const monthly = monthlyCents(bill.amount_cents, bill.cadence);
+    return { bill, monthlyCents: monthly, monthlyHome: toHomeCents(monthly, bill.currency, home, rates) };
+  });
+  items.sort((a, b) => (b.monthlyHome ?? b.monthlyCents) - (a.monthlyHome ?? a.monthlyCents) || a.bill.description.localeCompare(b.bill.description));
+  const perMonth = sumInHome(
+    items.map((i) => ({ cents: i.monthlyCents, currency: i.bill.currency })),
+    home,
+    rates,
+  );
+  const perYear = sumInHome(
+    list.map((b) => ({ cents: yearlyCents(b.amount_cents, b.cadence), currency: b.currency })),
+    home,
+    rates,
+  );
+  return { items, perMonth, perYear };
+}
+
 // ---------------------------------------------------------------- spotting bills in entries
 
 export interface PastEntry {
