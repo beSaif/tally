@@ -2,8 +2,13 @@
  * The capture sheet (design A.2 + C.2, spec §3.5): result (single or
  * batch, with edit mode) | nothing parsed | error.
  */
-import { formatAmount, parseAmount } from '@shared/money';
+import { useState } from 'preact/hooks';
+import { allowanceWith } from '@shared/allowance';
+import { formatAmount, formatBudget, parseAmount } from '@shared/money';
 import { t } from '../i18n';
+import { allowanceSource } from '../lib/allowance';
+import { draftEntries, looksLikeFixedCost, wholeDown } from '../lib/allowance-view';
+import { fixedNudgeAsked, markFixedNudgeAsked } from '../lib/fixed-nudge';
 import {
   cancelEditing,
   capture,
@@ -23,7 +28,7 @@ import {
 } from '../lib/capture';
 import { noteWave } from '../lib/bars';
 import { formatDuration, todayLocal } from '../lib/format';
-import { categories, currency, resolveModel } from '../lib/store';
+import { categories, currency, resolveModel, settings } from '../lib/store';
 import { navigate } from '../router';
 import { cadenceName, ModeSwitch, RepeatMark } from './BillBits';
 import { CompactFields, EntryFields, EntryReadout } from './EntryFields';
@@ -95,6 +100,85 @@ function VoiceHead({ input }: { input: CaptureInput | null }) {
   );
 }
 
+/**
+ * With a budget: what this week has left once the chosen drafts are logged, "After this: 36 left
+ * this week", in the accent when it is (or goes) over. Nothing while the allowance cannot be worked
+ * out, or when a draft is in another currency (it is converted only once saved).
+ */
+function AfterThis({ drafts, many }: { drafts: readonly Draft[]; many: boolean }) {
+  const input = allowanceSource.value;
+  if (!input) return null;
+  const chosen = drafts.filter((d) => d.checked);
+  if (chosen.length === 0) return null;
+  const extra = draftEntries(
+    chosen.map((d) => ({ amountCents: parseAmount(d.amount) ?? 0, currency: d.currency, categoryId: d.categoryId, occurredAt: d.occurredAt, repeat: d.repeat !== null, fixed: d.fixed === true })),
+    currency.value,
+  );
+  if (!extra) return null;
+  const after = allowanceWith(input, extra);
+  if (!after) return null;
+  const left = after.weekLeftCents;
+  const over = left < 0;
+  return (
+    <div class={`after-row${over ? ' over' : ''}`}>
+      <span class="lbl">{many ? t('capture.afterMany') : t('capture.afterOne')}</span>
+      <span class="after-val">
+        {over ? t('week.overBy', { amount: formatBudget(Math.ceil(-left / 100) * 100) }) : t('week.leftNow', { amount: formatBudget(wholeDown(left)) })}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Asked once (lib/fixed-nudge.ts): a large entry or rent may be a fixed cost. One tap counts it as
+ * fixed, so it is shared by every week instead of landing on this one. Whether it is offered is
+ * decided when the sheet opens, so the answer stays on screen after it is given.
+ */
+function nudgeApplies(draft: Draft): boolean {
+  const budget = settings.value?.budget_cents ?? null;
+  const byCategory = draft.categoryId !== null && categories.value.some((c) => c.id === draft.categoryId && c.fixed === true);
+  if (draft.repeat || byCategory) return false;
+  return looksLikeFixedCost({ amountCents: parseAmount(draft.amount) ?? 0, description: draft.description, note: draft.note }, budget);
+}
+
+function FixedNudge({ draft, onAnswer, onDecline }: { draft: Draft; onAnswer: () => void; onDecline: () => void }) {
+  if (draft.fixed) {
+    return (
+      <div class="fixed-nudge done" role="status">
+        <span class="fn-text">
+          <span class="fn-check" aria-hidden="true">
+            <IconOk />
+          </span>
+          {t('capture.fixedDone')}
+        </span>
+        <button type="button" class="link" onClick={() => updateDraft(draft.key, { fixed: false })}>
+          {t('capture.fixedUndo')}
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div class="fixed-nudge">
+      <p class="fn-text">{t('capture.fixedAsk')}</p>
+      <div class="fn-btns">
+        <button
+          type="button"
+          class="btn sm primary"
+          onClick={() => {
+            updateDraft(draft.key, { fixed: true });
+            onAnswer();
+          }}
+        >
+          {t('capture.fixedYes')}
+        </button>
+        <button type="button" class="btn sm" onClick={onDecline}>
+          {t('capture.fixedNo')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function Result({ state }: { state: ResultState }) {
   return state.drafts.length === 1 ? <Single state={state} /> : <Batch state={state} />;
 }
@@ -102,6 +186,8 @@ function Result({ state }: { state: ResultState }) {
 function Single({ state }: { state: ResultState }) {
   const draft = state.drafts[0] as Draft;
   const editing = state.editing.length > 0;
+  const [offered, setOffered] = useState(() => !fixedNudgeAsked.value);
+  const nudging = offered && nudgeApplies(draft);
   return (
     <>
       <VoiceHead input={state.input} />
@@ -115,6 +201,17 @@ function Single({ state }: { state: ResultState }) {
       </div>
       {editing ? <EntryFields draft={draft} onChange={(p) => updateDraft(draft.key, p)} /> : <EntryReadout draft={draft} today={todayLocal()} />}
       {draft.repeat ? <ModeSwitch value={draft.mode} onChange={(mode) => updateDraft(draft.key, { mode })} /> : null}
+      {nudging ? (
+        <FixedNudge
+          draft={draft}
+          onAnswer={markFixedNudgeAsked}
+          onDecline={() => {
+            markFixedNudgeAsked();
+            setOffered(false);
+          }}
+        />
+      ) : null}
+      <AfterThis drafts={state.drafts} many={false} />
       {state.error ? (
         <p class="err line" role="alert">
           {t(state.error)}
@@ -130,7 +227,16 @@ function Single({ state }: { state: ResultState }) {
             {t('common.edit')}
           </button>
         )}
-        <button type="button" class="btn primary" onClick={() => void saveCapture()} disabled={state.saving}>
+        <button
+          type="button"
+          class="btn primary"
+          onClick={() => {
+            // Saved while the question showed: it counts as asked.
+            if (nudging) markFixedNudgeAsked();
+            void saveCapture();
+          }}
+          disabled={state.saving}
+        >
           {state.saving ? '…' : draft.repeat ? t('bills.saveBill') : t('common.save')}
         </button>
       </div>
@@ -169,6 +275,7 @@ function Batch({ state }: { state: ResultState }) {
           {shown.map(([cur, cents]) => `${formatAmount(cents)} ${cur}`).join(' + ')}
         </span>
       </div>
+      <AfterThis drafts={state.drafts} many />
       {state.error ? (
         <p class="err line" role="alert">
           {t(state.error)}
