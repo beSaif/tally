@@ -2,14 +2,14 @@
  * Offline (Léa in the tram tunnel): a capture the AI cannot read is kept for later and read back
  * once online; a parsed entry saved offline waits in the outbox, shows as pending, and syncs once
  * (the client id makes the retry idempotent); and a reload offline shows the last copy of the
- * list. Screenshots: e2e/__screenshots__/offline-*.png and the feature folder in the scratchpad.
+ * list. Screenshots: e2e/__screenshots__/offline-*.png and test-results/features/offline-outbox.
  */
 import { mkdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { designAccount, listEntries, prepare, receiptPicture, shot, tapMic } from './support/fixtures';
 import type { MockGemini } from './support/mock-gemini';
 
-const OUT = '/private/tmp/claude-502/-Users-saif-Work-tally/8410dcca-dadd-4398-a700-7c44d7d5a404/scratchpad/features/offline-outbox';
+const OUT = 'test-results/features/offline-outbox';
 
 /** A screenshot for the repo (offline-NN-name) and the same for the feature review (after-NN-name). */
 async function snap(page: Page, name: string): Promise<void> {

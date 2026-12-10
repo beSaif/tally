@@ -9,7 +9,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { SharedBalance } from '../src/shared/api';
 import { designAccount, designEntries, listEntries, prepare, seedEntries, signUp } from './support/fixtures';
 
-const OUT = '/private/tmp/claude-502/-Users-saif-Work-tally/8410dcca-dadd-4398-a700-7c44d7d5a404/scratchpad/features/shared-costs';
+const OUT = 'test-results/features/shared-costs';
 const BEFORE = !!process.env.BEFORE;
 const composer = (page: Page, fr = false) => page.getByLabel(fr ? 'Décrivez une dépense' : 'Describe an expense');
 const sheetOf = (page: Page, fr = false) => page.getByRole('dialog', { name: fr ? 'Nouvelle dépense' : 'New expense' });

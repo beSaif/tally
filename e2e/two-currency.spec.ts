@@ -3,13 +3,13 @@
  * to CHF and labelled, every bill by monthly cost, found bills with their currency kept in one tap,
  * the currency editable on entry and bill sheets, and dates that name their month and year.
  * Exchange rates are the real ones (Frankfurter), so converted figures are matched loosely.
- * Screenshots go to the scratchpad (SHOT_PHASE=before|after) and e2e/__screenshots__/fx-*.png.
+ * Screenshots go to test-results/features/two-currency (SHOT_PHASE=before|after) and e2e/__screenshots__/fx-*.png.
  */
 import { expect, test, type Page } from '@playwright/test';
 import type { Bill, Entry, NewBill, NewEntry } from '../src/shared/api';
 import { listEntries, prepare, seedEntries, shot, signUp } from './support/fixtures';
 
-const DIR = '/private/tmp/claude-502/-Users-saif-Work-tally/8410dcca-dadd-4398-a700-7c44d7d5a404/scratchpad/features/two-currency';
+const DIR = 'test-results/features/two-currency';
 const PHASE = process.env.SHOT_PHASE ?? 'after';
 
 async function snap(page: Page, name: string, fullPage = false): Promise<void> {

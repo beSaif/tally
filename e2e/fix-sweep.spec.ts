@@ -4,14 +4,14 @@
  * key under the week bottles, Settings → Categories opening the category, toasts that stay one
  * line and do not follow to the next screen, "Edit text" after nothing was found, the install
  * offer after the second entry, tab labels, spread chart end labels, and `g c` for Chat.
- * Screenshots go to the scratchpad (before-/after-NN-name.png) for the owner's review.
+ * Screenshots go to test-results/features/fix-sweep (before-/after-NN-name.png) for the owner's review.
  */
 import { expect, test, type Page } from '@playwright/test';
 import type { Category } from '../src/shared/api';
 import { designAccount, prepare, seedEntries, shot, signUp } from './support/fixtures';
 
 const PHASE = process.env.SHOT_PHASE ?? 'after';
-const DIR = '/private/tmp/claude-502/-Users-saif-Work-tally/8410dcca-dadd-4398-a700-7c44d7d5a404/scratchpad/features/fix-sweep';
+const DIR = 'test-results/features/fix-sweep';
 
 async function snap(page: Page, name: string, opts: { fullPage?: boolean } = {}): Promise<void> {
   await page.evaluate(async () => {

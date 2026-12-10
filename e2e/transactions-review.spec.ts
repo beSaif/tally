@@ -2,13 +2,13 @@
  * Transactions as a review tool: search across every month (words and amounts), filters kept in
  * the URL, picking entries with Shift-click or the phone's Select, bulk changes with one Undo,
  * "Export these", and a monthly report that prints without the desktop sidebar.
- * Screenshots go to the feature's scratchpad folder (after-NN-*.png) and e2e/__screenshots__.
+ * Screenshots go to test-results/features/power-transactions (after-NN-*.png) and e2e/__screenshots__.
  */
 import { expect, test, type Page } from '@playwright/test';
 import type { Entry, NewEntry } from '../src/shared/api';
 import { designAccount, prepare, seedEntries, shot } from './support/fixtures';
 
-const OUT = '/private/tmp/claude-502/-Users-saif-Work-tally/8410dcca-dadd-4398-a700-7c44d7d5a404/scratchpad/features/power-transactions';
+const OUT = 'test-results/features/power-transactions';
 const DESKTOP = { width: 1440, height: 900 };
 
 async function snap(page: Page, name: string, fullPage = false): Promise<void> {

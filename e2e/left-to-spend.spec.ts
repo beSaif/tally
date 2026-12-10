@@ -10,7 +10,7 @@ import type { NewEntry } from '../src/shared/api';
 import { listEntries, prepare, seedEntries, shot, signUp } from './support/fixtures';
 import type { MockGemini } from './support/mock-gemini';
 
-const OUT = '/private/tmp/claude-502/-Users-saif-Work-tally/8410dcca-dadd-4398-a700-7c44d7d5a404/scratchpad/features/left-to-spend';
+const OUT = 'test-results/features/left-to-spend';
 const PHASE = process.env.LTS_PHASE ?? 'after';
 
 async function snap(page: Page, name: string, fullPage = false): Promise<void> {

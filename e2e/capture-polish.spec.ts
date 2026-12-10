@@ -2,14 +2,14 @@
  * Capture that feels instant and forgiving (Léa, the commuter): every save says what was logged
  * with an Undo; a readout row is a tap away from fixing just that value (a category in two taps);
  * "Repeats" waits behind a small link; deleting an entry is one tap with a named Undo; the receipt
- * thumbnail opens full size. Screenshots go to the scratchpad (features/capture-polish/after-*.png).
+ * thumbnail opens full size. Screenshots go to test-results/features/capture-polish/after-*.png.
  */
 import { expect, test, type Page } from '@playwright/test';
 import type { Bill } from '../src/shared/api';
 import { designAccount, listEntries, prepare, receiptPicture, tapMic } from './support/fixtures';
 import { BATCH_TEXT } from './support/mock-gemini';
 
-const DIR = '/private/tmp/claude-502/-Users-saif-Work-tally/8410dcca-dadd-4398-a700-7c44d7d5a404/scratchpad/features/capture-polish';
+const DIR = 'test-results/features/capture-polish';
 const composer = (page: Page) => page.getByLabel('Describe an expense');
 const sheetOf = (page: Page) => page.getByRole('dialog', { name: 'New expense' });
 const toastOf = (page: Page) => page.locator('.toast');
