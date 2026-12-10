@@ -33,6 +33,7 @@ import EntrySheet from '../components/EntrySheet';
 import Hero from '../components/Hero';
 import HomeBills from '../components/HomeBills';
 import HomePayments, { usePaymentLink } from '../components/HomePayments';
+import ReviewCard from '../components/ReviewCard';
 import SpendChart from '../components/SpendChart';
 import { BudgetPrompt, WeekBottles, WeekPending } from '../components/WeekHero';
 
@@ -144,6 +145,8 @@ export default function Dashboard() {
           </div>
         ) : null}
       </section>
+
+      <ReviewCard today={today} />
 
       <div class="dash-grid">
         <div class="dash-col">

@@ -13,7 +13,7 @@ import { capture, composerFocusRequest } from '../lib/capture';
 import { syncBills } from '../lib/bills';
 import { monthLong, monthLongYear, sumCents, todayLocal } from '../lib/format';
 import { freshIds, loadCurrentMonth, loadOlderMonth, months, nextOlderMonth, type MonthBlock } from '../lib/ledger';
-import { refreshSearch, search } from '../lib/review';
+import { refreshSearch, search } from '../lib/search';
 import { currency } from '../lib/store';
 import { onAppVisible } from '../lib/visible';
 import { back, route, setQuery } from '../router';
@@ -21,7 +21,7 @@ import CaptureSheet from '../components/CaptureSheet';
 import Composer from '../components/Composer';
 import EntryList, { type Selection } from '../components/EntryList';
 import EntrySheet from '../components/EntrySheet';
-import { ActiveFilters, BulkBar, byMonth, CountLine, FilterButton, FilterSheet, monthHeading, SearchField, selectionProps, useFilter, useSelection } from '../components/Review';
+import { ActiveFilters, BulkBar, byMonth, CountLine, FilterButton, FilterSheet, monthHeading, SearchField, selectionProps, useFilter, useSelection } from '../components/TransactionsReview';
 
 export default function Ledger() {
   const [open, setOpen] = useState<Entry | null>(null);

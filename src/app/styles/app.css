@@ -1430,6 +1430,111 @@ html.kb-open body.has-tabbar .composer {
   font-size: 14px;
 }
 
+/* ---------- weekly review (/review) and its way in from Home ---------- */
+.review .rp-biggest {
+  border-top-color: var(--line);
+}
+.rv-reviewed {
+  color: var(--ink2);
+}
+.rp-vs.acc {
+  color: var(--acc);
+}
+.rv-nudge {
+  display: inline-block;
+}
+.rv-note {
+  margin-top: 0;
+}
+.rv-changes li,
+.rv-week li {
+  grid-template-columns: 1fr auto;
+}
+.rv-delta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.rv-pct {
+  font-size: 11px;
+  color: var(--mute);
+  font-weight: 400;
+}
+.review .rp-biggest li,
+.entries li.rv-sort-row {
+  grid-template-columns: 58px 1fr auto;
+}
+.review .entries .t {
+  white-space: nowrap;
+}
+.rv-sort-row.done .n,
+.rv-sort-row.done .a {
+  color: var(--mute);
+}
+.rv-chips {
+  grid-column: 2 / -1;
+  margin-top: 4px;
+}
+.rv-chips .pill {
+  cursor: pointer;
+}
+.rv-change {
+  font-size: inherit;
+  color: inherit;
+}
+.rv-habits .bill-card {
+  margin-top: 0;
+}
+.rv-week .rv-spend .a {
+  font-size: 17px;
+}
+.rv-week .rv-none {
+  display: block;
+}
+.rv-done {
+  margin: 30px 0 calc(30px + var(--safe-b));
+}
+.rv-done .btn {
+  width: 100%;
+}
+.review-card {
+  position: relative;
+  margin-top: 14px;
+}
+.review-strip {
+  grid-template-columns: auto 1fr;
+  padding-right: 56px;
+}
+.review-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--surface2);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+}
+.review-mark svg {
+  width: 20px;
+  height: 20px;
+}
+.review-skip {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  color: var(--mute);
+}
+.review-skip svg {
+  width: 16px;
+  height: 16px;
+}
+
 @media print {
   @page {
     margin: 16mm 14mm;
@@ -1771,10 +1876,13 @@ body .toast.top {
 }
 .btns.tight {
   margin-top: 12px;
+  /* "Pas une facture" keeps to one line: the short button grows past a third when it must. */
+  grid-template-columns: minmax(max-content, 1fr) 2fr;
 }
 .btns.tight .btn {
   height: 44px;
   font-size: 14px;
+  white-space: nowrap;
 }
 
 /* home */

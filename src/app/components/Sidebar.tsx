@@ -9,7 +9,7 @@ import type { Screen } from '../lib/gate';
 import { isWide, sidebarOpen, toggleSidebar } from '../lib/desktop';
 import { linkTo, navigate } from '../router';
 import { analyticsUrl } from './AppTopline';
-import { IconChart, IconCalendar, IconChat, IconFile, IconGear, IconGrid, IconList, IconPlus, IconSidebar, ReceiptGlyph } from './Icons';
+import { IconChart, IconCalendar, IconChat, IconCheckWeek, IconFile, IconGear, IconGrid, IconList, IconPlus, IconSidebar, ReceiptGlyph } from './Icons';
 
 interface Item {
   id: Screen;
@@ -42,6 +42,7 @@ export default function Sidebar({ screen, onAdd }: { screen: Screen; onAdd: () =
     { id: 'overview', href: analyticsUrl(), label: t('nav.analytics'), icon: <IconChart /> },
     { id: 'bills', href: '/bills', label: t('nav.bills'), icon: <IconCalendar /> },
     { id: 'chat', href: '/chat', label: t('nav.chat'), icon: <IconChat /> },
+    { id: 'review', href: '/review', label: t('nav.review'), icon: <IconCheckWeek /> },
     { id: 'report', href: '/report', label: t('nav.report'), icon: <IconFile /> },
   ];
   const settings: Item = { id: 'settings', href: '/settings', label: t('common.settings'), icon: <IconGear /> };

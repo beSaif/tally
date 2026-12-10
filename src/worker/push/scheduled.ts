@@ -290,7 +290,7 @@ async function sendWeekly(run: Run, item: Due): Promise<void> {
   await deliverOnce(run, item, (lang): PushPayload => ({
     kind: 'weekly',
     ...weeklyText(lang, { totalCents: stats.totalCents, currency: settings.currency, count: stats.count, top: stats.top, previousTotalCents, allowanceCents }),
-    url: '/overview?p=week',
+    url: '/review',
     tag: 'weekly',
     lang,
   }));

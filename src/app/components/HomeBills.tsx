@@ -93,7 +93,7 @@ function NextBill({ today }: { today: string }) {
   );
 }
 
-function Suggestion({ s, onKeep }: { s: BillSuggestion; onKeep: (s: BillSuggestion) => void }) {
+export function Suggestion({ s, onKeep }: { s: BillSuggestion; onKeep: (s: BillSuggestion) => void }) {
   const days = s.seen.map((d) => dayShortMonth(d, lang.value)).join(' · ');
   return (
     <section class="bill-card" aria-label={t('bills.looksLike')}>

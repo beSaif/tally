@@ -251,14 +251,14 @@ describe('weekly summary', () => {
     expect(calls[0]?.headers.get('TTL')).toBe('86400');
     expect(calls[0]?.headers.get('Urgency')).toBe('normal');
     expect(await payloadsFor(calls, en)).toEqual([
-      { kind: 'weekly', title: 'Last week: 256.90 CHF', body: 'Groceries led at 41% · 4 entries', url: '/overview?p=week', tag: 'weekly', lang: 'en' },
+      { kind: 'weekly', title: 'Last week: 256.90 CHF', body: 'Groceries led at 41% · 4 entries', url: '/review', tag: 'weekly', lang: 'en' },
     ]);
     expect(await payloadsFor(calls, fr)).toEqual([
       {
         kind: 'weekly',
         title: `Semaine passée${NNBSP}: 256.90 CHF`,
         body: `Groceries en tête avec 41${NNBSP}% · 4 dépenses`,
-        url: '/overview?p=week',
+        url: '/review',
         tag: 'weekly',
         lang: 'fr',
       },
@@ -330,7 +330,7 @@ describe('weekly summary', () => {
         kind: 'weekly',
         title: 'Last week: 256.90 CHF',
         body: 'Groceries led at 41% · 4 entries · This week: 243 CHF to spend',
-        url: '/overview?p=week',
+        url: '/review',
         tag: 'weekly',
         lang: 'en',
       },

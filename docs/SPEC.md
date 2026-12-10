@@ -176,7 +176,7 @@ Rendered with hard edges (`shape-rendering:crispEdges`, nearest-neighbour). File
 
 ## 3. Screens and flows
 
-Routes (History API, SPA fallback served by the Worker): `/login`, `/privacy` (public), `/setup`, `/` (home), `/overview` (analytics), `/report?m=YYYY-MM`, `/settings`.
+Routes (History API, SPA fallback served by the Worker): `/login`, `/privacy` (public), `/setup`, `/` (home), `/overview` (analytics), `/report?m=YYYY-MM`, `/review?w=YYYY-MM-DD`, `/settings`.
 Auth gate: unauthenticated → `/login` (the old `/signup` too). Authenticated but (no Gemini key on this device) or (`settings.setup_complete` false) → `/setup`.
 Everything renders inside `.screen`; on desktop the column is centred (max 520px) with the composer/sheets aligned to it.
 All copy is localised (§4). Strings below are English; FR equivalents live in `i18n/fr.ts`.
@@ -273,6 +273,19 @@ A month that has begun; anything else (missing, malformed, future) shows last mo
 - **By category**: the Analytics bars with shares and deltas, not tappable. **Biggest expenses**: the five largest entries (date, what, category, amount). **Last 6 months**: monthly totals as columns with the average line, the report's month in `--acc`.
 - "Save as PDF" (`.btn.primary`) calls `window.print()` with the document title set to "Tally · September 2026" (the PDF's file name); print styles drop the top line, arrows, actions, the summarize button and toasts. "EXPORT CSV →" for the month.
 - A month with nothing logged: "Nothing logged in August."
+
+### 3.6.2 Weekly review (`/review?w=YYYY-MM-DD`)
+
+A two-minute look back at a finished Monday–Sunday week; without `?w=` (or with a week not over yet) it shows last week. Reached from a card on Home and the Dashboard ("Your week · 28 Sept – 4 Oct", "1 436.25 spent · a 2-minute look back", × skips it), shown while last week has entries and is not reviewed on this device; from the desktop sidebar ("Weekly review"); and from the Monday notification. Pure logic in `src/app/lib/review.ts`; no AI unless asked.
+
+- `.topline` "← Back" / "Your week" · `.lbl` "Weekly review" (" · ✓ Reviewed" once done) · the week 26px/700 between ‹ › (› disabled at last week).
+- Total + currency; with a budget, "Day-to-day 1 196.25 of the 1 212.60 allowance", a `.track` and "16.35 left unspent" (or, `--acc`, "… over the week's allowance"): the allowance is what Home gave the week (`shared/allowance.ts`), and a week across a month end takes from each month's allowance weeks the share of its days. Without a budget, the link to set one. "33 entries · Fixed 240.00 · Day-to-day 1 196.25".
+- With a key on this device: the report's summarize pill (§3.6.1), comparing with "the 4-week average" (cached apart from the month's).
+- **Biggest changes · vs your 4-week average**: the three categories that moved most either way (at least one unit) against their average over the four weeks before (only weeks with any entry count): name, "419.30 this week · avg 36.50", "+382.80 ↑1049%". **Biggest expenses**: the three largest. Side by side on desktop.
+- **To sort**: the week's entries under "Other", and those whose description is usually (twice or more, over half the time) filed under another category; one tap on a category chip (the usual one first, inked) files it (`PATCH /entries/:id`), the row then reads "✓ Filed under Groceries · Change".
+- **Spotted that week**: habits that look like bills (§3.10) seen during the week, with Not a bill / Make it a bill.
+- **This week** (last week only): what this week may spend (Home's figure) and each bill occurrence due in it.
+- **Done · see you next Monday** records the week in `localStorage` (`tally.reviewed`, per account, last 26 weeks) and goes back.
 
 ### 3.7 Entry sheet (edit / delete an existing entry)
 
@@ -562,7 +575,7 @@ Answers stream (Gemini `:streamGenerateContent?alt=sse`, OpenAI and Anthropic `s
 - Disable on this device: `sub.unsubscribe()` + `DELETE /api/push/subscriptions/:id`.
 - Preferences (reminder on/off, time, only-if-empty, budget, weekly, monthly) are **account-wide** settings (`PUT /api/settings`).
 - `sw.ts`: `push` → `event.waitUntil(self.registration.showNotification(payload.title, { body, tag, data:{ url, kind }, icon:'/icons/icon-192.png', badge:'/icons/badge-96.png' (monochrome receipt on transparent), actions, renotify:false, lang }))`; `notificationclick` → if `action === 'skip'` → `fetch('/api/push/skip', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ day }) })` then close; else focus an open client (`clients.matchAll({type:'window', includeUncontrolled:true})`) and `navigate(url)` or `clients.openWindow(url)`. `pushsubscriptionchange` → re-subscribe with the stored key and POST to `/api/push/subscribe`.
-- Deep links: `/?compose=1` focuses the composer; `/overview?p=month` opens the month in Analytics; `/report?m=2026-09` the monthly report; `/overview?p=week`.
+- Deep links: `/?compose=1` focuses the composer; `/overview?p=month` opens the month in Analytics; `/report?m=2026-09` the monthly report; `/review` last week's review.
 
 ### 8.2 Payload (JSON, encrypted end-to-end by Web Push)
 
@@ -586,7 +599,7 @@ Cron `*/15 * * * *`. For every user with ≥1 subscription, group subscriptions 
 | Kind | When (local) | Condition | `period_key` | Content |
 | --- | --- | --- | --- | --- |
 | `reminder` | from `notif_reminder_time` until 59 min after (never early; a window past midnight belongs to the day it opened on) | `notif_reminder` and no `reminder_skips` row for the day and (not `only_if_empty` or no entries that day) | `YYYY-MM-DD@<tz>` | EN "Anything spent today? One sentence is enough." · actions **Log now** (`/?compose=1`), **Skip today** |
-| `weekly` | Monday 09:00–09:59 | `notif_weekly` and ≥1 entry last ISO week | `YYYY-Www@<tz>` of last week | title "Last week: 256.90 CHF" · body "Groceries led at 41% · 12 entries" (or "+8% vs the week before" when previous week > 0), and with a monthly budget " · This week: 82 CHF to spend" (what is left of the new week, whole units; "This week: nothing left to spend" at 0) · url `/overview?p=week` |
+| `weekly` | Monday 09:00–09:59 | `notif_weekly` and ≥1 entry last ISO week | `YYYY-Www@<tz>` of last week | title "Last week: 256.90 CHF" · body "Groceries led at 41% · 12 entries" (or "+8% vs the week before" when previous week > 0), and with a monthly budget " · This week: 82 CHF to spend" (what is left of the new week, whole units; "This week: nothing left to spend" at 0) · url `/review` |
 | `monthly` | 1st, 09:00–09:59 | `notif_monthly` and ≥1 entry last month | `YYYY-MM@<tz>` of last month | title "September: 1 284.60 CHF" · body "64% of your budget · Groceries 412.30 led" (no budget: "Groceries 412.30 led · 38 entries") · url `/report?m=YYYY-MM` of last month |
 | `budget` | immediately after `POST/PATCH /entries` (via `ctx.waitUntil`; once per month the batch touches) | `notif_budget`, a budget is set, the entry's month is the current local month of the device tz (use the first subscription's tz), and total ≥ threshold not yet logged | `YYYY-MM:50`/`:80`/`:100` | 50 → "Halfway through your budget" · 80 → "80% of your budget" · 100 → "Budget reached"; body "1 620.00 of 2 000 CHF · 17 days left" · url `/overview?p=month` · urgency high. Only the **highest** newly-crossed threshold is sent; all crossed thresholds are logged. |
 | `budget` (category) | same moment and conditions, for each category with a `budget_cents` (no overall budget needed) | as above, against that category's month total | `YYYY-MM:cat:<id>:50`/`:80`/`:100` | "Dining: halfway through its budget" · "Dining: 80% of its budget" · "Dining: budget reached"; body as above · tag `budget-<id>` (does not replace the overall alert) · url `/overview?p=month`. |

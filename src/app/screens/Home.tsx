@@ -27,6 +27,7 @@ import EntrySheet from '../components/EntrySheet';
 import Hero from '../components/Hero';
 import HomeBills from '../components/HomeBills';
 import HomePayments, { usePaymentLink } from '../components/HomePayments';
+import ReviewCard from '../components/ReviewCard';
 import { BudgetPrompt, WeekBottles, WeekPending } from '../components/WeekHero';
 
 /** Entries shown on Home; the rest are on /transactions. */
@@ -92,6 +93,7 @@ export default function Home() {
         <BudgetPrompt />
       )}
 
+      <ReviewCard today={today} />
       <HomePayments />
       <HomeBills onKeep={setKeeping} />
 

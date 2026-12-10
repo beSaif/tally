@@ -20,9 +20,11 @@ interface Props {
   comparedWith: string;
   summary: Summary;
   entries: readonly Entry[];
+  /** Keeps another kind of summary (the weekly review's) apart from the month's in the cache. */
+  scope?: string;
 }
 
-const cacheKey = (s: Summary, language: string) => `tally:report-summary:${s.from}:${s.total_cents}:${s.count}:${language}`;
+const cacheKey = (s: Summary, language: string, scope: string) => `tally:report-summary:${scope}${s.from}:${s.total_cents}:${s.count}:${language}`;
 
 function readCache(key: string): string | null {
   try {
@@ -40,9 +42,9 @@ function writeCache(key: string, text: string): void {
   }
 }
 
-export default function ReportSummary({ title, comparedWith, summary, entries }: Props) {
+export default function ReportSummary({ title, comparedWith, summary, entries, scope = '' }: Props) {
   const language = lang.value;
-  const key = cacheKey(summary, language);
+  const key = cacheKey(summary, language, scope);
   const [state, setState] = useState<State>(() => {
     const cached = readCache(key);
     return cached ? { kind: 'done', text: cached } : { kind: 'idle' };

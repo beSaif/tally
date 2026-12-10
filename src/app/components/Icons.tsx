@@ -236,6 +236,16 @@ export function IconFile() {
   );
 }
 
+export function IconCheckWeek() {
+  return (
+    <Line width={1.6}>
+      <rect x="4" y="5" width="16" height="15" rx="2.5" />
+      <path d="M4 9.5h16M8.5 3v4M15.5 3v4" />
+      <path d="m9 14.5 2 2 4-4" />
+    </Line>
+  );
+}
+
 export function IconSidebar() {
   return (
     <Line width={1.6}>

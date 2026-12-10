@@ -1,5 +1,5 @@
 /*
- * Transactions as a review tool (components/Review.tsx): the search line and filters, picking
+ * Transactions as a review tool (components/TransactionsReview.tsx): the search line and filters, picking
  * entries and the bar that acts on them, on the phone (Ledger) and in the desktop shell. Also the
  * print rules that keep the shell out of a saved report.
  */

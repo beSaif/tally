@@ -1,7 +1,7 @@
 /**
  * The review tools Transactions shares between desktop and phone: the search line and filters (kept
  * in the URL), the filter sheet, the matches grouped by month, picking entries and the bar that
- * acts on them. lib/review holds the search and the bulk changes.
+ * acts on them. lib/search holds the search and the bulk changes.
  */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -12,7 +12,7 @@ import { lang, t, type TKey } from '../i18n';
 import { api } from '../lib/api';
 import { amountInputValue, dayShortMonth, monthKeyOf, monthLongYear, sumCents, todayLocal } from '../lib/format';
 import { months } from '../lib/ledger';
-import { bulkDelete, bulkUpdate, clearSearch, refreshSearch, runSearch, search, searchKey } from '../lib/review';
+import { bulkDelete, bulkUpdate, clearSearch, refreshSearch, runSearch, search, searchKey } from '../lib/search';
 import { categories } from '../lib/store';
 import { showToast } from '../lib/toast';
 import { route, setQuery } from '../router';
