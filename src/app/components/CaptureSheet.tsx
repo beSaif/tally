@@ -187,7 +187,8 @@ function Single({ state }: { state: ResultState }) {
   const draft = state.drafts[0] as Draft;
   const editing = state.editing.length > 0;
   const [offered, setOffered] = useState(() => !fixedNudgeAsked.value);
-  const nudging = offered && nudgeApplies(draft);
+  // Once counted as fixed it stays in view (with its Undo), even if an edit no longer looks like rent.
+  const nudging = offered && (draft.fixed === true || nudgeApplies(draft));
   return (
     <>
       <VoiceHead input={state.input} />

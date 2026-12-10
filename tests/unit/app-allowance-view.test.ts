@@ -153,9 +153,11 @@ describe('looksLikeFixedCost', () => {
     expect(looksLikeFixedCost({ amountCents: 27_000, description: 'Laptop repair' }, null)).toBe(false);
   });
   it('asks about rent whatever its size, in English, French and German', () => {
-    for (const description of ['Rent', 'October rent', 'Loyer octobre', 'Miete']) expect(looksLikeFixedCost({ amountCents: 5_000, description }, 90_000), description).toBe(true);
+    for (const description of ['Rent', 'October rent', 'Loyer octobre', 'Miete', 'Kaltmiete Oktober']) expect(looksLikeFixedCost({ amountCents: 5_000, description }, 90_000), description).toBe(true);
     expect(looksLikeFixedCost({ amountCents: 5_000, description: 'Room', note: 'rent share' }, null)).toBe(true);
     expect(looksLikeFixedCost({ amountCents: 5_000, description: 'Parent gift' }, 90_000)).toBe(false);
+    expect(looksLikeFixedCost({ amountCents: 5_000, description: 'Rental car' }, 90_000)).toBe(false);
+    expect(looksLikeFixedCost({ amountCents: 5_000, description: 'Mietwagen' }, 90_000)).toBe(false);
     expect(looksLikeFixedCost({ amountCents: 0, description: 'Rent' }, 90_000)).toBe(false);
   });
 });

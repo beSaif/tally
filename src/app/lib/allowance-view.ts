@@ -40,8 +40,8 @@ export function allowanceInput(s: AllowanceSources): AllowanceInput | null {
 
 /** Of the monthly budget, the share from which one entry looks like a fixed cost (rent, a deposit). */
 export const FIXED_SHARE = 0.3;
-/** Rent, in the languages people write it in. */
-const RENT = /\b(rent|loyer|miete)\b/i;
+/** Rent, in the languages people write it in (German compounds too: Kaltmiete, Warmmiete). */
+const RENT = /\b(rent|loyer)\b|miete\b/i;
 
 /**
  * An entry worth asking about: is it rent or another fixed cost? It is at least 30% of the monthly
