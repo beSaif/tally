@@ -108,7 +108,15 @@ export default function Home() {
         <div class="empty">
           <p>
             {t('home.loadFailed')}{' '}
-            <button type="button" class="link" onClick={() => void loadCurrentMonth()}>
+            <button
+              type="button"
+              class="link"
+              onClick={() => {
+                // The bills too: offline they did not come in either, and the week needs them.
+                void loadCurrentMonth();
+                void syncBills();
+              }}
+            >
               {t('common.tryAgain')}
             </button>
           </p>
