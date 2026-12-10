@@ -10,18 +10,20 @@ test('home: the month against its budget, its weeks as spent against their share
   await prepare(page, { withKey: true });
   await designAccount(page);
   await page.goto('/');
-  // The month first, as it always was.
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
-  await expect(page.locator('.hero .meta-row')).toHaveText(/64% of 2\s000\s*26 days left/);
+  // What is left this week leads (the weeks below say how); the month is the line under it.
+  await expect(page.locator('.hero h1')).toHaveText('Left this week');
+  await expect(page.locator('.hero .hero-num')).toHaveText('168.88');
+  await expect(page.locator('.hero .hero-sub')).toHaveText('≈ 24 a day · 7 days to go');
+  await expect(page.locator('.hero .meta-row')).toHaveText(/1\s284\.60 of 2\s000 spent this month\s*26 days left/);
   // The bar: the bills (fixed, grey) first, then day-to-day spending, with a key under it.
-  await expect(page.locator('.hero .track-key')).toHaveText(/Fixed 240\.00\s*Day-to-day 1\s044\.60/);
+  await expect(page.locator('.hero .track-key')).toHaveText(/Fixed 240\.00\s*Day-to-day 1\s044\.60\s*Pace today/);
   await expect(page.locator('.hero .fill.fixed')).toHaveAttribute('style', /width: 12%/);
   await expect(page.locator('.hero .fill:not(.fixed)')).toHaveAttribute('style', /width: 52\.23%/);
   // Monday 5 October: 2 000 less the 1 262.20 spent before today is 737.80 over 27 days, 7 of them
   // this week (191.28, 22.40 spent); the weeks ahead hold their share. 1–4 Oct spent 1 022 of its
   // 227, so every share after it is under half of an even week's (1 760 × 7/31 = 397.42).
   // Past and current weeks read spent / share; weeks ahead, their share.
-  await expect(page.locator('.bottles-head')).toHaveText(/This month, week by week\s*168 left this week/);
+  await expect(page.locator('.bottles-head')).toHaveText('This month, week by week');
   await expect(page.locator('.bottle .b-days')).toHaveText(['1–4', '5–11', '12–18', '19–25', '26–31']);
   await expect(page.locator('.bottle .b-amt')).toHaveText(['1 022', '22', '191', '191', '163']);
   await expect(page.locator('.bottle .b-of')).toHaveText(['/227', '/191']);
@@ -82,7 +84,7 @@ test('home: the month against its budget, its weeks as spent against their share
   await page.getByRole('button', { name: '← Back' }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator('.bottle.current .b-amt')).toHaveText('35');
-  await expect(page.locator('.bottles-head')).toContainText('156 left this week');
+  await expect(page.locator('.hero .hero-num')).toHaveText('156.38');
 });
 
 test('home: empty month without a budget, and the way to set one; ?compose=1 focuses the composer', async ({ page }) => {
@@ -105,7 +107,7 @@ test('home: empty month without a budget, and the way to set one; ?compose=1 foc
   await expect(page.getByLabel('Budget')).toHaveValue('3 100.00');
   await page.getByRole('button', { name: '← Back' }).click();
   // 3 100 over the 27 days left, 7 of them this week.
-  await expect(page.locator('.bottles-head')).toContainText('803 left this week');
+  await expect(page.locator('.hero .hero-num')).toHaveText('803.70');
 });
 
 test('home: a week overspent shows the overspend inside its column and lowers the ones ahead; a one-off marked fixed leaves its week; a month over budget says so', async ({ page }) => {
@@ -117,7 +119,9 @@ test('home: a week overspent shows the overspend inside its column and lowers th
   ]);
   await page.goto('/');
   // 300 left over 27 days: 77.77 for this week, and 200 spent; 100 left for the 20 days after it.
-  await expect(page.locator('.bottles-head .wk-over')).toHaveText('123 over this week');
+  await expect(page.locator('.hero h1')).toHaveText('Over this week');
+  await expect(page.locator('.hero .hero-num')).toHaveText('122.23');
+  await expect(page.locator('.plan-card')).toContainText('Over by 123 this week.');
   await expect(page.locator('.bottle.current')).toHaveClass(/over/);
   await expect(page.locator('.bottle .b-amt')).toHaveText(['700', '200', '35', '35', '30']);
   await expect(page.locator('.bottle .b-of')).toHaveText(['/129', '/77']);
@@ -175,7 +179,7 @@ test('ledger: an entry saved into last month leaves this month alone and shows u
 
   // Home's total is unchanged.
   await page.goto('/');
-  await expect(page.locator('.hero-num')).toHaveText('0.00');
+  await expect(page.locator('.hero .hero-num')).toHaveText('0.00');
   await expect(empty).toBeVisible();
 });
 
@@ -389,7 +393,7 @@ test('install: Settings uses the captured prompt; the first log offers it once',
   await prepare(page, { withKey: true });
   await designAccount(page);
   await page.goto('/');
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
+  await expect(page.locator('.hero .meta-row')).toContainText('1 284.60 of 2 000 spent this month');
   // What Chromium fires when the app is installable (it does not, headless).
   await page.evaluate(() => {
     const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {

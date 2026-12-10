@@ -15,7 +15,7 @@ async function dashboard(page: Page): Promise<void> {
   await prepare(page, { withKey: true });
   await designAccount(page);
   await page.goto('/');
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
+  await expect(page.locator('.hero .meta-row')).toContainText('1 284.60 of 2 000 spent this month');
 }
 
 test('dashboard: sidebar, hero, chart and cards', async ({ page }) => {
@@ -31,8 +31,8 @@ test('dashboard: sidebar, hero, chart and cards', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Latest', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Coming up' })).toBeVisible();
   await expect(page.locator('.entries li', { hasText: 'TPG ticket' }).first()).toBeVisible();
-  // The week's allowance leads the hero card; "This month" keeps only the latest entries.
-  await expect(page.locator('.dash-week .hero .hero-num')).toHaveText('1 284.60');
+  // What is left this week leads the hero card; "This month" keeps only the latest entries.
+  await expect(page.locator('.dash-week .hero .hero-num')).toHaveText('168.88');
   await expect(page.locator('.dash-week .bottle')).toHaveCount(5);
   await expect(page.locator('.dash-week .bottle.current .b-amt')).toHaveText('22');
   await expect(page.locator('.dash-week .bottle.current .b-of')).toHaveText('/191');
@@ -124,7 +124,7 @@ test('sidebar is a rail at 1100px; collapse persists at 1440', async ({ page }) 
   await side.getByRole('button', { name: 'Collapse sidebar' }).click();
   await expect.poll(async () => (await side.boundingBox())!.width).toBeLessThan(80);
   await page.reload();
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
+  await expect(page.locator('.hero .meta-row')).toContainText('1 284.60 of 2 000 spent this month');
   expect((await side.boundingBox())!.width).toBeLessThan(80);
   await expect(side.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
 });

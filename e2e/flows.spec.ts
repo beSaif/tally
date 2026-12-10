@@ -73,7 +73,7 @@ test('sign in, log, edit, delete, overview, export, ask, notifications, log out 
   // ---- home, empty
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByText('Nothing logged yet. Type a line or tap the mic.')).toBeVisible();
-  await expect(page.locator('.hero .hero-num')).toHaveText('0.00');
+  await expect(page.locator('.hero .meta-row')).toContainText('0 of 2 000 spent this month');
   await expect(page.locator('.bottles')).toBeVisible();
   const me = (await (await page.request.get('/api/auth/me')).json()) as { settings: Settings; categories: Array<{ name: string }> };
   expect(me.settings).toMatchObject({ currency: 'CHF', budget_cents: 200_000, setup_complete: true });
@@ -91,7 +91,7 @@ test('sign in, log, edit, delete, overview, export, ask, notifications, log out 
   await expect(row(page, 'Coffee')).toHaveClass(/fresh/);
   await expect(row(page, 'Coffee')).toContainText('Dining');
   await expect(row(page, 'Coffee')).toContainText('4.50');
-  await expect(page.locator('.hero .hero-num')).toHaveText('4.50');
+  await expect(page.locator('.hero .meta-row')).toContainText('4.50 of 2 000 spent this month');
   await expect(page.locator('.daygrp').first()).toContainText('Today');
 
   // ---- batch: three entries, one unchecked
@@ -105,7 +105,7 @@ test('sign in, log, edit, delete, overview, export, ask, notifications, log out 
   await expect(sheet).toBeHidden();
   await expect(row(page, 'Coop')).toContainText('23.40');
   await expect(row(page, 'Train → Lausanne')).toContainText('Transport');
-  await expect(page.locator('.hero .hero-num')).toHaveText('50.70');
+  await expect(page.locator('.hero .meta-row')).toContainText('50.70 of 2 000 spent this month');
   const batch = await listEntries(page, '2026-10-01', '2026-10-31');
   expect(batch.map((e) => e.description).sort()).toEqual(['Coffee', 'Coop', 'Train → Lausanne']);
   expect(batch.find((e) => e.description === 'Coop')).toMatchObject({ source: 'text', category_name: 'Groceries', occurred_at: '2026-10-05T20:14' });
@@ -120,7 +120,7 @@ test('sign in, log, edit, delete, overview, export, ask, notifications, log out 
   await expect(editSheet).toBeHidden();
   await expect(row(page, 'Coop')).toContainText('25.00');
   await expect(row(page, 'Coop')).toContainText('Home');
-  await expect(page.locator('.hero .hero-num')).toHaveText('52.30');
+  await expect(page.locator('.hero .meta-row')).toContainText('52.30 of 2 000 spent this month');
 
   // ---- delete one, then undo
   await row(page, 'Train → Lausanne').click();
@@ -128,12 +128,12 @@ test('sign in, log, edit, delete, overview, export, ask, notifications, log out 
   await expect(editSheet.getByText('Delete this entry?')).toBeVisible();
   await editSheet.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(row(page, 'Train → Lausanne')).toHaveCount(0);
-  await expect(page.locator('.hero .hero-num')).toHaveText('29.50');
+  await expect(page.locator('.hero .meta-row')).toContainText('29.50 of 2 000 spent this month');
   const toast = page.locator('.toast');
   await expect(toast).toContainText('Entry deleted');
   await toast.getByRole('button', { name: 'Undo' }).click();
   await expect(row(page, 'Train → Lausanne')).toContainText('22.80');
-  await expect(page.locator('.hero .hero-num')).toHaveText('52.30');
+  await expect(page.locator('.hero .meta-row')).toContainText('52.30 of 2 000 spent this month');
   const afterUndo = await listEntries(page, '2026-10-01', '2026-10-31');
   expect(afterUndo).toHaveLength(3);
   expect(afterUndo.find((e) => e.description === 'Train → Lausanne')).toMatchObject({ amount_cents: 2280, note: '½ fare', category_name: 'Transport' });
@@ -224,7 +224,7 @@ test('sign in, log, edit, delete, overview, export, ask, notifications, log out 
   await page.getByRole('link', { name: 'Continue with Google' }).click();
   await expect(page).toHaveURL(/\/$/);
   expect(((await (await page.request.get('/api/auth/me')).json()) as { user: { email: string } }).user.email).toBe(email);
-  await expect(page.locator('.hero .hero-num')).toHaveText('52.30');
+  await expect(page.locator('.hero .meta-row')).toContainText('52.30 of 2 000 spent this month');
   await expect(row(page, 'Coop')).toContainText('25.00');
   await expect(row(page, 'Train → Lausanne')).toBeVisible();
   await expect(row(page, 'Coffee')).toBeVisible();
