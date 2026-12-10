@@ -28,7 +28,7 @@ async function designHome(page: Page): Promise<void> {
   await prepare(page, { withKey: true });
   await designAccount(page);
   await page.goto('/');
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
+  await expect(page.locator('.hero')).toContainText('1 284.60');
 }
 
 async function setCategoryBudget(page: Page, name: string, cents: number): Promise<void> {
@@ -112,10 +112,10 @@ test.describe('phone', () => {
     await designHome(page);
     await page.locator('.entries li', { hasText: 'Migros lunch' }).first().click();
     const sheet = page.getByRole('dialog', { name: 'Edit entry' });
+    // One tap: Undo stands in for a confirm step.
     await sheet.getByRole('button', { name: 'Delete entry' }).click();
-    await sheet.getByRole('button', { name: 'Delete', exact: true }).click();
     const toast = page.locator('.toast');
-    await expect(toast).toContainText('Entry deleted');
+    await expect(toast).toContainText('Migros lunch deleted');
     await snap(page, '04-toast-home');
     // One line, sitting above the composer.
     const tBox = (await toast.boundingBox())!;

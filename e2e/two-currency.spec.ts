@@ -123,7 +123,7 @@ test('bills in EUR and CHF: totals in CHF, every bill by monthly cost, found kep
   const spotify = (await billsOf(page)).find((b) => b.description === 'Spotify');
   expect(spotify).toMatchObject({ amount_cents: 1_099, currency: 'EUR', cadence: 'monthly', next_due: '2026-10-26', mode: 'ask', category_name: 'Loisirs' });
   // The toast opens it, to adjust.
-  await page.getByRole('status').getByRole('button', { name: 'Modifier' }).click();
+  await page.getByRole('status').getByRole('button', { name: 'Modifier', exact: true }).click();
   await expect(page.locator('.bill-title')).toHaveText('Spotify');
 });
 
@@ -140,7 +140,7 @@ test('the currency can be changed on a bill and on an entry; dates name their mo
   await snap(page, '04-bill-yearly');
 
   // A bill saved in CHF that is paid in EUR: the chip next to the amount fixes it.
-  await page.getByRole('button', { name: 'Modifier' }).click();
+  await page.getByRole('button', { name: 'Modifier', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Modifier la facture' });
   const chip = sheet.getByLabel('Devise');
   await expect(chip).toHaveValue('EUR');
@@ -151,7 +151,7 @@ test('the currency can be changed on a bill and on an entry; dates name their mo
   await page.keyboard.press('Escape');
 
   await page.goto(`/bills?id=${bills.swisscom!.id}`);
-  await page.getByRole('button', { name: 'Modifier' }).click();
+  await page.getByRole('button', { name: 'Modifier', exact: true }).click();
   await sheet.getByLabel('Devise').selectOption('EUR');
   await sheet.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(sheet).toBeHidden();
@@ -188,7 +188,7 @@ test('the currency can be changed on a bill and on an entry; dates name their mo
   await expect(capture.locator('.kv')).toContainText(/Quand\s*dim\. 20 sept\., 12:00/);
   await snap(page, '07-backdated-confirm');
   // The AI guessed CHF: Modifier, then the chip.
-  await capture.getByRole('button', { name: 'Modifier' }).click();
+  await capture.getByRole('button', { name: 'Modifier', exact: true }).click();
   await capture.getByLabel('Devise').selectOption('EUR');
   await snap(page, '13-capture-edit-currency');
   await shot(page, 'fx-capture-currency');

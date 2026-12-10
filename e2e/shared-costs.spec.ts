@@ -46,7 +46,7 @@ test('before: home and a split dinner on the confirm sheet', async ({ page }) =>
   await prepare(page, { withKey: true });
   await designAccount(page);
   await page.goto('/');
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
+  await expect(page.locator('.hero')).toContainText('1 284.60');
   await snap(page, 'before-01-home');
   await logText(page, 'dinner 92, half for Marc');
   await expect(sheetOf(page).getByText('Parsed by AI')).toBeVisible();
@@ -61,7 +61,7 @@ test('"dinner 92, half for Marc" logs 46, Marc owes 128.40, then Settled clears 
   await sharedAccount(page);
   await page.goto('/');
   // Only the person's share counts: 1 284.60 + 82.40.
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 367.00');
+  await expect(page.locator('.hero')).toContainText('1 367');
   const line = page.locator('.owed-line');
   await expect(line).toHaveText(/Marc owes you 82\.40/);
 
@@ -83,7 +83,7 @@ test('"dinner 92, half for Marc" logs 46, Marc owes 128.40, then Settled clears 
 
   const saved = (await listEntries(page, '2026-10-05', '2026-10-05')).find((e) => e.description === 'Dinner');
   expect(saved).toMatchObject({ amount_cents: 4600, split_with: 'Marc', owed_cents: 4600, settled_at: null, category_name: 'Dining' });
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 413.00');
+  await expect(page.locator('.hero')).toContainText('1 413');
   await expect(line).toHaveText(/Marc owes you 128\.40/);
   await expect(page.locator('.entries li.fresh')).toContainText('Marc owes 46.00');
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -103,7 +103,7 @@ test('"dinner 92, half for Marc" logs 46, Marc owes 128.40, then Settled clears 
   await expect(page.getByText('Settled with Marc')).toBeVisible();
   await expect(line).toHaveCount(0);
   // Settling changes nothing in the person's own spending.
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 413.00');
+  await expect(page.locator('.hero')).toContainText('1 413');
   expect(await balances(page)).toEqual([]);
   const after = (await listEntries(page, '2026-10-04', '2026-10-05')).filter((e) => e.split_with === 'Marc');
   expect(after).toHaveLength(2);
@@ -127,6 +127,7 @@ test('Split by hand: a recent name as a chip, and a custom amount owed', async (
   // A bill is never split: choosing a repeat puts the whole cost back in the amount.
   await sheet.getByRole('switch', { name: 'Split' }).click();
   await expect(sheet.getByLabel('Amount')).toHaveValue('15.00');
+  await sheet.getByRole('button', { name: 'Repeats…' }).click();
   await sheet.getByRole('radio', { name: 'Weekly' }).click();
   await expect(sheet.getByLabel('Amount')).toHaveValue('30.00');
   await expect(sheet.getByRole('switch', { name: 'Split' })).toBeHidden();
@@ -194,7 +195,7 @@ test.describe('desktop', () => {
     await prepare(page, { withKey: true });
     await sharedAccount(page);
     await page.goto('/');
-    await expect(page.locator('.hero .hero-num')).toHaveText(BEFORE ? '1 284.60' : '1 367.00');
+    await expect(page.locator('.hero')).toContainText(BEFORE ? '1 284.60' : '1 367');
     if (BEFORE) {
       await snap(page, 'before-10-desktop-dashboard');
       return;

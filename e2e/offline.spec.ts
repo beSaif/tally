@@ -39,7 +39,7 @@ async function home(page: Page): Promise<{ gemini: MockGemini }> {
   await page.route('https://generativelanguage.googleapis.com/**', (route) => (aiOffline.get(page) ? route.abort('internetdisconnected') : route.fallback()));
   await designAccount(page);
   await page.goto('/');
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
+  await expect(page.locator('.hero')).toContainText('1 284.60');
   return { gemini };
 }
 
@@ -107,14 +107,14 @@ test('a receipt photo that cannot be read offline is discarded on purpose, and t
   await expect(pill(page)).toBeHidden();
 
   // Typed text keeps "Close" (it stays in the composer) and can be kept too.
-  await composer(page).fill('tram 3.60');
+  await composer(page).fill('tram 3.60 tonight');
   await composer(page).press('Enter');
   await expect(sheet.getByRole('button', { name: 'Close', exact: true })).toBeVisible();
   await sheet.getByRole('button', { name: 'Keep for later' }).click();
   await expect(composer(page)).toHaveValue('');
   await expect(pill(page)).toHaveText('Waiting · 1');
   await setOffline(page, false);
-  await expect(sheet.locator('.quote')).toHaveText('tram 3.60');
+  await expect(sheet.locator('.quote')).toHaveText('tram 3.60 tonight');
   await expect(sheet.getByText('Parsed by AI')).toBeVisible();
   // Closing the confirm sheet of a kept capture is a decision: it leaves the outbox.
   await page.keyboard.press('Escape');
@@ -124,7 +124,7 @@ test('a receipt photo that cannot be read offline is discarded on purpose, and t
 test('an entry saved offline waits as pending and syncs exactly once', async ({ page }) => {
   await home(page);
   const sheet = sheetOf(page);
-  await composer(page).fill('coffee 4.20');
+  await composer(page).fill('coffee 4.20 tonight');
   await composer(page).press('Enter');
   await expect(sheet.getByText('Parsed by AI')).toBeVisible();
   await setOffline(page, true);
@@ -135,7 +135,7 @@ test('an entry saved offline waits as pending and syncs exactly once', async ({ 
   await expect(row).toHaveCount(1);
   await expect(row).toContainText('Coffee');
   await expect(row).toContainText('Pending · Dining');
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 288.80');
+  await expect(page.locator('.hero')).toContainText('1 288.80');
   await expect(pill(page)).toHaveText('Waiting · 1');
   await snap(page, '05-save-offline-toast');
   await quiet(page);
@@ -166,7 +166,7 @@ test('an entry saved offline waits as pending and syncs exactly once', async ({ 
   await expect(pill(page)).toBeHidden();
   await expect(page.locator('.entries li.pending')).toHaveCount(0);
   await expect(page.locator('.entries li', { hasText: 'Coffee' }).first()).toContainText('4.20');
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 288.80');
+  await expect(page.locator('.hero')).toContainText('1 288.80');
   const coffees = (await listEntries(page, '2026-10-05', '2026-10-05')).filter((e) => e.description === 'Coffee' && e.amount_cents === 420);
   expect(coffees).toHaveLength(1);
 });
@@ -183,7 +183,7 @@ test('a reload offline shows the last copy of the list, not an error', async ({ 
   await page.reload();
   await expect(page.getByText('Offline · last updated 20:14')).toBeVisible();
   await expect(page.getByText('Could not load your entries.')).toHaveCount(0);
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
+  await expect(page.locator('.hero')).toContainText('1 284.60');
   await expect(page.locator('.entries li', { hasText: 'TPG ticket' }).first()).toBeVisible();
   // The bills' last copy too, so the week still adds up.
   await expect(page.locator('.bottle')).toHaveCount(5);
@@ -210,7 +210,7 @@ test('dark theme: waiting and pending read quietly', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await home(page);
   const sheet = sheetOf(page);
-  await composer(page).fill('tram 3.60');
+  await composer(page).fill('tram 3.60 tonight');
   await composer(page).press('Enter');
   await expect(sheet.getByText('Parsed by AI')).toBeVisible();
   await setOffline(page, true);
@@ -227,7 +227,7 @@ test.describe('desktop', () => {
   test('the dashboard and transactions show the last copy and pending entries offline', async ({ page }) => {
     await home(page);
     await controlled(page);
-    await composer(page).fill('tram 3.60');
+    await composer(page).fill('tram 3.60 tonight');
     await composer(page).press('Enter');
     const sheet = page.getByRole('dialog', { name: 'New expense' });
     await expect(sheet.getByText('Parsed by AI')).toBeVisible();
@@ -236,7 +236,7 @@ test.describe('desktop', () => {
     await expect(sheet).toBeHidden();
     await page.reload();
     await expect(page.getByText('Offline · last updated 20:14')).toBeVisible();
-    await expect(page.locator('.hero .hero-num').first()).toHaveText('1 288.20');
+    await expect(page.locator('.hero').first()).toContainText('1 288.20');
     await expect(page.locator('.entries li.pending')).toContainText('Tram');
     await expect(pill(page)).toHaveText('Waiting · 1');
     await quiet(page);

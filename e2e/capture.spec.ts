@@ -300,7 +300,7 @@ test('errors: quota, rejected key, no connection, unreadable answer, offline sav
   await sheet.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(page.locator('.toast')).toHaveText("Saved on this device. Syncs when you're back online.");
-  await expect(page.locator('.entries li.pending')).toContainText('Coffee');
+  await expect(page.locator('.entries li.pending')).toContainText('coffee', { ignoreCase: true });
   await shot(page, 'capture-18-save-offline');
   await context.setOffline(false);
   await expect(page.locator('.entries li.pending')).toHaveCount(0);

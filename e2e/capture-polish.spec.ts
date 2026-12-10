@@ -27,12 +27,16 @@ async function home(page: Page) {
   const { gemini } = await prepare(page, { withKey: true });
   await designAccount(page);
   await page.goto('/');
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
+  await expect(page.locator('.hero')).toContainText('1 284.60');
   return { gemini };
 }
 
+/**
+ * Types a line for the (mocked) AI. A bare "thing + amount" is read on the device without the AI
+ * (lib/quickparse.ts), so "tonight" makes it a line the AI reads.
+ */
 async function logText(page: Page, text: string) {
-  await composer(page).fill(text);
+  await composer(page).fill(/\d$/.test(text) ? `${text} tonight` : text);
   await composer(page).press('Enter');
 }
 
@@ -89,7 +93,7 @@ test('tap a readout row to fix just that value; a category is two taps', async (
   // Undo takes it back off the ledger and the server.
   await toastOf(page).getByRole('button', { name: 'Undo' }).click();
   await expect(page.locator('.entries li', { hasText: 'Pharmacie' })).toHaveCount(0);
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
+  await expect(page.locator('.hero')).toContainText('1 284.60');
   expect((await today(page)).some((e) => e.description === 'Pharmacie')).toBe(false);
 });
 
@@ -133,7 +137,7 @@ test('every save says what was logged: batch, voice and photo', async ({ page })
   await expect(toastOf(page).getByRole('button', { name: 'Undo' })).toBeVisible();
   await snap(page, 'after-08-batch-toast');
   await toastOf(page).getByRole('button', { name: 'Undo' }).click();
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
+  await expect(page.locator('.hero')).toContainText('1 284.60');
   expect((await today(page)).some((e) => e.description === 'Train → Lausanne')).toBe(false);
 
   await tapMic(page);

@@ -182,7 +182,9 @@ export function chooseParse(req: GeminiRequest): RawParse {
   if (lower.includes('coop') || (lower.includes('groceries') && lower.includes('coffee'))) return fixtures.batch(now);
   if (lower.includes('dinner') && lower.includes('pâquis')) return fixtures.single(now, text);
   if (!/\d/.test(text)) return fixtures.empty(text);
-  return fixtures.simple(now, text);
+  // Specs add "tonight" to a bare "thing + amount" so it reaches the AI instead of being read on the
+  // device (lib/quickparse.ts); it is not part of what was bought.
+  return fixtures.simple(now, text.replace(/\s+tonight$/i, ''));
 }
 
 const candidate = (text: string) => ({

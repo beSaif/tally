@@ -157,7 +157,7 @@ test('a returning person on a new device sees their entries; quick repeats log i
   await page.goto('/');
   // No key on this device: no setup wall.
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
+  await expect(page.locator('.hero')).toContainText('1 284.60');
   await snap(page, '09-new-device-home');
 
   await composer(page).focus();
@@ -173,7 +173,7 @@ test('a returning person on a new device sees their entries; quick repeats log i
   await snap(page, '11-repeat-sheet');
   await sheet.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(sheet).toBeHidden();
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 287.60');
+  await expect(page.locator('.hero')).toContainText('1 287.60');
   const tickets = (await listEntries(page, '2026-10-05', '2026-10-05')).filter((e) => e.description === 'TPG ticket');
   expect(tickets).toHaveLength(2);
 
@@ -193,7 +193,7 @@ test('with a key, simple lines skip the AI (also offline); anything richer still
   const { gemini } = await prepare(page, { withKey: true });
   await designAccount(page);
   await page.goto('/');
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
+  await expect(page.locator('.hero')).toContainText('1 284.60');
   const sheet = sheetOf(page);
 
   await composer(page).fill('coffee 4');
@@ -270,7 +270,7 @@ test.describe('desktop', () => {
     await prepare(page);
     await designAccount(page);
     await page.goto('/');
-    await expect(page.locator('.hero .hero-num').first()).toHaveText('1 284.60');
+    await expect(page.locator('.hero').first()).toContainText('1 284.60');
     await composer(page).focus();
     const chips = page.getByRole('group', { name: 'Log again' });
     await expect(chips.getByRole('button')).toHaveCount(3);

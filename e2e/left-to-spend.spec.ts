@@ -60,7 +60,10 @@ async function marc(page: Page, extra: NewEntry[] = [], entries: NewEntry[] = OC
 const composer = (page: Page) => page.getByLabel('Describe an expense');
 const sheetOf = (page: Page) => page.getByRole('dialog', { name: 'New expense' });
 
-/** Types a line; the model reads it as one euro expense, now. */
+/**
+ * Types a line; the model reads it as one euro expense, now. "tonight" makes it more than "thing +
+ * amount", so it goes to the (mocked) AI instead of being read on the device (lib/quickparse.ts).
+ */
 async function logText(page: Page, gemini: MockGemini, text: string, parsed: { amount: number; description: string; category: string }): Promise<void> {
   gemini.answerNext(
     JSON.stringify({
@@ -69,7 +72,7 @@ async function logText(page: Page, gemini: MockGemini, text: string, parsed: { a
       reply: null,
     }),
   );
-  await composer(page).fill(text);
+  await composer(page).fill(`${text} tonight`);
   await composer(page).press('Enter');
   await expect(sheetOf(page).getByText('Parsed by AI')).toBeVisible();
 }
