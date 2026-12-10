@@ -16,6 +16,8 @@ const SNOOZE_KEY = 'tally.bills.snoozed';
 
 export const bills = signal<Bill[]>([]);
 export const billsLoaded = signal(false);
+/** The last sync failed before any list came in (offline): the allowance cannot be worked out for now. */
+export const billsStalled = signal(false);
 export const suggestions = signal<BillSuggestion[]>([]);
 /** "Not yet": bill id → the local day it was put off. The card is back the next day. */
 export const snoozed = signal<Readonly<Record<string, string>>>(readSnoozed());
@@ -41,6 +43,7 @@ effect(() => {
   bills.value = [];
   suggestions.value = [];
   billsLoaded.value = false;
+  billsStalled.value = false;
 });
 
 const byDue = (list: readonly Bill[]): Bill[] =>
@@ -58,9 +61,11 @@ export async function syncBills(): Promise<void> {
     if (gen !== generation) return;
     bills.value = byDue(res.bills);
     billsLoaded.value = true;
+    billsStalled.value = false;
     if (res.logged.length > 0) addEntries(res.logged, { fresh: false });
   } catch {
     /* offline or a hiccup: keep what is shown, the next sync catches up */
+    if (gen === generation && !billsLoaded.value) billsStalled.value = true;
   }
 }
 
