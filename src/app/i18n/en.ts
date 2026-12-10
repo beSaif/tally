@@ -128,6 +128,8 @@ export const en = {
   'plan.over': 'Over by {amount} this week.',
   'plan.nextWeeks': 'Next weeks: {amount} a week (not {usual}) to finish the month on budget.',
   'plan.nextWeek': 'Next week: {amount} (not {usual}) to finish the month on budget.',
+  'plan.nextWeeksSame': 'Next weeks: {amount} a week to finish the month on budget.',
+  'plan.nextWeekSame': 'Next week: {amount} to finish the month on budget.',
   'plan.perDay': 'About {amount} a day.',
   'plan.last': 'It is the month’s last week, so the month ends over budget.',
   'plan.spent': 'Nothing is left for the rest of the month: the budget is spent.',

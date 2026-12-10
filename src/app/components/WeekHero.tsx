@@ -86,10 +86,14 @@ export function planLines(a: Allowance): { over: string; next: string; perDay: s
   const over = t('plan.over', { amount: formatBudget(wholeUp(plan.overCents)) });
   if (plan.kind === 'last') return { over, next: t('plan.last'), perDay: null };
   if (plan.kind === 'spent') return { over, next: t('plan.spent'), perDay: null };
-  const vars = { amount: formatBudget(wholeDown(plan.perWeekCents)), usual: formatBudget(wholeDown(plan.usualPerWeekCents)) };
+  const amount = wholeDown(plan.perWeekCents);
+  const usual = wholeDown(plan.usualPerWeekCents);
+  const vars = { amount: formatBudget(amount), usual: formatBudget(usual) };
+  // A small overspend can round to the same whole figure: then no "(not 81)" beside 81.
+  const same = amount === usual;
   return {
     over,
-    next: plan.weeks === 1 ? t('plan.nextWeek', vars) : t('plan.nextWeeks', vars),
+    next: plan.weeks === 1 ? t(same ? 'plan.nextWeekSame' : 'plan.nextWeek', vars) : t(same ? 'plan.nextWeeksSame' : 'plan.nextWeeks', vars),
     perDay: t('plan.perDay', { amount: formatBudget(wholeDown(plan.perDayCents)) }),
   };
 }

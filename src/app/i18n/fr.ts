@@ -129,6 +129,8 @@ export const fr: Dict = {
   'plan.over': '{amount} de trop cette semaine.',
   'plan.nextWeeks': 'Semaines suivantes : {amount} par semaine (au lieu de {usual}) pour finir le mois dans le budget.',
   'plan.nextWeek': 'Semaine prochaine : {amount} (au lieu de {usual}) pour finir le mois dans le budget.',
+  'plan.nextWeeksSame': 'Semaines suivantes : {amount} par semaine pour finir le mois dans le budget.',
+  'plan.nextWeekSame': 'Semaine prochaine : {amount} pour finir le mois dans le budget.',
   'plan.perDay': 'Environ {amount} par jour.',
   'plan.last': 'C’est la dernière semaine du mois : le mois finit au-dessus du budget.',
   'plan.spent': 'Plus rien pour le reste du mois : le budget est dépensé.',
