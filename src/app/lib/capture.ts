@@ -472,7 +472,7 @@ export function closeCapture(): void {
   capture.value = { kind: 'idle' };
 }
 
-/** "Try again": re-send the same input; for voice/photo with nothing found, capture anew. */
+/** "Try again": re-send the same input; for voice/photo with nothing found, capture anew; typed text goes back to the composer. */
 export function retryCapture(): void {
   const s = capture.value;
   if (s.kind !== 'error' && s.kind !== 'empty') return;
@@ -480,6 +480,11 @@ export function retryCapture(): void {
   if (!input || (s.kind === 'empty' && input.mode === 'voice')) {
     capture.value = { kind: 'idle' };
     void startRecording();
+    return;
+  }
+  // Typed words with no amount would come back empty again: hand them back to be added to.
+  if (s.kind === 'empty' && input.mode === 'text') {
+    typeInstead();
     return;
   }
   if (s.kind === 'empty' && input.mode === 'photo') {

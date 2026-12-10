@@ -169,9 +169,8 @@ export default function Overview() {
           </button>
         </p>
       ) : null}
-      {summary && summary.by_category.length > 0 && (summary.previous?.total_cents ?? 0) > 0 ? <p class="lbl bars-cap">{t('overview.compared', { period: comparedWith })}</p> : null}
       {summary && summary.by_category.length > 0 ? (
-        <CategoryBars rows={summary.by_category} totalCents={total} comparedWith={comparedWith} budgets={budgets} onOpen={(c) => setOpen({ id: c.category_id })} />
+        <CategoryBars rows={summary.by_category} totalCents={total} comparedWith={comparedWith} comparing={(summary.previous?.total_cents ?? 0) > 0} budgets={budgets} onOpen={(c) => setOpen({ id: c.category_id })} />
       ) : null}
       {uncategorised > 0 ? (
         <button type="button" class="link nudge" onClick={() => setOpen({ id: null })}>

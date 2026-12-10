@@ -228,6 +228,24 @@ button.link {
 .chips.cats {
   margin-top: 10px;
 }
+/* A category's budget or "fixed", quieter inside its chip (Settings → Categories). */
+.chips.cats .cat-meta {
+  font-family: var(--mono);
+  font-size: 0.85em;
+  font-weight: 400;
+  opacity: 0.6;
+}
+/* Beats .set-page > .note:first-of-type, which is for a page that opens with a note. */
+.set-page .chips.cats + .cats-hint {
+  margin-top: 14px;
+}
+.cat-edit .cat-settings {
+  margin-top: 12px;
+}
+.cat-edit .cat-remove {
+  display: block;
+  margin: 18px auto 0;
+}
 .chip-input {
   font-family: var(--mono);
   font-size: 16px;
@@ -488,6 +506,21 @@ button.link {
 }
 .bottles-head .wk-ok {
   color: var(--ink);
+}
+/* Under the bottles: what the numbers are, in which currency, and that the card opens. */
+.bottles-key {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--faint);
+}
+.bottles-more {
+  color: var(--mute);
+  white-space: nowrap;
 }
 .bottles-note {
   display: block;
@@ -948,14 +981,29 @@ button.link {
   width: 88px;
   height: 52px;
   border-radius: 26px;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
   color: var(--faint);
+  text-decoration: none;
   -webkit-tap-highlight-color: transparent;
 }
 .tabbar .tab svg {
-  width: 26px;
-  height: 26px;
+  width: 23px;
+  height: 23px;
+}
+/* A small name under each icon, so the tabs read without guessing. */
+.tabbar .tab-lbl {
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  color: var(--mute);
+}
+.tabbar .tab.on .tab-lbl {
+  color: var(--ink);
 }
 .tabbar .tab.on {
   background: var(--surface2);
@@ -972,7 +1020,8 @@ button.link {
   padding-bottom: calc(var(--composer-h) + var(--tab-h) + 24px + var(--safe-b));
 }
 .has-tabbar .toast {
-  bottom: calc(var(--composer-h) + var(--tab-h) + var(--safe-b));
+  /* Snug on the composer pill (its box has room above the pill), so it covers as little as it can. */
+  bottom: calc(var(--composer-h) + var(--tab-h) - 14px + var(--safe-b));
 }
 .has-tabbar .toast.bare {
   bottom: calc(var(--tab-h) + 12px + var(--safe-b));
@@ -1137,8 +1186,13 @@ html.kb-open body.has-tabbar .composer {
   background: var(--edge);
   border-radius: 2px 2px 0 0;
 }
+/* The month being looked at, in ink (the accent is kept for "over"); the average line cuts across it. */
 .cols .on .bar {
-  background: var(--acc);
+  background: var(--ink);
+}
+.cols .on .avg {
+  border-top-color: var(--bg);
+  opacity: 1;
 }
 .cols .on .v,
 .cols .on .m {
@@ -1450,11 +1504,21 @@ html.kb-open body.has-tabbar .composer {
 .toast {
   animation: toast-in 0.18s ease-out;
   white-space: normal;
+  /* One line when it fits: a fixed box at left: 50% would otherwise wrap at half the screen and
+     grow into a tall pill over the content. */
+  width: max-content;
 }
-/* With a sheet open the bottom belongs to it: the toast moves to the top instead of covering it. */
-body.has-sheet .toast {
+/* With a sheet open the bottom belongs to it: the toast moves to the top instead of covering it.
+   An offer (install) also sits at the top, clear of the row that was just added. */
+body.has-sheet .toast,
+body .toast.top {
   bottom: auto;
   top: calc(16px + var(--safe-t));
+}
+/* Whatever bottom offset the layout gives toasts (tab bar, docked composer) must not also apply,
+   or the fixed box would stretch from top to bottom. */
+.toast.top {
+  bottom: auto !important;
 }
 .toast span {
   line-height: 1.35;

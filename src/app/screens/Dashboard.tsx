@@ -197,7 +197,7 @@ export default function Dashboard() {
               </a>
             </div>
             {rows.length > 0 && sum ? (
-              <CategoryBars rows={rows} totalCents={sum.total_cents} comparedWith={comparedWith} onOpen={() => navigate(reportsFor)} />
+              <CategoryBars rows={rows} totalCents={sum.total_cents} comparedWith={comparedWith} comparing={(sum.previous?.total_cents ?? 0) > 0} onOpen={() => navigate(reportsFor)} />
             ) : (
               <p class="dash-note">{t('dash.noCategories')}</p>
             )}

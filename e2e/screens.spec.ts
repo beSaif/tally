@@ -189,10 +189,10 @@ test('overview (A.3 + C.3): month, week, year, previous periods, deltas, ask', a
   const bars = page.locator('.bars li');
   await expect(bars).toHaveCount(6);
   // A running month compares with the same days of the month before: 1–5 September had only bills.
-  await expect(page.locator('.bars-cap')).toHaveText('Change vs 1–5 Sept');
-  await expect(bars.nth(0)).toHaveText(/^Groceries\s*32%\s*412\.30/);
-  await expect(bars.nth(1)).toHaveText(/^Dining\s*22%\s*286\.10/);
-  await expect(bars.nth(2)).toHaveText(/^Bills\s*0%\s*19%\s*240\.00/);
+  await expect(page.locator('.bars-cap')).toHaveText('Beside each name: change vs 1–5 Sept');
+  await expect(bars.nth(0)).toHaveText(/^Groceries\s*new\s*32%\s*412\.30/);
+  await expect(bars.nth(1)).toHaveText(/^Dining\s*new\s*22%\s*286\.10/);
+  await expect(bars.nth(2)).toHaveText(/^Bills\s*same\s*19%\s*240\.00/);
   await expect(bars.nth(1).locator('.fill')).toHaveAttribute('style', /width: 69%/);
   await expect(page.getByRole('link', { name: 'Export CSV →' })).toHaveAttribute('href', '/api/export.csv?from=2026-10-01&to=2026-10-31');
   await shot(page, 'screen-overview-month');
@@ -295,9 +295,11 @@ test('settings: a list of pages, each one a tap away', async ({ page }) => {
   await shot(page, 'screen-settings-key-change');
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 
-  // Categories: tap → confirm removal; the list's count follows.
+  // Categories: tap → the category (budget, fixed); removing it is behind that; the list's count follows.
   await page.goto('/settings/categories');
   await page.getByRole('button', { name: 'Fun', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Fun' }).getByText('Monthly budget')).toBeVisible();
+  await page.getByRole('button', { name: 'Remove this category' }).click();
   await expect(page.getByText('Remove Fun? Entries keep their history as Other.')).toBeVisible();
   await shot(page, 'screen-settings-category-remove');
   await page.locator('.confirm').getByRole('button', { name: 'Remove', exact: true }).click();
@@ -385,7 +387,7 @@ test('setup (00.1, 00.2), sign-in and privacy screens', async ({ page }) => {
   await shot(page, 'screen-setup-defaults');
 });
 
-test('install: Settings uses the captured prompt; the first log offers it once', async ({ page }) => {
+test('install: Settings uses the captured prompt; the second log offers it once', async ({ page }) => {
   await prepare(page, { withKey: true });
   await designAccount(page);
   await page.goto('/');
@@ -401,11 +403,16 @@ test('install: Settings uses the captured prompt; the first log offers it once',
     window.dispatchEvent(event);
   });
 
-  await page.getByLabel('Describe an expense').fill('Coffee 4.50');
-  await page.getByLabel('Describe an expense').press('Enter');
-  await page.getByRole('dialog', { name: 'New expense' }).getByRole('button', { name: 'Save', exact: true }).click();
+  // The first thing logged here is not interrupted; the second is, a moment after it shows.
   const toast = page.locator('.toast');
-  await expect(toast).toContainText('Add Tally to your Home Screen');
+  for (const text of ['Coffee 4.50', 'Bakery 6.10']) {
+    await page.getByLabel('Describe an expense').fill(text);
+    await page.getByLabel('Describe an expense').press('Enter');
+    await page.getByRole('dialog', { name: 'New expense' }).getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.locator('.entries li.fresh').first()).toBeVisible();
+    await expect(toast).toHaveCount(0);
+  }
+  await expect(toast).toContainText('Add Tally to your Home Screen', { timeout: 5000 });
   await shot(page, 'screen-home-install-toast');
   await toast.getByRole('button', { name: 'Install' }).click();
   expect(await page.evaluate(() => (window as unknown as { __prompted?: number }).__prompted)).toBe(1);
@@ -433,6 +440,7 @@ test('install: Settings uses the captured prompt; the first log offers it once',
   await page.getByLabel('Describe an expense').press('Enter');
   await page.getByRole('dialog', { name: 'New expense' }).getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.locator('.entries li.fresh')).toContainText('3.80');
+  await page.waitForTimeout(3000);
   await expect(toast).toHaveCount(0);
 });
 

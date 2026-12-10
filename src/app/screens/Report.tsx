@@ -179,7 +179,7 @@ function ReportBody({ data, month, today, title, comparedWith }: { data: ReportD
       <div class="rp-cols">
       <div class="rp-col">
       <h2 class="lbl sec">{t('report.byCategory')}</h2>
-      <CategoryBars rows={summary.by_category} totalCents={total} comparedWith={comparedWith} />
+      <CategoryBars rows={summary.by_category} totalCents={total} comparedWith={comparedWith} comparing={(summary.previous?.total_cents ?? 0) > 0} />
       </div>
 
       <div class="rp-col">

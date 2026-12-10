@@ -59,7 +59,7 @@ export default function Home() {
     setQuery({ compose: null });
   }, [compose]);
 
-  // A good moment to suggest installing: right after the first thing was logged here.
+  // A good moment to suggest installing: once things are being logged here (lib/install.ts).
   useEffect(() => {
     if (freshIds.value.size > 0) offerInstallOnce();
   }, [freshIds.value]);

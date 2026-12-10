@@ -10,7 +10,7 @@ import type { ResolvedLanguage } from '@shared/api';
 import { formatAmount } from '@shared/money';
 import { t } from '../i18n';
 import { dayShortMonth, monthLong } from '../lib/format';
-import { dayAt, niceTicks } from '../lib/dashboard';
+import { dayAt, niceTicks, spreadLabels } from '../lib/dashboard';
 
 interface Props {
   /** Running totals from day 1 to today (cents); shorter than `days` while the month runs. */
@@ -31,6 +31,8 @@ const H = 240;
 const PAD = { l: 46, r: 78, t: 14, b: 26 };
 const PW = W - PAD.l - PAD.r;
 const PH = H - PAD.t - PAD.b;
+/** The least space between two end labels in the gutter (their text is 10px). */
+const LABEL_GAP = 14;
 
 export default function SpendChart({ current, previous, days, from, prevFrom, budgetCents, language }: Props) {
   const [hover, setHover] = useState<number | null>(null);
@@ -49,13 +51,25 @@ export default function SpendChart({ current, previous, days, from, prevFrom, bu
   const xDays = [...new Set([1, 8, 15, 22, days])].filter((d) => d <= days);
   const area = now > 0 ? `${line(current)} L${x(now).toFixed(1)} ${y(0).toFixed(1)} L${x(1).toFixed(1)} ${y(0).toFixed(1)} Z` : '';
 
-  // End labels: this month's rides its dot (or the gutter near the right edge), last month's sits in the gutter.
+  // End labels: this month's rides its dot (or the gutter near the right edge); last month's and
+  // the budget pace sit in the gutter. Those sharing the gutter are spread so none overlap.
   const gutter = PAD.l + PW + 8;
   const prevEnd = previous.length > 0 ? previous[previous.length - 1] ?? 0 : null;
   const curLabelInGutter = now > 0 && x(now) > PAD.l + PW - 56;
-  const curY = nowValue !== null ? y(nowValue) : 0;
-  let prevY = prevEnd !== null ? y(prevEnd) : 0;
-  if (curLabelInGutter && Math.abs(prevY - curY) < 13) prevY = curY + (prevY >= curY ? 13 : -13);
+  const inGutter: Array<{ key: 'cur' | 'prev' | 'pace'; y: number }> = [];
+  if (nowValue !== null && curLabelInGutter) inGutter.push({ key: 'cur', y: y(nowValue) });
+  if (prevEnd !== null) inGutter.push({ key: 'prev', y: y(prevEnd) });
+  if (budget) inGutter.push({ key: 'pace', y: y(budget) });
+  const spread = spreadLabels(
+    inGutter.map((l) => l.y),
+    LABEL_GAP,
+    PAD.t + 4,
+    PAD.t + PH,
+  );
+  const gutterY = (key: 'cur' | 'prev' | 'pace') => spread[inGutter.findIndex((l) => l.key === key)] ?? 0;
+  const curY = nowValue !== null ? (curLabelInGutter ? gutterY('cur') : y(nowValue)) : 0;
+  const prevY = gutterY('prev');
+  const paceY = gutterY('pace');
 
   const label = t('dash.chartLabel', { month, prev: prevMonth });
   const point = (e: PointerEvent) => {
@@ -105,7 +119,7 @@ export default function SpendChart({ current, previous, days, from, prevFrom, bu
           </text>
         ) : null}
         {budget ? (
-          <text class="end pace-end" x={gutter} y={Math.max(PAD.t + 8, y(budget) + 3.5)}>
+          <text class="end pace-end" x={gutter} y={paceY + 3.5}>
             {t('dash.budgetPace')}
           </text>
         ) : null}

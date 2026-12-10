@@ -51,8 +51,9 @@ export default function TabBar({ screen }: { screen: Screen }) {
       {tabs.map((tab) => {
         const on = tab.id === current;
         return (
-          <a key={tab.id} class={`tab${on ? ' on' : ''}`} href={tab.href} aria-label={tab.label} aria-current={on ? 'page' : undefined} onClick={(e) => go(e, tab)}>
+          <a key={tab.id} class={`tab${on ? ' on' : ''}`} href={tab.href} aria-current={on ? 'page' : undefined} onClick={(e) => go(e, tab)}>
             {tab.icon}
+            <span class="tab-lbl">{tab.label}</span>
           </a>
         );
       })}

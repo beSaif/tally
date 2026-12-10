@@ -6,7 +6,7 @@ export default function ToastHost({ withComposer }: { withComposer: boolean }) {
   return (
     <div class="toast-region" role="status" aria-live="polite">
       {item ? (
-        <div class={`toast${withComposer ? '' : ' bare'}`} key={item.id}>
+        <div class={`toast${withComposer ? '' : ' bare'}${item.top ? ' top' : ''}`} key={item.id}>
           <span>{item.text}</span>
           {item.actionLabel ? (
             <button

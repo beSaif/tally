@@ -10,6 +10,10 @@ export interface Toast {
   actionLabel?: string;
   onAction?: () => void;
   sticky: boolean;
+  /** Shown at the top of the screen instead of above the composer, clear of the newest rows. */
+  top: boolean;
+  /** When it was shown (performance.now(): a monotonic clock, unlike the wall clock). */
+  shownAt: number;
 }
 
 export interface ToastInput {
@@ -19,6 +23,8 @@ export interface ToastInput {
   /** Milliseconds; ignored for sticky toasts. */
   duration?: number;
   sticky?: boolean;
+  /** At the top of the screen: for an offer that should not cover what was just added. */
+  top?: boolean;
 }
 
 export const toast = signal<Toast | null>(null);
@@ -37,6 +43,8 @@ export function showToast(input: ToastInput): number {
     id: nextId++,
     text: input.text,
     sticky: input.sticky ?? false,
+    top: input.top ?? false,
+    shownAt: performance.now(),
     ...(input.actionLabel ? { actionLabel: input.actionLabel } : {}),
     ...(input.onAction ? { onAction: input.onAction } : {}),
   };
@@ -55,4 +63,20 @@ export function dismissToast(id?: number): void {
   }
   clearTimeout(timer);
   toast.value = parked.pop() ?? null;
+}
+
+/**
+ * A toast shown this recently is about the move being made (e.g. "Bill stopped" as its page
+ * closes), so a route change keeps it; an older one belongs to the screen being left.
+ */
+export const NAVIGATION_GRACE_MS = 1000;
+
+/**
+ * On a route change: hides a transient toast that was shown on the screen being left, so it
+ * does not cover the next one. Sticky toasts ("Update ready") stay.
+ */
+export function dismissOnNavigate(now = performance.now()): void {
+  const current = toast.value;
+  if (!current || current.sticky || now - current.shownAt < NAVIGATION_GRACE_MS) return;
+  dismissToast(current.id);
 }

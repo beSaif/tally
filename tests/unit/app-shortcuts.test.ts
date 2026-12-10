@@ -20,6 +20,7 @@ describe('matchShortcut', () => {
     expect(matchShortcut(armed, 't')).toEqual({ type: 'go', target: 'transactions' });
     expect(matchShortcut(armed, 'a')).toEqual({ type: 'go', target: 'analytics' });
     expect(matchShortcut(armed, 'b')).toEqual({ type: 'go', target: 'bills' });
+    expect(matchShortcut(armed, 'c')).toEqual({ type: 'go', target: 'chat' });
     expect(matchShortcut(armed, 'r')).toEqual({ type: 'go', target: 'report' });
     expect(matchShortcut(armed, 's')).toEqual({ type: 'go', target: 'settings' });
     // After g, other keys are not the single-key shortcuts.

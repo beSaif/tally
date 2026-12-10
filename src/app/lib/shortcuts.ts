@@ -3,7 +3,7 @@
  * `n` new expense, `/` filter, `?` help, `g` then a letter to go somewhere. The Shell turns the
  * returned action into navigation or a focus; keeping the decision here makes it testable.
  */
-export type GoTarget = 'dashboard' | 'transactions' | 'analytics' | 'bills' | 'report' | 'settings';
+export type GoTarget = 'dashboard' | 'transactions' | 'analytics' | 'bills' | 'chat' | 'report' | 'settings';
 
 export type ShortcutAction =
   | { type: 'add' }
@@ -29,6 +29,7 @@ export const GO_KEYS: Record<string, GoTarget> = {
   t: 'transactions',
   a: 'analytics',
   b: 'bills',
+  c: 'chat',
   r: 'report',
   s: 'settings',
 };
