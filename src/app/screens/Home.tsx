@@ -24,10 +24,10 @@ import CaptureSheet from '../components/CaptureSheet';
 import Composer from '../components/Composer';
 import EntryList from '../components/EntryList';
 import EntrySheet from '../components/EntrySheet';
-import Hero from '../components/Hero';
+import Hero, { LeftHero } from '../components/Hero';
 import HomeBills from '../components/HomeBills';
 import HomePayments, { usePaymentLink } from '../components/HomePayments';
-import { BudgetPrompt, WeekBottles, WeekPending } from '../components/WeekHero';
+import { BudgetPrompt, RecoveryCard, WeekBottles, WeekPending } from '../components/WeekHero';
 
 /** Entries shown on Home; the rest are on /transactions. */
 const LATEST = 3;
@@ -80,10 +80,18 @@ export default function Home() {
     <main class={`screen screen--list home${capture.value.kind !== 'idle' ? ' capturing' : ''}`}>
       <AppTopline />
 
-      <Hero totalCents={total} fixedCents={fixedCents(entries, categories.value)} budgetCents={hasBudget ? budget : null} currency={currency.value} today={today} />
+      {hasBudget && !failed ? (
+        // With a budget, what is left this week leads; the month is the line under it.
+        <LeftHero a={a} totalCents={total} fixedCents={fixedCents(entries, categories.value)} budgetCents={budget} currency={currency.value} today={today} />
+      ) : (
+        <Hero totalCents={total} fixedCents={fixedCents(entries, categories.value)} budgetCents={hasBudget ? budget : null} currency={currency.value} today={today} />
+      )}
       {hasBudget ? (
         a ? (
-          <WeekBottles a={a} onExplain={() => setExplaining(true)} />
+          <>
+            <RecoveryCard a={a} onExplain={() => setExplaining(true)} />
+            <WeekBottles a={a} onExplain={() => setExplaining(true)} />
+          </>
         ) : failed ? null : (
           // The month or the bills are not in yet (offline, the bills cannot sync): no bottles rather than wrong ones.
           <WeekPending busy={!current?.loaded} />

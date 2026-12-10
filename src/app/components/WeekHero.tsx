@@ -3,13 +3,14 @@
  * spend (tap them for how it is worked out), the prompt to set a budget when there is none, and the
  * placeholder while it cannot be worked out.
  */
-import type { Allowance } from '@shared/allowance';
+import { recoveryPlan, type Allowance } from '@shared/allowance';
 import { addDays } from '@shared/dates';
 import { formatAmount, formatBudget } from '@shared/money';
 import { lang, t } from '../i18n';
 import { bottles, monthUsedUp, wholeDown } from '../lib/allowance-view';
 import { dayShortMonth, weekSpanLabel } from '../lib/format';
 import { linkTo } from '../router';
+import { IconChevronRight } from './Icons';
 
 /** Settings, scrolled to the budget field with it focused. */
 export const BUDGET_URL = '/settings/general?focus=budget';
@@ -28,7 +29,6 @@ export function WeekBottles({ a, onExplain }: { a: Allowance; onExplain: () => v
   const language = lang.value;
   const list = bottles(a);
   const usedUp = monthUsedUp(a);
-  const current = list.find((b) => b.state === 'current');
   const spoken = list
     .map((b) => {
       const dates = weekSpanLabel(b.range, language);
@@ -40,13 +40,9 @@ export function WeekBottles({ a, onExplain }: { a: Allowance; onExplain: () => v
   return (
     <section class="bottles-sec">
       <button type="button" class="bottles-btn" aria-haspopup="dialog" aria-label={`${t('week.bottles')}: ${spoken}. ${t('week.explain')}`} onClick={onExplain}>
+        {/* What is left this week leads the hero above; the head only names the chart. */}
         <span class="bottles-head" aria-hidden="true">
           <span class="lbl">{t('week.bottles')}</span>
-          {current && !usedUp ? (
-            <span class={`lbl wk-${current.status}`}>
-              {current.over ? t('week.overBy', { amount: formatBudget(wholeUp(current.overCents)) }) : t('week.leftNow', { amount: formatBudget(wholeDown(current.shareCents - current.spentCents)) })}
-            </span>
-          ) : null}
         </span>
         <span class="bottles" aria-hidden="true">
           {list.map((b) => {
@@ -79,6 +75,40 @@ const wholeNear = (cents: number) => Math.round(Math.max(0, cents) / 100) * 100;
 
 /** Whole units, rounded up so an overspend is never understated: 32.10 → 33. */
 const wholeUp = (cents: number) => Math.ceil(Math.max(0, cents) / 100) * 100;
+
+/**
+ * The recovery plan, in two sentences: by how much this week is over, then what the weeks ahead
+ * can spend for the month to end on budget (or why it no longer can). Null within the week's share.
+ */
+export function planLines(a: Allowance): { over: string; next: string; perDay: string | null } | null {
+  const plan = recoveryPlan(a);
+  if (!plan) return null;
+  const over = t('plan.over', { amount: formatBudget(wholeUp(plan.overCents)) });
+  if (plan.kind === 'last') return { over, next: t('plan.last'), perDay: null };
+  if (plan.kind === 'spent') return { over, next: t('plan.spent'), perDay: null };
+  const vars = { amount: formatBudget(wholeDown(plan.perWeekCents)), usual: formatBudget(wholeDown(plan.usualPerWeekCents)) };
+  return {
+    over,
+    next: plan.weeks === 1 ? t('plan.nextWeek', vars) : t('plan.nextWeeks', vars),
+    perDay: t('plan.perDay', { amount: formatBudget(wholeDown(plan.perDayCents)) }),
+  };
+}
+
+/** Home, when this week is over its share: a short card with the plan; tap it for the whole sum. */
+export function RecoveryCard({ a, onExplain }: { a: Allowance; onExplain: () => void }) {
+  const lines = planLines(a);
+  if (!lines) return null;
+  return (
+    <button type="button" class="plan-card" aria-haspopup="dialog" onClick={onExplain}>
+      <span class="plan-text">
+        <span class="plan-over">{lines.over}</span> <span class="plan-next">{lines.next}</span>
+      </span>
+      <span class="plan-chev" aria-hidden="true">
+        <IconChevronRight />
+      </span>
+    </button>
+  );
+}
 
 /** While the month or the bills are still loading (or the bills could not sync): the space the week will take. */
 export function WeekPending({ busy }: { busy: boolean }) {

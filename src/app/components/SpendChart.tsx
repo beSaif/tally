@@ -1,6 +1,7 @@
 /**
  * Running spend through the month (desktop dashboard): this month's cumulative line in ink, last
- * month's faint behind it, a dashed budget pace when a budget is set, an accent dot at today.
+ * month's faint behind it, a dashed budget pace when a budget is set (from the fixed costs paid,
+ * then day-to-day spending at an even rate), an accent dot at today.
  * Plain inline SVG that scales with its card; names sit at the line ends instead of a legend, and
  * a hairline + tooltip follows the pointer. Colour carries nothing alone: the lines differ in
  * weight and dash, and the same numbers are in the tooltip and the aria-label.
@@ -23,6 +24,8 @@ interface Props {
   from: string;
   prevFrom: string;
   budgetCents: number | null;
+  /** Of the budget, the fixed costs paid so far: the pace starts from them instead of from nothing (rent comes on day one). */
+  fixedCents?: number;
   language: ResolvedLanguage;
 }
 
@@ -32,9 +35,12 @@ const PAD = { l: 46, r: 78, t: 14, b: 26 };
 const PW = W - PAD.l - PAD.r;
 const PH = H - PAD.t - PAD.b;
 
-export default function SpendChart({ current, previous, days, from, prevFrom, budgetCents, language }: Props) {
+export default function SpendChart({ current, previous, days, from, prevFrom, budgetCents, fixedCents = 0, language }: Props) {
   const [hover, setHover] = useState<number | null>(null);
   const budget = budgetCents && budgetCents > 0 ? budgetCents : null;
+  // Day one's pace: the fixed costs paid, plus one day of what the budget leaves for day-to-day.
+  const fixed = budget ? Math.min(Math.max(0, fixedCents), budget) : 0;
+  const paceStart = budget ? fixed + (budget - fixed) / days : 0;
   const top = Math.max(0, ...current, ...previous, budget ?? 0);
   const ticks = niceTicks(top);
   const yMax = ticks[ticks.length - 1] ?? 100;
@@ -88,7 +94,7 @@ export default function SpendChart({ current, previous, days, from, prevFrom, bu
           </text>
         ))}
 
-        {budget ? <line class="pace" x1={x(1)} y1={y(budget / days)} x2={x(days)} y2={y(budget)}><title>{t('dash.budgetPace')}</title></line> : null}
+        {budget ? <line class="pace" x1={x(1)} y1={y(paceStart)} x2={x(days)} y2={y(budget)}><title>{t('dash.budgetPace')}</title></line> : null}
         {previous.length > 0 ? <path class="prev" d={line(previous)} /> : null}
         {area ? <path class="area" d={area} /> : null}
         {now > 0 ? <path class="cur" d={line(current)} /> : null}
