@@ -83,7 +83,8 @@ test('sign in, log, edit, delete, overview, export, ask, notifications, log out 
   // ---- text log, one entry
   await logText(page, 'Coffee 4.50');
   const sheet = page.getByRole('dialog', { name: 'New expense' });
-  await expect(sheet.getByText('Parsed by AI')).toBeVisible();
+  // "Coffee 4.50" is simple: read on the device at once, the category from the keyword map.
+  await expect(sheet.getByText('Read instantly')).toBeVisible();
   await expect(sheet.locator('.kv .amount')).toHaveText('4.50 CHF');
   await expect(composer(page)).toHaveValue('');
   await sheet.getByRole('button', { name: 'Save', exact: true }).click();

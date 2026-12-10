@@ -38,15 +38,14 @@ test('switching to French in Settings translates every screen', async ({ page })
   await expect(page.getByLabel('Décrivez une dépense')).toHaveAttribute('placeholder', 'Café 4.50 — ou dites-le');
   await shot(page, 'fr-home');
 
-  // Capture: the sheet is French and Gemini is told the person's language.
+  // Capture: the sheet is French (a simple line is read on the device at once).
   await page.getByLabel('Décrivez une dépense').fill('café 3.80');
   await page.getByLabel('Décrivez une dépense').press('Enter');
   const sheet = page.getByRole('dialog', { name: 'Nouvelle dépense' });
-  await expect(sheet.getByText('Lu par l’IA')).toBeVisible();
+  await expect(sheet.getByText('Lu tout de suite')).toBeVisible();
   await expect(sheet.getByText('Montant')).toBeVisible();
   await expect(sheet.getByText('Aujourd’hui, 20:14')).toBeVisible();
   await shot(page, 'fr-capture-result');
-  expect(gemini.generateBodies.at(-1)?.systemInstruction?.parts?.[0]?.text).toContain("The person's language: French.");
   await sheet.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(sheet).toBeHidden();
   await expect(page.locator('.entries li.fresh')).toContainText('Café');
@@ -56,6 +55,8 @@ test('switching to French in Settings translates every screen', async ({ page })
   await page.getByLabel('Décrivez une dépense').fill('groceries 23.40 at coop, a coffee for 4 and the train to Lausanne 22.80 half fare');
   await page.getByLabel('Décrivez une dépense').press('Enter');
   await expect(sheet.getByText('3 dépenses trouvées')).toBeVisible();
+  // Gemini is told the person's language.
+  expect(gemini.generateBodies.at(-1)?.systemInstruction?.parts?.[0]?.text).toContain("The person's language: French.");
   await expect(sheet.getByRole('button', { name: 'Noter 3 dépenses' })).toBeVisible();
   await shot(page, 'fr-capture-batch');
   await page.keyboard.press('Escape');

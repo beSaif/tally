@@ -9,7 +9,6 @@ export function isAppScreen(screen: Screen): boolean {
 export interface GateInput {
   path: string;
   authed: boolean;
-  hasKey: boolean;
   setupComplete: boolean;
 }
 
@@ -24,13 +23,15 @@ export const SETTINGS_PAGE_IDS: readonly string[] = ['ai', 'general', 'categorie
 
 const APP_SCREENS: Record<string, Screen> = { '/': 'home', '/transactions': 'transactions', '/overview': 'overview', '/report': 'report', '/review': 'review', '/settings': 'settings', '/bills': 'bills', '/chat': 'chat' };
 
-export function gate({ path, authed, hasKey, setupComplete }: GateInput): GateResult {
+export function gate({ path, authed, setupComplete }: GateInput): GateResult {
   const p = path.length > 1 ? path.replace(/\/+$/, '') : path;
   // The privacy policy is public: Google's consent screen links to it.
   if (p === '/privacy') return { screen: 'privacy' };
   // One sign-in screen; the old /signup and anything else unknown lead there.
   if (!authed) return p === '/login' ? { screen: 'login' } : { screen: 'login', redirect: '/login' };
-  if (!hasKey || !setupComplete) {
+  // Setup is for a new account only: a key is optional (no-key mode), so a returning person on a
+  // new device goes straight to their entries and adds a key in Settings when they want one.
+  if (!setupComplete) {
     return p === '/setup' ? { screen: 'setup' } : { screen: 'setup', redirect: '/setup' };
   }
   // Settings' own pages: /settings/ai, /settings/general, …; an unknown one goes to the list.

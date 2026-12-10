@@ -48,7 +48,7 @@ function draft(over: Partial<Draft> = {}): Draft {
 }
 
 function result(drafts: Draft[]): ResultState {
-  return { kind: 'result', input: { mode: 'text', text: 'coffee 4' }, transcript: '', drafts, editing: [], before: null, fixing: null, saving: false, error: null };
+  return { kind: 'result', origin: 'ai', input: { mode: 'text', text: 'coffee 4' }, transcript: '', drafts, editing: [], before: null, fixing: null, saving: false, error: null };
 }
 
 const state = () => capture.value as ResultState;

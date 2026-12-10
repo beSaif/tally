@@ -13,6 +13,8 @@ const ai = vi.hoisted(() => ({
   transcribe: vi.fn(),
 }));
 vi.mock('@app/lib/chat', () => ({ openChat: ai.openChat }));
+const nav = vi.hoisted(() => ({ navigate: vi.fn() }));
+vi.mock('@app/router', () => ({ navigate: nav.navigate }));
 vi.mock('@app/lib/ai/client', () => ({ acceptsAudio: ai.acceptsAudio, canTranscribe: ai.canTranscribe, transcribe: ai.transcribe }));
 vi.mock('@app/lib/gemini', async (original) => ({
   ...(await original<typeof import('@app/lib/gemini')>()),
@@ -139,10 +141,10 @@ describe('a voice note', () => {
 
     void finishRecording(true);
     await settle();
-    // Sent: the recorder stopped, the microphone was released, and the note went to Gemini (no key here).
+    // Sent: the recorder stopped and the microphone was released; with no key here, the sheet says what a key adds.
     expect(micDevice()?.state).toBe('inactive');
     expect(stream.track.stopped).toBe(true);
-    expect(capture.value).toMatchObject({ kind: 'error', code: 'invalid_key', input: { mode: 'voice', durationMs: 5000 } });
+    expect(capture.value).toEqual({ kind: 'nokey', mode: 'voice' });
   });
 
   it('Cancel drops it and lets go of the microphone', async () => {
@@ -244,7 +246,7 @@ describe('routing what is typed or said', () => {
   it('an expense shows the result as before and does not open the chat', async () => {
     const { capture, submitText } = await withKeys({ gemini: 'g' });
     ai.parseExpenses.mockResolvedValueOnce({ ...logged, entries: [oneEntry] });
-    submitText('Coffee 4');
+    submitText('a coffee for 4');
     await settle();
     expect(capture.value).toMatchObject({ kind: 'result' });
     expect(ai.openChat).not.toHaveBeenCalled();
@@ -309,5 +311,138 @@ describe('routing what is typed or said', () => {
     expect(ai.transcribe).not.toHaveBeenCalled();
     expect(ai.openChat).toHaveBeenCalledWith('how much on coffee?', 'quick');
     expect(capture.value).toEqual({ kind: 'idle' });
+  });
+});
+
+describe('read on the device, without the AI', () => {
+  const cats = [
+    { id: 'd', name: 'Dining' },
+    { id: 't', name: 'Transport' },
+    { id: 'k', name: 'Kids' },
+  ];
+  const past = (description: string, category_id: string | null, occurred_at: string, amount_cents = 450) => ({
+    id: `e-${description}-${occurred_at}`,
+    amount_cents,
+    currency: 'CHF',
+    home_cents: null,
+    description,
+    category_id,
+    category_name: null,
+    occurred_at,
+    note: null,
+    source: 'text',
+    bill_id: null,
+    created_at: 0,
+  });
+
+  async function setUp(keys: Record<string, string>) {
+    const cap = await load();
+    const store = await import('@app/lib/store');
+    const ledger = await import('@app/lib/ledger');
+    store.aiKeys.value = keys;
+    store.categories.value = cats as never;
+    ledger.months.value = [
+      { key: '2026-10', from: '2026-10-01', to: '2026-10-31', status: 'ready', loaded: true, entries: [past('Coffee', 'k', '2026-10-04T09:00'), past('TPG ticket', 't', '2026-10-03T08:00', 300)] as never },
+    ];
+    return cap;
+  }
+
+  it('a simple line never waits for the AI, even with a key, and takes the category from history', async () => {
+    const { capture, composerText, submitText } = await setUp({ gemini: 'g' });
+    composerText.value = 'coffee 4.20';
+    submitText('coffee 4.20');
+    expect(ai.parseExpenses).not.toHaveBeenCalled();
+    expect(capture.value).toMatchObject({ kind: 'result', origin: 'quick', editing: [], drafts: [{ amount: '4.20', description: 'Coffee', categoryId: 'k', currency: 'CHF', repeat: null }] });
+    expect(composerText.value).toBe('');
+  });
+
+  it('a richer line still goes to the AI when there is a key', async () => {
+    const { submitText } = await setUp({ gemini: 'g' });
+    ai.parseExpenses.mockResolvedValueOnce({ transcript: '', entries: [], reply: null, intent: 'log', depth: 'quick' });
+    submitText('coffee 4 yesterday with Léa');
+    await settle();
+    expect(ai.parseExpenses).toHaveBeenCalledTimes(1);
+  });
+
+  it('without a key, a richer line opens the form with what could be read', async () => {
+    const { capture, submitText, closeCapture, composerText } = await setUp({});
+    composerText.value = 'lunch with the grandkids 34.50';
+    submitText('lunch with the grandkids 34.50');
+    // "lunch" names a category in the keyword map.
+    expect(capture.value).toMatchObject({ kind: 'result', origin: 'manual', drafts: [{ amount: '34.50', description: 'Lunch with the grandkids', categoryId: 'd' }] });
+    const s = capture.value as unknown as { editing: string[]; drafts: Array<{ key: string }> };
+    expect(s.editing).toEqual([s.drafts[0]?.key]);
+    // Dismissed: the line comes back.
+    closeCapture();
+    expect(composerText.value).toBe('lunch with the grandkids 34.50');
+
+    submitText('two coffees 4 and 5');
+    expect(capture.value).toMatchObject({ kind: 'result', origin: 'manual', drafts: [{ amount: '', description: 'Two coffees 4 and 5' }] });
+  });
+
+  it('with a key, a simple line whose category nothing knows still goes to the AI', async () => {
+    const { submitText } = await setUp({ gemini: 'g' });
+    ai.parseExpenses.mockResolvedValueOnce({ transcript: '', entries: [], reply: null, intent: 'log', depth: 'quick' });
+    submitText('Manor 45');
+    await settle();
+    expect(ai.parseExpenses).toHaveBeenCalledTimes(1);
+  });
+
+  it('without a key, the same line is read on the device (Other)', async () => {
+    const { capture, submitText } = await setUp({});
+    submitText('Manor 45');
+    expect(ai.parseExpenses).not.toHaveBeenCalled();
+    expect(capture.value).toMatchObject({ kind: 'result', origin: 'quick', drafts: [{ amount: '45.00', description: 'Manor', categoryId: null }] });
+  });
+
+  it('without a key, a question goes to the chat (which says how to add one) and stays in the composer', async () => {
+    const { capture, submitText, composerText } = await setUp({});
+    composerText.value = 'how much on coffee?';
+    submitText('how much on coffee?');
+    expect(nav.navigate).toHaveBeenCalledWith('/chat');
+    expect(capture.value).toEqual({ kind: 'idle' });
+    expect(composerText.value).toBe('how much on coffee?');
+  });
+
+  it('without a key, a payment in another currency or without an amount still keeps its time', async () => {
+    const { capture, submitPayment, closeCapture } = await setUp({});
+    submitPayment({ id: 'p2', merchant: 'Monoprix', amount: 'EUR 12.40', card: null, at: '2026-10-05T18:00' });
+    expect(capture.value).toMatchObject({ kind: 'result', origin: 'quick', drafts: [{ amount: '12.40', currency: 'EUR', description: 'Monoprix', occurredAt: '2026-10-05T18:00' }] });
+    closeCapture();
+    submitPayment({ id: 'p3', merchant: 'Some shop', amount: '', card: null, at: '2026-10-05T19:00' });
+    expect(capture.value).toMatchObject({ kind: 'result', origin: 'manual', drafts: [{ amount: '', description: 'Some shop', occurredAt: '2026-10-05T19:00' }] });
+  });
+
+  it('without a key, a payment is logged from its own merchant and amount', async () => {
+    const { capture, submitPayment } = await setUp({});
+    submitPayment({ id: 'p1', merchant: 'TPG ticket', amount: 'CHF 3.00', card: null, at: '2026-10-05T08:10' });
+    expect(capture.value).toMatchObject({ kind: 'result', origin: 'quick', drafts: [{ amount: '3.00', description: 'TPG ticket', categoryId: 't', occurredAt: '2026-10-05T08:10' }] });
+  });
+
+  it('a quick repeat opens the sheet filled in', async () => {
+    const { capture, repeatEntry } = await setUp({});
+    repeatEntry({ description: 'Coffee', amountCents: 450, currency: 'CHF', categoryId: 'k', count: 3 });
+    expect(capture.value).toMatchObject({ kind: 'result', origin: 'repeat', input: { mode: 'text', text: 'Coffee 4.50' }, drafts: [{ amount: '4.50', description: 'Coffee', categoryId: 'k' }] });
+  });
+
+  it('on a day picked in the bills calendar, a simple line is a monthly bill that day', async () => {
+    const { capture, billDay, submitText } = await setUp({});
+    billDay.value = '2026-10-15';
+    submitText('rent 1250');
+    expect(capture.value).toMatchObject({ kind: 'result', drafts: [{ amount: '1250.00', description: 'Rent', repeat: 'monthly' }] });
+    expect((capture.value as { drafts: Array<{ occurredAt: string }> }).drafts[0]?.occurredAt.slice(0, 10)).toBe('2026-10-15');
+    billDay.value = null;
+  });
+
+  it('a photo without a key says what a key would add', async () => {
+    const { capture, submitPhoto, typeInstead, composerFocusRequest } = await setUp({});
+    vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined });
+    submitPhoto(new Blob(['x']));
+    await settle();
+    expect(capture.value).toEqual({ kind: 'nokey', mode: 'photo' });
+    const before = composerFocusRequest.value;
+    typeInstead();
+    expect(capture.value).toEqual({ kind: 'idle' });
+    expect(composerFocusRequest.value).toBe(before + 1);
   });
 });

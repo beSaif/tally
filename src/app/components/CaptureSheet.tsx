@@ -1,6 +1,6 @@
 /**
  * The capture sheet (design A.2 + C.2, spec §3.5): result (single or
- * batch, with edit mode) | nothing parsed | error.
+ * batch, with edit mode) | nothing parsed | error | no key (voice or a photo without a key).
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
@@ -29,6 +29,7 @@ import {
   type CaptureInput,
   type CaptureState,
   type Draft,
+  type DraftOrigin,
   type ResultState,
 } from '../lib/capture';
 import { noteWave } from '../lib/bars';
@@ -37,7 +38,7 @@ import { categories, currency, resolveModel, settings } from '../lib/store';
 import { navigate } from '../router';
 import { cadenceName, ModeSwitch, RepeatMark } from './BillBits';
 import { CompactFields, EntryFields, EntryReadout } from './EntryFields';
-import { IconClose, IconOk } from './Icons';
+import { IconCam, IconClose, IconMic, IconOk } from './Icons';
 import Sheet from './Sheet';
 import Wave from './Wave';
 
@@ -52,6 +53,7 @@ export default function CaptureSheet() {
       {s.kind === 'result' ? <Result state={s} /> : null}
       {s.kind === 'empty' ? <Empty input={s.input} transcript={s.transcript} reply={s.reply} /> : null}
       {s.kind === 'error' ? <Failure input={s.input} code={s.code} /> : null}
+      {s.kind === 'nokey' ? <NoKey mode={s.mode} /> : null}
     </Sheet>
   );
 }
@@ -231,16 +233,10 @@ function Result({ state }: { state: ResultState }) {
   return state.drafts.length === 1 ? <Single state={state} /> : <Batch state={state} />;
 }
 
-function Single({ state }: { state: ResultState }) {
-  const draft = state.drafts[0] as Draft;
-  const editing = state.editing.length > 0;
-  const [offered, setOffered] = useState(() => !fixedNudgeAsked.value);
-  // Once counted as fixed it stays in view (with its Undo), even if an edit no longer looks like rent.
-  const nudging = offered && (draft.fixed === true || nudgeApplies(draft));
-  return (
-    <>
-      <VoiceHead input={state.input} />
-      <Source input={state.input} transcript={state.transcript} label />
+/** Who filled it in: the AI (with its live dot), the device at once, a repeat, or the person (no key). */
+function OriginRow({ origin }: { origin: DraftOrigin }) {
+  if (origin === 'ai') {
+    return (
       <div class="parsed-row">
         <span class="lbl">{t('capture.parsed')}</span>
         <span class="pill">
@@ -248,6 +244,35 @@ function Single({ state }: { state: ResultState }) {
           {t('capture.ai')}
         </span>
       </div>
+    );
+  }
+  const label = origin === 'quick' ? 'capture.quick' : origin === 'repeat' ? 'capture.repeat' : 'capture.manual';
+  return (
+    <div class="parsed-row local">
+      <span class="lbl">{t(label)}</span>
+    </div>
+  );
+}
+
+function Single({ state }: { state: ResultState }) {
+  const draft = state.drafts[0] as Draft;
+  const editing = state.editing.length > 0;
+  const manual = state.origin === 'manual';
+  const askAmount = manual && !draft.amount;
+  const [offered, setOffered] = useState(() => !fixedNudgeAsked.value);
+  // Once counted as fixed it stays in view (with its Undo), even if an edit no longer looks like rent.
+  const nudging = offered && (draft.fixed === true || nudgeApplies(draft));
+  // The form nobody filled in starts on its amount: after the sheet has taken focus itself.
+  useEffect(() => {
+    if (!askAmount) return;
+    const id = requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.capture .amount-input')?.focus());
+    return () => cancelAnimationFrame(id);
+  }, [askAmount]);
+  return (
+    <>
+      <VoiceHead input={state.input} />
+      {state.origin === 'repeat' ? null : <Source input={state.input} transcript={state.transcript} label />}
+      <OriginRow origin={state.origin} />
       {editing ? (
         <EntryFields draft={draft} onChange={(p) => updateDraft(draft.key, p)} />
       ) : (
@@ -276,6 +301,19 @@ function Single({ state }: { state: ResultState }) {
         />
       ) : null}
       <AfterThis drafts={state.drafts} many={false} />
+      {manual ? (
+        <a
+          class="link manual-key"
+          href="/settings/ai"
+          onClick={(e) => {
+            e.preventDefault();
+            closeCapture();
+            navigate('/settings/ai');
+          }}
+        >
+          {t('capture.manualKey')}
+        </a>
+      ) : null}
       {state.error ? (
         <p class="err line" role="alert">
           {t(state.error)}
@@ -283,7 +321,8 @@ function Single({ state }: { state: ResultState }) {
       ) : null}
       <div class="btns">
         {editing ? (
-          <button type="button" class="btn" onClick={cancelEditing} disabled={state.saving}>
+          // A form nobody filled in has nothing to go back to: Cancel closes it.
+          <button type="button" class="btn" onClick={manual ? closeCapture : cancelEditing} disabled={state.saving}>
             {t('common.cancel')}
           </button>
         ) : (
@@ -463,6 +502,37 @@ function errorText(code: CaptureErrorCode): string {
     default:
       return t('gemini.unknown');
   }
+}
+
+/** Voice or a photo without a key: what a free key adds, and typing as the way on (no error). */
+function NoKey({ mode }: { mode: 'voice' | 'photo' }) {
+  return (
+    <>
+      <div class="nokey-head">
+        <span class="nokey-mark" aria-hidden="true">
+          {mode === 'voice' ? <IconMic /> : <IconCam />}
+        </span>
+        <CloseButton />
+      </div>
+      <h2 class="nokey-title">{t('nokey.title')}</h2>
+      <p class="nokey-body">{t('nokey.body')}</p>
+      <div class="btns">
+        <button type="button" class="btn" onClick={typeInstead}>
+          {t('nokey.type')}
+        </button>
+        <button
+          type="button"
+          class="btn primary"
+          onClick={() => {
+            closeCapture();
+            navigate('/settings/ai');
+          }}
+        >
+          {t('nokey.add')}
+        </button>
+      </div>
+    </>
+  );
 }
 
 function Failure({ input, code }: { input: CaptureInput | null; code: CaptureErrorCode }) {

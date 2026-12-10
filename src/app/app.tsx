@@ -50,7 +50,6 @@ function Routed() {
   const result = gate({
     path: r.path,
     authed,
-    hasKey: hasAiKey.value,
     setupComplete: Boolean(settings.value?.setup_complete),
   });
 

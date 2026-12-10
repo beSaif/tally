@@ -267,11 +267,12 @@ test('nothing parsed: Edit text puts the text back in the composer', async ({ pa
 });
 
 test('errors: quota, rejected key, no connection, unreadable answer, offline save, microphone', async ({ page, context }) => {
+  // A line with more than "thing + amount" in it: simple ones are read on the device, without the AI.
   const { gemini } = await home(page);
   const sheet = sheetOf(page);
 
   gemini.failNext(429, 'Resource has been exhausted (e.g. check quota).');
-  await logText(page, 'coffee 4');
+  await logText(page, 'a coffee for 4');
   await expect(sheet.getByRole('alert')).toHaveText('The AI provider is out of requests for now. Try again in a minute.');
   await shot(page, 'capture-16-error-quota');
   await sheet.getByRole('button', { name: 'Try again' }).click();
@@ -283,7 +284,7 @@ test('errors: quota, rejected key, no connection, unreadable answer, offline sav
   await expect(sheet.getByRole('alert')).toHaveText('No connection to the AI provider.');
   await shot(page, 'capture-17-error-network');
   await sheet.getByRole('button', { name: 'Close' }).click();
-  await expect(composer(page)).toHaveValue('coffee 4');
+  await expect(composer(page)).toHaveValue('a coffee for 4');
 
   gemini.answerNext('Sorry, I cannot help with that.');
   await composer(page).press('Enter');
@@ -303,7 +304,7 @@ test('errors: quota, rejected key, no connection, unreadable answer, offline sav
   await expect(sheet).toBeHidden();
 
   gemini.failNext(400, 'API key not valid. Please pass a valid API key.', 'API_KEY_INVALID');
-  await logText(page, 'coffee 4');
+  await logText(page, 'a coffee for 4');
   await expect(sheet.getByRole('alert')).toHaveText('The AI provider rejected your key. Check it in Settings.');
   await shot(page, 'capture-19-error-key');
   await sheet.getByRole('link', { name: 'Open Settings →' }).click();

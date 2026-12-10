@@ -4,22 +4,24 @@
  */
 import { signal } from '@preact/signals';
 import type { BillMode, Cadence, EntrySource, NewEntry } from '@shared/api';
-import { isValidMinute } from '@shared/dates';
+import { isValidMinute, toLocalMinute } from '@shared/dates';
 import { formatAmount, parseAmount } from '@shared/money';
 import { AiError, type AiErrorCode, type ProviderId } from './ai/types';
 import { acceptsAudio, canTranscribe, transcribe } from './ai/client';
 import { audioPart, parseExpenses, type Depth, type ParseInput, type ParsedEntry } from './gemini';
 import { openChat } from './chat';
+import { navigate } from '../router';
 import { routeText } from './route';
 import { Recorder } from './audio';
 import { api, isApiError } from './api';
 import { BAR_COUNT, LevelMeter, loudness, voiceprint } from './bars';
 import { createBill, deleteBill, nextLabel } from './bills';
 import { amountInputValue, clipName, todayLocal } from './format';
-import { addEntries, removeEntry } from './ledger';
+import { addEntries, months, removeEntry } from './ledger';
+import { guessCategory, pastSpelling, quickParse, type PastEntry, type Repeat } from './quickparse';
 import { clearPayment, paymentText, type PaymentCapture } from './payments';
 import { showToast } from './toast';
-import { aiKeys, categoryIdFor, categoryNames, currency, resolveModel } from './store';
+import { aiKeys, categories, categoryIdFor, categoryNames, currency, hasAiKey, resolveModel } from './store';
 import { lang, t, type TKey } from '../i18n';
 
 export const MAX_RECORDING_MS = 60_000;
@@ -56,9 +58,15 @@ export type CaptureErrorCode = AiErrorCode | 'mic' | 'micDenied' | 'tooShort';
 
 /** A readout row opened by a tap to fix just that value (single result only). */
 export type FixField = 'amount' | 'description' | 'category' | 'when';
+/**
+ * Who filled the drafts in: the AI; the instant on-device reading of a simple line; a quick-repeat
+ * chip; or nobody (no key and a line too rich to read here: the person fills in the form).
+ */
+export type DraftOrigin = 'ai' | 'quick' | 'repeat' | 'manual';
 
 export interface ResultState {
   kind: 'result';
+  origin: DraftOrigin;
   input: CaptureInput;
   transcript: string;
   drafts: Draft[];
@@ -78,7 +86,9 @@ export type CaptureState =
   | { kind: 'thinking'; input: CaptureInput }
   | ResultState
   | { kind: 'empty'; input: CaptureInput; transcript: string; reply: string | null }
-  | { kind: 'error'; input: CaptureInput | null; code: CaptureErrorCode };
+  | { kind: 'error'; input: CaptureInput | null; code: CaptureErrorCode }
+  /** Voice or a photo asked for on a device without a key: what a key would add, instead of failing. */
+  | { kind: 'nokey'; mode: 'voice' | 'photo' };
 
 export const capture = signal<CaptureState>({ kind: 'idle' });
 /** Live waveform bars (0..1) and recording time, updated while listening. */
@@ -229,6 +239,110 @@ function toDraft(p: ParsedEntry): Draft {
   };
 }
 
+// ---------------------------------------------------------------- on the device (no AI)
+
+/** Every entry loaded on this device, for the category last used for the same thing. */
+function pastEntries(): PastEntry[] {
+  return months.value.flatMap((b) => b.entries);
+}
+
+/** Now, or on the day picked in the bills calendar (then it is a monthly bill, as the AI would read it). */
+function localWhen(): { occurredAt: string; repeat: Cadence | null } {
+  const now = toLocalMinute(new Date());
+  const day = billDay.value;
+  return day ? { occurredAt: `${day}T${now.slice(11)}`, repeat: 'monthly' } : { occurredAt: now, repeat: null };
+}
+
+function localDraft(p: { amountCents: number | null; description: string; categoryId: string | null; currency?: string | null }): Draft {
+  return {
+    key: `d${++draftSeq}`,
+    amount: p.amountCents === null ? '' : amountInputValue(p.amountCents),
+    description: p.description,
+    categoryId: p.categoryId,
+    note: '',
+    currency: p.currency || currency.value,
+    checked: true,
+    mode: 'auto',
+    ...localWhen(),
+  };
+}
+
+/**
+ * "coffee 4" read on the device, or (no key) a payment's own merchant and amount; null when the AI
+ * must read it. With a key and a connection, a simple line whose category is unknown (history and
+ * the keyword map say nothing: "Manor 45") still goes to the AI, which knows more names than the map.
+ */
+function quickDraft(input: Extract<CaptureInput, { mode: 'text' }>): Draft | null {
+  const past = pastEntries();
+  const online = typeof navigator === 'undefined' || navigator.onLine !== false;
+  if (input.payment) {
+    if (hasAiKey.value) return null;
+    const merchant = input.payment.merchant.trim();
+    // "EUR 12.50" or a payment that came as one line: the same reading as a typed one.
+    const q = quickParse(paymentText(input.payment));
+    const amountCents = q?.amountCents ?? parseAmount(input.payment.amount);
+    if (!amountCents || !merchant) return null;
+    const description = input.payment.amount ? merchant : (q?.description ?? merchant);
+    const parsed = { description, head: description.toLowerCase(), place: null };
+    return {
+      ...localDraft({ amountCents, currency: q?.currency, description, categoryId: guessCategory(parsed, past, categories.value) }),
+      occurredAt: input.payment.at,
+      repeat: null,
+    };
+  }
+  const q = quickParse(input.text);
+  if (!q) return null;
+  const categoryId = guessCategory(q, past, categories.value);
+  if (categoryId === null && hasAiKey.value && online) return null;
+  return localDraft({ amountCents: q.amountCents, currency: q.currency, description: pastSpelling(q.description, past), categoryId });
+}
+
+/**
+ * No key and a line too rich to read here: the form, with the line as "What", its one number as
+ * the amount and a category from the keyword map when a word names one. A payment keeps its time.
+ */
+function manualDraft(input: Extract<CaptureInput, { mode: 'text' }>): Draft {
+  const text = input.text;
+  const numbers = text.match(/\d+(?:['’]\d{3})*(?:[.,]\d{1,2})?/g) ?? [];
+  const only = numbers.length === 1 ? (numbers[0] as string) : null;
+  const words = (only ? text.replace(only, ' ') : text).replace(/\s+/g, ' ').trim().slice(0, 200);
+  const description = words ? words[0]!.toLocaleUpperCase() + words.slice(1) : '';
+  const categoryId = words ? guessCategory({ description, head: words.toLowerCase(), place: null }, [], categories.value) : null;
+  const draft = localDraft({ amountCents: only ? parseAmount(only.replace(/['’]/g, '')) : null, description, categoryId });
+  return input.payment ? { ...draft, occurredAt: input.payment.at, repeat: null } : draft;
+}
+
+function showLocal(input: CaptureInput, draft: Draft, origin: DraftOrigin): void {
+  if (input.mode === 'text' && !input.payment && origin !== 'repeat') {
+    restoreText = input.text;
+    composerText.value = '';
+  }
+  capture.value = {
+    kind: 'result',
+    origin,
+    input,
+    transcript: '',
+    drafts: [draft],
+    editing: origin === 'manual' ? [draft.key] : [],
+    before: null,
+    fixing: null,
+    saving: false,
+    error: null,
+  };
+}
+
+/** Voice or a receipt asked for without a key on this device: say what a key adds, nothing fails. */
+export function askForKey(mode: 'voice' | 'photo'): void {
+  if (capture.value.kind === 'idle') capture.value = { kind: 'nokey', mode };
+}
+
+/** A quick-repeat chip ("Coffee 4.20"): the confirm sheet, filled in, for now. */
+export function repeatEntry(r: Repeat): void {
+  if (capture.value.kind !== 'idle') return;
+  const text = `${r.description} ${formatAmount(r.amountCents)}`;
+  showLocal({ mode: 'text', text }, localDraft({ amountCents: r.amountCents, currency: r.currency, description: r.description, categoryId: r.categoryId }), 'repeat');
+}
+
 /** Who can turn speech into text when the fast model cannot hear: its own provider first, then Gemini, then OpenAI. */
 export function pickTranscriber(fastProvider: ProviderId): { provider: ProviderId; key: string } | null {
   for (const provider of [fastProvider, 'gemini', 'openai'] as const) {
@@ -258,14 +372,27 @@ async function run(input: CaptureInput): Promise<void> {
     }
   }
   const fast = resolveModel('fast');
+  // Simple lines never wait for the AI; without a key, anything else is filled in by hand.
+  if (input.mode === 'text') {
+    const quick = quickDraft(input);
+    if (quick) return showLocal(input, quick, 'quick');
+    if (!fast) {
+      // A question needs the AI: the chat says how to add a key (the line stays in the composer).
+      if (!input.payment && /\?\s*$/.test(input.text)) {
+        navigate('/chat');
+        return;
+      }
+      return showLocal(input, manualDraft(input), 'manual');
+    }
+  }
+  if (!fast) {
+    capture.value = { kind: 'nokey', mode: input.mode === 'voice' ? 'voice' : 'photo' };
+    releaseInput(input);
+    return;
+  }
   const ctrl = new AbortController();
   inflight = ctrl;
   capture.value = { kind: 'thinking', input };
-  if (!fast) {
-    inflight = null;
-    capture.value = { kind: 'error', input, code: 'invalid_key' };
-    return;
-  }
   try {
     let parseInput = toParseInput(input);
     if (input.mode === 'voice' && !acceptsAudio(fast)) {
@@ -311,6 +438,7 @@ async function run(input: CaptureInput): Promise<void> {
     const drafts = parsed.map(toDraft).map((d) => (payment ? { ...d, occurredAt: payment.at, repeat: null } : d));
     capture.value = {
       kind: 'result',
+      origin: 'ai',
       input,
       transcript: result.transcript,
       drafts,
@@ -588,6 +716,11 @@ export function retryCapture(): void {
 /** "Type it": close and put the text (or the transcript) into the composer. */
 export function typeInstead(): void {
   const s = capture.value;
+  if (s.kind === 'nokey') {
+    capture.value = { kind: 'idle' };
+    composerFocusRequest.value++;
+    return;
+  }
   if (s.kind !== 'empty' && s.kind !== 'error') return;
   const text = s.input?.mode === 'text' ? s.input.text : s.kind === 'empty' ? s.transcript : '';
   restoreText = null;
