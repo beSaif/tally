@@ -198,6 +198,28 @@ test('French: what is left leads, and the plan reads in French', async ({ page }
   await snap(page, '08-home-week-over-fr');
 });
 
+test('bills cannot sync (offline): the month total leads rather than an empty figure', async ({ page }) => {
+  await marc(page);
+  await page.route('**/api/bills/sync', (route) => route.abort());
+  await page.goto('/');
+  await expect(hero(page).locator('h1')).toHaveText('Spent this month');
+  await expect(hero(page).locator('.hero-wait')).toHaveCount(0);
+  await expect(page.locator('.bottle')).toHaveCount(0);
+});
+
+test('counted as fixed, then edited so it no longer says rent: the answer and its Undo stay', async ({ page }) => {
+  const gemini = await marc(page, [], OCTOBER.filter((x) => x.description !== 'Rent'));
+  await page.goto('/');
+  await expect(page.locator('.bottle')).toHaveCount(5);
+  await logText(page, gemini, 'Rent 450', { amount: 450, description: 'Rent', category: 'Home' });
+  const sheet = sheetOf(page);
+  await sheet.locator('.fixed-nudge').getByRole('button', { name: 'Count as fixed' }).click();
+  await sheet.getByRole('button', { name: 'Edit', exact: true }).click();
+  await sheet.getByLabel('Amount').fill('45');
+  await sheet.getByLabel('What').fill('Flat share');
+  await expect(sheet.locator('.fixed-nudge')).toHaveText(/Counted as a fixed cost, shared by every week\.\s*Undo/);
+});
+
 test.describe('desktop', () => {
   test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
   test('dashboard: the forecast adds rent once instead of extrapolating it', async ({ page }) => {
