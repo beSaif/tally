@@ -48,6 +48,8 @@ export interface Draft {
   repeat: Cadence | null;
   /** For a bill: logged by itself when due, or asked about first. */
   mode: BillMode;
+  /** Counted as a fixed cost on its own (the confirm sheet's rent question); see `Entry.fixed`. */
+  fixed?: boolean;
 }
 
 export type CaptureErrorCode = AiErrorCode | 'mic' | 'micDenied' | 'tooShort';
@@ -442,6 +444,7 @@ export async function saveCapture(): Promise<boolean> {
         note: d.note.trim() || null,
         source,
         raw_input: rawInput,
+        ...(d.fixed ? { fixed: true } : {}),
       }));
       const res = await api.createEntries(entries);
       addEntries(res.entries, { fresh: true });

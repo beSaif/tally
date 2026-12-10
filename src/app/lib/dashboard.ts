@@ -32,12 +32,19 @@ export function cumulative(byDay: ReadonlyArray<{ day: string; total_cents: numb
   return out;
 }
 
-/** Where the month ends at the current pace; null outside the month or before it has a pace. */
-export function projectMonth(totalCents: number, today: string, range: DayRange): number | null {
+/**
+ * Where the month ends at the current pace; null outside the month or before it has a pace. Only
+ * day-to-day spending is extrapolated: fixed costs (rent, bills) come once a month, so of
+ * `totalCents` the `fixedSpentCents` are counted as they are, and the month's whole fixed costs
+ * (`fixedMonthCents`: those logged plus bills still due) are added flat.
+ */
+export function projectMonth(totalCents: number, today: string, range: DayRange, fixedSpentCents = 0, fixedMonthCents = fixedSpentCents): number | null {
   if (today < range.from || today > range.to) return null;
   const elapsed = daysBetween(range.from, today);
   if (elapsed < MIN_PROJECTION_DAYS) return null;
-  return Math.round((totalCents / elapsed) * daysBetween(range.from, range.to));
+  const fixedSpent = Math.min(Math.max(0, fixedSpentCents), totalCents);
+  const daily = totalCents - fixedSpent;
+  return Math.round((daily / elapsed) * daysBetween(range.from, range.to)) + Math.max(fixedSpent, fixedMonthCents);
 }
 
 /**

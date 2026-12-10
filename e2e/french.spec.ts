@@ -29,8 +29,9 @@ test('switching to French in Settings translates every screen', async ({ page })
 
   // Home: labels, dates and French typography (narrow no-break space before %).
   await page.getByRole('button', { name: '← Retour' }).click();
-  await expect(page.locator('.hero .meta-row')).toHaveText(new RegExp(`64${NNBSP}% de 2${NNBSP}000\\s*26 jours restants`));
-  await expect(page.locator('.bottles-head')).toHaveText(/Ce mois, semaine par semaine\s*Reste 168 cette semaine/);
+  await expect(page.locator('.hero h1')).toHaveText('Reste cette semaine');
+  await expect(page.locator('.hero .meta-row')).toHaveText(new RegExp(`1${NNBSP}284.60 dépensés sur 2${NNBSP}000 ce mois-ci\\s*26 jours restants`));
+  await expect(page.locator('.bottles-head')).toHaveText('Ce mois, semaine par semaine');
   await expect(page.getByRole('heading', { name: 'Dernières dépenses' })).toBeVisible();
   await expect(page.locator('.daygrp').nth(0)).toContainText('Aujourd’hui');
   await expect(page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Accueil' })).toHaveAttribute('aria-current', 'page');

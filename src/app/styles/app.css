@@ -609,6 +609,178 @@ button.link {
   gap: 12px;
   margin-top: 18px;
 }
+.calc li.acc .mono {
+  color: var(--acc);
+}
+/* Over this week: the plan in place of the general note. */
+.calc-plan {
+  margin-top: 14px;
+  max-width: 52ch;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.calc-plan .note {
+  margin-top: 4px;
+  color: var(--mute);
+  font-size: 13px;
+}
+.plan-over {
+  color: var(--acc);
+}
+
+/* ---------- home: what is left leads ---------- */
+.hero-left .hero-sub {
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--ink2);
+  font-feature-settings: 'tnum' 1;
+}
+.hero-left .hero-wait,
+.hero-left .hero-wait .frac {
+  color: transparent;
+}
+.hero-left .hero-wait {
+  border-radius: 10px;
+  background: var(--surface2);
+}
+.hero-left .meta-row {
+  margin-top: 22px;
+}
+/* The pace marker stands above and below the bar, so the bar no longer clips. */
+.hero-left .track {
+  position: relative;
+  overflow: visible;
+}
+.hero-left .track > .fill:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.hero-left .pace-mark {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.track-key .k.pace::before {
+  width: 2px;
+  height: 11px;
+  border-radius: 1px;
+  vertical-align: -1px;
+  margin-right: 7px;
+}
+/* This week went over: the plan, one tap from the whole sum. */
+.plan-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 18px;
+  padding: 14px 14px 14px 16px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink);
+  cursor: pointer;
+}
+.plan-card .plan-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.plan-card .plan-chev {
+  flex: none;
+  display: grid;
+  color: var(--faint);
+}
+.plan-card .plan-chev svg {
+  width: 18px;
+  height: 18px;
+}
+.plan-card + .bottles-sec {
+  margin-top: 10px;
+}
+
+/* ---------- capture: after this, and the fixed-cost question ---------- */
+.after-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-top: 14px;
+}
+.after-row .after-val {
+  font-size: 14px;
+  font-weight: 500;
+  font-feature-settings: 'tnum' 1;
+  color: var(--ink);
+}
+.after-row.over .after-val {
+  color: var(--acc);
+}
+.fixed-nudge {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: var(--r-box);
+  background: var(--surface2);
+}
+.fixed-nudge .fn-text {
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--ink2);
+}
+.fixed-nudge .fn-btns {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.fixed-nudge .btn {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 13.5px;
+}
+.fixed-nudge .btn:not(.primary) {
+  background: none;
+  border-color: transparent;
+  color: var(--mute);
+}
+.fixed-nudge.done {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.fixed-nudge.done .fn-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.fixed-nudge.done .fn-text {
+  gap: 10px;
+}
+.fixed-nudge .fn-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.fixed-nudge .fn-check svg {
+  width: 11px;
+  height: 11px;
+  stroke: var(--on-ink);
+}
+.fixed-nudge.done .link {
+  font-size: 13.5px;
+  color: var(--ink2);
+}
 
 /* the composer's placeholder keeps the design's 14.5px; typed text stays 16px for iOS */
 .composer .cbox input::placeholder {

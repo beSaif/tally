@@ -9,7 +9,7 @@ import { t } from '../i18n';
 import { allowance } from '../lib/allowance';
 import { latestEntries } from '../lib/allowance-view';
 import { capture, composerFocusRequest } from '../lib/capture';
-import { loadSuggestions, syncBills } from '../lib/bills';
+import { billsStalled, loadSuggestions, syncBills } from '../lib/bills';
 import { fixedCents, monthKeyOf, sumCents } from '../lib/format';
 import { offerInstallOnce } from '../lib/install';
 import { freshIds, loadCurrentMonth, months } from '../lib/ledger';
@@ -24,11 +24,11 @@ import CaptureSheet from '../components/CaptureSheet';
 import Composer from '../components/Composer';
 import EntryList from '../components/EntryList';
 import EntrySheet from '../components/EntrySheet';
-import Hero from '../components/Hero';
+import Hero, { LeftHero } from '../components/Hero';
 import HomeBills from '../components/HomeBills';
 import HomePayments, { usePaymentLink } from '../components/HomePayments';
 import ReviewCard from '../components/ReviewCard';
-import { BudgetPrompt, WeekBottles, WeekPending } from '../components/WeekHero';
+import { BudgetPrompt, RecoveryCard, WeekBottles, WeekPending } from '../components/WeekHero';
 
 /** Entries shown on Home; the rest are on /transactions. */
 const LATEST = 3;
@@ -81,10 +81,19 @@ export default function Home() {
     <main class={`screen screen--list home${capture.value.kind !== 'idle' ? ' capturing' : ''}`}>
       <AppTopline />
 
-      <Hero totalCents={total} fixedCents={fixedCents(entries, categories.value)} budgetCents={hasBudget ? budget : null} currency={currency.value} today={today} />
+      {hasBudget && !failed && !(a === null && billsStalled.value) ? (
+        // With a budget, what is left this week leads; the month is the line under it. Offline
+        // before the bills ever came in, it cannot be worked out: the month's total leads instead.
+        <LeftHero a={a} totalCents={total} fixedCents={fixedCents(entries, categories.value)} budgetCents={budget} currency={currency.value} today={today} />
+      ) : (
+        <Hero totalCents={total} fixedCents={fixedCents(entries, categories.value)} budgetCents={hasBudget ? budget : null} currency={currency.value} today={today} />
+      )}
       {hasBudget ? (
         a ? (
-          <WeekBottles a={a} onExplain={() => setExplaining(true)} />
+          <>
+            <RecoveryCard a={a} onExplain={() => setExplaining(true)} />
+            <WeekBottles a={a} onExplain={() => setExplaining(true)} />
+          </>
         ) : failed ? null : (
           // The month or the bills are not in yet (offline, the bills cannot sync): no bottles rather than wrong ones.
           <WeekPending busy={!current?.loaded} />
@@ -101,7 +110,15 @@ export default function Home() {
         <div class="empty">
           <p>
             {t('home.loadFailed')}{' '}
-            <button type="button" class="link" onClick={() => void loadCurrentMonth()}>
+            <button
+              type="button"
+              class="link"
+              onClick={() => {
+                // The bills too: offline they did not come in either, and the week needs them.
+                void loadCurrentMonth();
+                void syncBills();
+              }}
+            >
               {t('common.tryAgain')}
             </button>
           </p>

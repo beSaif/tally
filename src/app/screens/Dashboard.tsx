@@ -13,7 +13,7 @@ import { lang, t } from '../i18n';
 import { allowance } from '../lib/allowance';
 import { latestEntries } from '../lib/allowance-view';
 import { api, isAbortError } from '../lib/api';
-import { bills, loadSuggestions, nextLabel, syncBills } from '../lib/bills';
+import { bills, billsStalled, loadSuggestions, nextLabel, syncBills } from '../lib/bills';
 import { capture, composerFocusRequest } from '../lib/capture';
 import { cumulative, projectMonth, upcomingBills } from '../lib/dashboard';
 import { arrowPercent, comparedLabel, deltaPercent, elapsedDays, fixedCents, monthLongYear, sumCents } from '../lib/format';
@@ -30,12 +30,12 @@ import CategoryBars from '../components/CategoryBars';
 import Composer from '../components/Composer';
 import EntryList from '../components/EntryList';
 import EntrySheet from '../components/EntrySheet';
-import Hero from '../components/Hero';
+import Hero, { LeftHero } from '../components/Hero';
 import HomeBills from '../components/HomeBills';
 import HomePayments, { usePaymentLink } from '../components/HomePayments';
 import ReviewCard from '../components/ReviewCard';
 import SpendChart from '../components/SpendChart';
-import { BudgetPrompt, WeekBottles, WeekPending } from '../components/WeekHero';
+import { BudgetPrompt, RecoveryCard, WeekBottles, WeekPending } from '../components/WeekHero';
 
 const TOP_CATEGORIES = 6;
 const UPCOMING = 5;
@@ -108,17 +108,20 @@ export default function Dashboard() {
   const comparedWith = comparedLabel('month', prev, compared, language);
   const delta = sum ? deltaPercent(sum.total_cents, sum.previous?.total_cents) : null;
   const elapsed = elapsedDays(range, today);
-  const projected = projectMonth(total, today, range);
+  const a = allowance.value;
+  const fixedSpent = fixedCents(entries, categories.value);
+  // Rent and bills come once a month: only day-to-day spending has a daily pace to extrapolate;
+  // the month's fixed costs (with the bills still due, once known) are added flat.
+  const projected = projectMonth(total, today, range, fixedSpent, a ? a.fixed.totalCents : fixedSpent);
   const rows = sum ? [...sum.by_category].sort((a, b) => b.total_cents - a.total_cents).slice(0, TOP_CATEGORIES) : [];
   const upcoming = upcomingBills(bills.value, today, UPCOMING);
   const isEmpty = current?.status === 'ready' && entries.length === 0;
   const reportsFor = analyticsUrl();
-  const a = allowance.value;
   const hasBudget = budgetCents !== null && budgetCents > 0;
   const stats = (
     <ul class="dash-stats">
       {delta !== null ? <li>{t('dash.vsLast', { delta: t('overview.delta', { delta: arrowPercent(delta) }), period: comparedWith })}</li> : null}
-      {elapsed > 0 && entries.length > 0 ? <li>{t('dash.dailyAvg', { amount: formatAmount(Math.round(total / elapsed)) })}</li> : null}
+      {elapsed > 0 && entries.length > 0 ? <li>{t('dash.dailyAvg', { amount: formatAmount(Math.round((total - fixedSpent) / elapsed)) })}</li> : null}
       {projected !== null ? <li>{t('dash.projected', { amount: formatAmount(projected) })}</li> : null}
     </ul>
   );
@@ -135,8 +138,13 @@ export default function Dashboard() {
 
       <section class={`card dash-hero${hasBudget ? ' dash-week' : ''}`}>
         <div class="dash-hero-main">
-          <Hero totalCents={total} fixedCents={fixedCents(entries, categories.value)} budgetCents={hasBudget ? budgetCents : null} currency={currency.value} today={today} />
+          {hasBudget && !(current?.status === 'error' && entries.length === 0) && !(a === null && billsStalled.value) ? (
+            <LeftHero a={a} totalCents={total} fixedCents={fixedSpent} budgetCents={budgetCents} currency={currency.value} today={today} />
+          ) : (
+            <Hero totalCents={total} fixedCents={fixedSpent} budgetCents={hasBudget ? budgetCents : null} currency={currency.value} today={today} />
+          )}
           {hasBudget ? null : <BudgetPrompt />}
+          {a ? <RecoveryCard a={a} onExplain={() => setExplaining(true)} /> : null}
         </div>
         {hasBudget ? (
           <div class="dash-week-side">
@@ -164,6 +172,7 @@ export default function Dashboard() {
                 from={range.from}
                 prevFrom={prev.from}
                 budgetCents={budgetCents}
+                fixedCents={fixedSpent}
                 language={language}
               />
             ) : (
@@ -181,7 +190,15 @@ export default function Dashboard() {
             {current?.status === 'error' && entries.length === 0 ? (
               <p class="dash-note">
                 {t('home.loadFailed')}{' '}
-                <button type="button" class="link" onClick={() => void loadCurrentMonth()}>
+                <button
+                  type="button"
+                  class="link"
+                  onClick={() => {
+                    // The bills too: offline they did not come in either, and the week needs them.
+                    void loadCurrentMonth();
+                    void syncBills();
+                  }}
+                >
                   {t('common.tryAgain')}
                 </button>
               </p>

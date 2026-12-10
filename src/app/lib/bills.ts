@@ -17,6 +17,8 @@ const SNOOZE_KEY = 'tally.bills.snoozed';
 
 export const bills = signal<Bill[]>([]);
 export const billsLoaded = signal(false);
+/** The last sync failed before any list came in (offline): the allowance cannot be worked out for now. */
+export const billsStalled = signal(false);
 export const suggestions = signal<BillSuggestion[]>([]);
 /**
  * The latest reference rates for the bills' other currencies, from the last sync, and the currency
@@ -48,6 +50,7 @@ effect(() => {
   suggestions.value = [];
   billsLoaded.value = false;
   syncedRates.value = null;
+  billsStalled.value = false;
 });
 
 /**
@@ -100,9 +103,11 @@ export async function syncBills(): Promise<void> {
     bills.value = byDue(res.bills);
     billsLoaded.value = true;
     if (res.rates && res.home) syncedRates.value = { home: res.home, rates: res.rates };
+    billsStalled.value = false;
     if (res.logged.length > 0) addEntries(res.logged, { fresh: false });
   } catch {
     /* offline or a hiccup: keep what is shown, the next sync catches up */
+    if (gen === generation && !billsLoaded.value) billsStalled.value = true;
   }
 }
 

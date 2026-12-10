@@ -264,7 +264,7 @@ test('offline: the shell opens from the service worker and API calls say so', as
   await prepare(page, { withKey: true });
   await designAccount(page);
   await page.goto('/');
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
+  await expect(page.locator('.hero .meta-row')).toContainText('1 284.60 of 2 000 spent this month');
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
@@ -279,5 +279,5 @@ test('offline: the shell opens from the service worker and API calls say so', as
 
   await context.setOffline(false);
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
+  await expect(page.locator('.hero .meta-row')).toContainText('1 284.60 of 2 000 spent this month');
 });

@@ -47,7 +47,7 @@ test('home | analytics tabs: one tap each way, back returns to home', async ({ p
 
   await tabs.getByRole('link', { name: 'Home' }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
+  await expect(page.locator('.hero .meta-row')).toContainText('1 284.60 of 2 000 spent this month');
 
   // Analytics remembers the period it was left on.
   await tabs.getByRole('link', { name: 'Analytics' }).click();

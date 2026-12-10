@@ -19,7 +19,7 @@ async function home(page: Page): Promise<{ gemini: MockGemini }> {
   const { gemini } = await prepare(page, { withKey: true });
   await designAccount(page);
   await page.goto('/');
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
+  await expect(page.locator('.hero .meta-row')).toContainText('1 284.60 of 2 000 spent this month');
   return { gemini };
 }
 
@@ -152,7 +152,7 @@ test('text: thinking, one entry, edit and cancel, save; Escape and the focus tra
   await sheet.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(composer(page)).toHaveValue('');
-  await expect(page.locator('.hero .hero-num')).toHaveText('1 305.60');
+  await expect(page.locator('.hero .meta-row')).toContainText('1 305.60 of 2 000 spent this month');
 });
 
 test('batch: three entries, untick one, edit all, log two (C.2)', async ({ page }) => {
