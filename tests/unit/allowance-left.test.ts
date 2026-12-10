@@ -49,6 +49,15 @@ describe('recoveryPlan', () => {
     if (plan.kind === 'weeks') expect(plan.perWeekCents).toBe(5_833);
   });
 
+  it('gives the one week left its own figure, short as it is', () => {
+    // 180 spent by the 20th leaves 130 for the 11 days from the 21st: this week's share is 82.72.
+    const a = weeklyAllowance(input('2026-12-22', [entry('2026-12-10', 18_000), entry('2026-12-22', 6_000)]))!;
+    expect(recoveryPlan(a)).toBeNull();
+    const b = weeklyAllowance(input('2026-12-22', [entry('2026-12-10', 18_000), entry('2026-12-22', 10_000)]))!;
+    // 130 − 100 = 30 for the last 4 days, all of it that week's; 47.28 without the overspend.
+    expect(recoveryPlan(b)).toMatchObject({ kind: 'weeks', weeks: 1, perWeekCents: 3_000, usualPerWeekCents: 3_000 + (10_000 - b.allowanceCents) });
+  });
+
   it('says when nothing is left for the weeks ahead', () => {
     const a = weeklyAllowance(input('2026-12-08', [entry('2026-12-08', 40_000)]))!;
     expect(recoveryPlan(a)).toEqual({ kind: 'spent', overCents: 40_000 - a.allowanceCents });

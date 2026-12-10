@@ -275,7 +275,7 @@ export function paceCents(a: Allowance, today: string): number {
 
 /** How the month still ends on budget after this week went over (see `recoveryPlan`). */
 export type RecoveryPlan =
-  /** The weeks ahead share what is left: `perWeekCents` a full week, instead of `usualPerWeekCents` without the overspend. */
+  /** The weeks ahead share what is left: `perWeekCents` a full week (the one week left, when only one is), instead of `usualPerWeekCents` without the overspend. */
   | { kind: 'weeks'; overCents: number; weeks: number; perWeekCents: number; perDayCents: number; usualPerWeekCents: number }
   /** This is the month's last week: the overspend is the month's. */
   | { kind: 'last'; overCents: number }
@@ -298,13 +298,15 @@ export function recoveryPlan(a: Allowance): RecoveryPlan | null {
   const spentAhead = ahead.reduce((n, w) => n + w.spentCents, 0);
   const pool = a.dailyBudgetCents - a.dailySpentCents + spentAhead;
   if (pool <= 0) return { kind: 'spent', overCents };
+  // One week left: its own figure, whatever its length.
+  const per = ahead.length === 1 ? days : 7;
   return {
     kind: 'weeks',
     overCents,
     weeks: ahead.length,
-    perWeekCents: share(pool, 7, days),
+    perWeekCents: share(pool, per, days),
     perDayCents: share(pool, 1, days),
-    usualPerWeekCents: share(pool + overCents, 7, days),
+    usualPerWeekCents: share(pool + overCents, per, days),
   };
 }
 
