@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Entry, NewEntry, SharedBalance, Summary } from '@shared/api';
+import type { Entry, NewEntry, SettleResult, SharedBalance, SharedOverview, Summary } from '@shared/api';
 import { api, signup, type Session } from './helpers';
 
 const entry = (over: Partial<NewEntry> = {}): NewEntry => ({
@@ -26,6 +26,7 @@ describe('shared costs', () => {
   it('requires a session', async () => {
     expect((await api('/api/shared')).status).toBe(401);
     expect((await api('/api/shared/settle', { body: { name: 'Marc' } })).status).toBe(401);
+    expect((await api('/api/shared/reopen', { body: { ids: [] } })).status).toBe(401);
   });
 
   it('keeps who owes what on the entry, and only the person’s share as its amount', async () => {
@@ -81,6 +82,53 @@ describe('shared costs', () => {
     // Nothing left to settle.
     expect((await api('/api/shared/settle', { body: { name: 'Marc' }, cookie: s.cookie })).status).toBe(404);
     expect((await api('/api/shared/settle', { body: { name: '' }, cookie: s.cookie })).status).toBe(400);
+  });
+
+  it('settles only the entries ticked off, and lists them as paid back, the latest first', async () => {
+    const s = await signup();
+    const [a, b, c] = await create(s, [
+      entry({ split_with: 'Marc', owed_cents: 4600 }),
+      entry({ split_with: 'Marc', owed_cents: 1200 }),
+      entry({ split_with: 'Léa', owed_cents: 300 }),
+    ]);
+    const res = await api('/api/shared/settle', { body: { ids: [a!.id] }, cookie: s.cookie });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as SettleResult;
+    expect(body).toMatchObject({ settled: 1, ids: [a!.id] });
+    const overview = (await (await api('/api/shared', { cookie: s.cookie })).json()) as SharedOverview;
+    expect(overview.balances.map((x) => [x.name, x.owed_cents])).toEqual([
+      ['Marc', 1200],
+      ['Léa', 300],
+    ]);
+    expect(overview.settled.map((e) => [e.id, e.settled_at])).toEqual([[a!.id, body.settled_at]]);
+
+    // Already paid back, not shared, or someone else's: nothing to settle.
+    expect((await api('/api/shared/settle', { body: { ids: [a!.id] }, cookie: s.cookie })).status).toBe(404);
+    const [plain] = await create(s, [entry()]);
+    expect((await api('/api/shared/settle', { body: { ids: [plain!.id] }, cookie: s.cookie })).status).toBe(404);
+    const other = await signup();
+    expect((await api('/api/shared/settle', { body: { ids: [b!.id, c!.id] }, cookie: other.cookie })).status).toBe(404);
+    expect((await api('/api/shared/settle', { body: { ids: [] }, cookie: s.cookie })).status).toBe(400);
+    expect((await api('/api/shared/settle', { body: { ids: ['nope'] }, cookie: s.cookie })).status).toBe(400);
+  });
+
+  it('reopens what was marked paid back by mistake', async () => {
+    const s = await signup();
+    const [a, b] = await create(s, [entry({ split_with: 'Marc', owed_cents: 4600 }), entry({ split_with: 'Marc', owed_cents: 1200 })]);
+    await api('/api/shared/settle', { body: { name: 'Marc' }, cookie: s.cookie });
+    expect(await balances(s)).toEqual([]);
+    const res = await api('/api/shared/reopen', { body: { ids: [a!.id, b!.id] }, cookie: s.cookie });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ reopened: 2 });
+    const overview = (await (await api('/api/shared', { cookie: s.cookie })).json()) as SharedOverview;
+    expect(overview.balances[0]!.owed_cents).toBe(5800);
+    expect(overview.settled).toEqual([]);
+    // Nothing settled any more; someone else cannot reopen.
+    expect((await api('/api/shared/reopen', { body: { ids: [a!.id] }, cookie: s.cookie })).status).toBe(404);
+    await api('/api/shared/settle', { body: { ids: [a!.id] }, cookie: s.cookie });
+    const other = await signup();
+    expect((await api('/api/shared/reopen', { body: { ids: [a!.id] }, cookie: other.cookie })).status).toBe(404);
+    expect((await api('/api/shared/reopen', { cookie: s.cookie, body: {} })).status).toBe(400);
   });
 
   it('a patch can share an entry, change what is owed, or stop sharing it', async () => {

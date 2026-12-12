@@ -60,3 +60,6 @@ export const MAX_BILLS = 200;
 export const APPLE_PAY_SHORTCUT_URL = '';
 /** The name the shortcut is saved under: the automation's last step picks it by this name. */
 export const APPLE_PAY_SHORTCUT_NAME = 'Log to Tally';
+
+/** How many paid-back shared entries GET /api/shared lists. */
+export const SETTLED_LIMIT = 30;

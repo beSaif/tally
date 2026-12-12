@@ -18,6 +18,7 @@ import Dashboard from './screens/Dashboard';
 import Home from './screens/Home';
 import Ledger from './screens/Ledger';
 import Overview from './screens/Overview';
+import Owed from './screens/Owed';
 import Privacy from './screens/Privacy';
 import Report from './screens/Report';
 import Review from './screens/Review';
@@ -105,6 +106,8 @@ function ScreenView({ screen }: { screen: Screen }) {
       return <Bills />;
     case 'chat':
       return <Chat />;
+    case 'owed':
+      return <Owed />;
     default:
       return isDesktop.value ? <Dashboard /> : <Home />;
   }

@@ -212,9 +212,28 @@ export interface SharedBalance {
   entries: Entry[];
 }
 
-/** `POST /api/shared/settle`: clears everything `name` owes (each entry gets `settled_at`). */
-export interface SettleInput {
-  name: string;
+/** `GET /api/shared`: who owes what now, and what was paid back lately. */
+export interface SharedOverview {
+  balances: SharedBalance[];
+  /** Entries paid back, the latest settled first (at most SETTLED_LIMIT). */
+  settled: Entry[];
+}
+
+/**
+ * `POST /api/shared/settle`: clears everything `name` owes, or only the entries `ids` (each gets
+ * `settled_at`). Answers `{ settled, settled_at, ids }`, the ids being those it cleared.
+ */
+export type SettleInput = { name: string } | { ids: string[] };
+
+export interface SettleResult {
+  settled: number;
+  settled_at: number;
+  ids: string[];
+}
+
+/** `POST /api/shared/reopen`: what was marked paid back is owed again. */
+export interface ReopenInput {
+  ids: string[];
 }
 
 // ---- recurring bills ----

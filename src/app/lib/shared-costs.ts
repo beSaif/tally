@@ -1,13 +1,13 @@
 /**
- * Shared costs in the app: what people owe (Home's "Marc owes you 128.40 ›" line and its sheet),
- * and the Split control's arithmetic. A draft's amount is always the person's own share; turning
+ * Shared costs in the app: what people owe (Home's "Marc owes you 128.40 ›" line and its sheet,
+ * and the /owed page), ticking it off a whole person or one entry at a time (with undo), and the Split control's arithmetic. A draft's amount is always the person's own share; turning
  * Split on halves it, and changing what the other person owes moves money between the two shares
  * while their total stays the same.
  */
 import { signal } from '@preact/signals';
-import type { Entry, SharedBalance } from '@shared/api';
+import type { Entry, SettleInput, SharedBalance } from '@shared/api';
 import { parseAmount } from '@shared/money';
-import { cleanName, halve, nameKey } from '@shared/split';
+import { cleanName, halve, nameKey, owedHomeCents } from '@shared/split';
 import { api } from './api';
 import { amountInputValue } from './format';
 import { months } from './ledger';
@@ -29,6 +29,10 @@ export const NO_SPLIT: SplitDraft = { on: false, name: '', owed: '', mode: 'half
 
 /** Open balances, the biggest first; null until loaded. */
 export const balances = signal<SharedBalance[] | null>(null);
+/** Entries paid back lately, the latest settled first; null until loaded. */
+export const settledEntries = signal<Entry[] | null>(null);
+/** The last load failed and nothing was loaded before it. */
+export const balancesFailed = signal(false);
 
 let loading: Promise<void> | null = null;
 
@@ -37,18 +41,67 @@ export function loadBalances(): Promise<void> {
     .shared()
     .then((res) => {
       balances.value = res.balances;
+      settledEntries.value = res.settled ?? [];
+      balancesFailed.value = false;
     })
-    .catch(() => undefined)
+    .catch(() => {
+      if (balances.value === null) balancesFailed.value = true;
+    })
     .finally(() => {
       loading = null;
     });
   return loading;
 }
 
-/** "Settled": clears what this person owes. */
-export async function settle(name: string): Promise<void> {
-  await api.settleShared({ name });
-  balances.value = (balances.value ?? []).filter((b) => nameKey(b.name) !== nameKey(name));
+/** Balances with these entries taken out (a person whose entries all went disappears). */
+function withoutEntries(list: readonly SharedBalance[], ids: ReadonlySet<string>, home: string): SharedBalance[] {
+  return list
+    .map((b) => {
+      const entries = b.entries.filter((e) => !ids.has(e.id));
+      return entries.length === b.entries.length ? b : { ...b, entries, owed_cents: entries.reduce((n, e) => n + owedHomeCents(e, home), 0) };
+    })
+    .filter((b) => b.entries.length > 0);
+}
+
+/**
+ * Marks entries paid back, at once on screen; reloads to put things right if the server says no.
+ * Answers the ids it cleared, for undo.
+ */
+async function settleWith(input: SettleInput, ids: string[], home: string): Promise<string[]> {
+  const set = new Set(ids);
+  const moved = (balances.value ?? []).flatMap((b) => b.entries.filter((e) => set.has(e.id)));
+  balances.value = withoutEntries(balances.value ?? [], set, home);
+  try {
+    const res = await api.settleShared(input);
+    const at = res.settled_at;
+    settledEntries.value = [...moved.filter((e) => res.ids.includes(e.id)).map((e) => ({ ...e, settled_at: at })), ...(settledEntries.value ?? [])];
+    return res.ids;
+  } catch (err) {
+    void loadBalances();
+    throw err;
+  }
+}
+
+/** "Settled": clears everything this person owes. */
+export function settle(name: string, home: string): Promise<string[]> {
+  const b = (balances.value ?? []).find((x) => nameKey(x.name) === nameKey(name));
+  return settleWith({ name }, b ? b.entries.map((e) => e.id) : [], home);
+}
+
+/** Ticks off some entries only ("Paid back" on one row). */
+export function settleEntries(ids: string[], home: string): Promise<string[]> {
+  return settleWith({ ids }, ids, home);
+}
+
+/** Undo, or "Still owed" on a paid-back row: these entries are owed again. */
+export async function reopen(ids: string[]): Promise<void> {
+  const set = new Set(ids);
+  settledEntries.value = (settledEntries.value ?? []).filter((e) => !set.has(e.id));
+  try {
+    await api.reopenShared({ ids });
+  } finally {
+    await loadBalances();
+  }
 }
 
 /** People the person shared with lately, for the name chips: open balances first, then the ledger's. */

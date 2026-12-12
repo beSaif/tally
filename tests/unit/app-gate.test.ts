@@ -37,6 +37,7 @@ describe('gate', () => {
     expect(gate({ path: '/settings/general/', ...ready })).toEqual({ screen: 'settings' });
     expect(gate({ path: '/settings/nope', ...ready })).toEqual({ screen: 'settings', redirect: '/settings' });
     expect(gate({ path: '/bills', ...ready })).toEqual({ screen: 'bills' });
+    expect(gate({ path: '/owed', ...ready })).toEqual({ screen: 'owed' });
     expect(gate({ path: '/chat', ...ready })).toEqual({ screen: 'chat' });
     expect(gate({ path: '/chat', ...stranger })).toEqual({ screen: 'login', redirect: '/login' });
     expect(gate({ path: '/chat', authed: true, setupComplete: true })).toEqual({ screen: 'chat' });
@@ -53,7 +54,7 @@ describe('gate', () => {
     expect(gate({ path: '/transactions', ...ready })).toEqual({ screen: 'transactions' });
     expect(gate({ path: '/transactions/', ...ready })).toEqual({ screen: 'transactions' });
     expect(gate({ path: '/transactions', ...stranger })).toEqual({ screen: 'login', redirect: '/login' });
-    for (const s of ['home', 'transactions', 'overview', 'report', 'review', 'settings', 'bills'] as const) expect(isAppScreen(s)).toBe(true);
+    for (const s of ['home', 'transactions', 'overview', 'report', 'review', 'settings', 'bills', 'owed'] as const) expect(isAppScreen(s)).toBe(true);
     for (const s of ['login', 'privacy', 'setup'] as const) expect(isAppScreen(s)).toBe(false);
   });
 });

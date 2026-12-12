@@ -34,8 +34,10 @@ import type {
   ResolvedLanguage,
   Settings,
   SettingsInput,
+  ReopenInput,
   SettleInput,
-  SharedBalance,
+  SettleResult,
+  SharedOverview,
   Summary,
 } from '@shared/api';
 import type { EntrySearchParams } from '@shared/search';
@@ -163,8 +165,9 @@ export const api = {
   bulkEntries: (body: EntriesBulkInput) => request<EntriesBulkResult>('POST', '/entries/bulk', body),
 
   // ---- shared costs ----
-  shared: () => request<{ balances: SharedBalance[] }>('GET', '/shared'),
-  settleShared: (body: SettleInput) => request<{ settled: number; settled_at: number }>('POST', '/shared/settle', body),
+  shared: () => request<SharedOverview>('GET', '/shared'),
+  settleShared: (body: SettleInput) => request<SettleResult>('POST', '/shared/settle', body),
+  reopenShared: (body: ReopenInput) => request<{ reopened: number }>('POST', '/shared/reopen', body),
 
   // ---- bills ----
   bills: () => request<{ bills: Bill[] }>('GET', '/bills'),

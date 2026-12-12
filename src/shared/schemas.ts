@@ -112,7 +112,13 @@ export const entriesBulkSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('delete'), ids: bulkIdsSchema }),
 ]);
 
-export const settleSchema = z.object({ name: z.string().trim().min(1).max(40) });
+/** POST /api/shared/settle: everything one person owes (`name`), or just some of their entries (`ids`). */
+export const settleSchema = z.union([
+  z.object({ name: z.string().trim().min(1).max(40) }).strict(),
+  z.object({ ids: z.array(z.string().uuid()).min(1).max(MAX_BULK) }).strict(),
+]);
+/** POST /api/shared/reopen: entries marked paid back by mistake are owed again. */
+export const reopenSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(MAX_BULK) });
 
 export const cadenceSchema = z.enum(['weekly', 'monthly', 'quarterly', 'yearly']);
 export const billModeSchema = z.enum(['auto', 'ask']);
