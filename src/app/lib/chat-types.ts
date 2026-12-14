@@ -38,9 +38,32 @@ export type ActionStatus = 'pending' | 'applying' | 'done' | 'cancelled' | 'fail
 
 export type ChartPoint = { label: string; cents: number };
 
+/** A period at a glance, as Analytics shows it: total, change, the days (or months), categories. */
+export type SummaryCard = {
+  id: string;
+  kind: 'summary';
+  title: string;
+  from: string;
+  to: string;
+  totalCents: number;
+  count: number;
+  /** The compared period's total, and its name ("September", "1–5 Sept"); null with nothing to compare. */
+  prevCents: number | null;
+  comparedWith: string;
+  /** Columns per month rather than per day (spans over two months). */
+  byMonth: boolean;
+  days: Array<{ day: string; cents: number }>;
+  categories: Array<{ id: string | null; name: string | null; cents: number }>;
+  /** The monthly budget, for a calendar month. */
+  budgetCents: number | null;
+  /** The same period in Analytics, when it is a week, month or year. */
+  link: string | null;
+};
+
 export type Card =
   | { id: string; kind: 'entries'; title: string; entries: Entry[]; totalCents: number; more: number }
   | { id: string; kind: 'chart'; title: string; layout: 'bars' | 'columns'; points: ChartPoint[] }
+  | SummaryCard
   | { id: string; kind: 'link'; label: string; to: string }
   | { id: string; kind: 'memory'; op: 'saved' | 'forgot'; memoryId: string; text: string; undone?: boolean }
   | {

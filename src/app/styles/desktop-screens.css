@@ -81,42 +81,16 @@
   padding-bottom: 40px;
 }
 .shell .ov-cols {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: var(--gutter);
-  align-items: start;
+  display: block;
+  max-width: 760px;
 }
 .shell .ov-main {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
-.shell .ov-side {
-  display: block;
-  min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  padding: 20px 22px;
-  background: var(--surface);
-  position: sticky;
-  top: 28px;
-}
-/* The ask box is docked to the bottom on phones; here it sits in its card. */
-.shell .ov-side .ask {
-  margin-top: 0;
-  padding-bottom: 0;
-}
-.shell .ov-side .composer {
-  position: static;
-  padding: 12px 0 0;
-  background: none;
-  z-index: auto;
-}
-.shell .ov-side .composer .cbox {
-  max-width: none;
-}
-.shell .ov-side .answer-block {
-  scroll-margin-bottom: 24px;
+.shell .overview .trend-plot {
+  height: 140px;
 }
 
 /* ---------- monthly report ---------- */

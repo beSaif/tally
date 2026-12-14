@@ -29,7 +29,7 @@ import { currency, hasAiKey } from '../lib/store';
 import { IconClose, IconMic, IconPlus, IconSend, IconStop } from './Icons';
 
 /**
- * `placeholder` overrides the usual hint (the bills calendar names the picked day); `repeats`
+ * `placeholder` overrides the usual hint; `repeats`
  * offers the person's most frequent entries as chips while the empty box has focus.
  */
 export default function Composer({ placeholder, repeats = true }: { placeholder?: string; repeats?: boolean } = {}) {

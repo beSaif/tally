@@ -11,12 +11,13 @@
  * named by the first 8 characters of their id, shown in [brackets].
  */
 import type { Bill, BillPatch, BillSuggestion, Cadence, Category, Entry, EntryPatch, Memory, MonthsSummary, Summary, SummaryCategory } from '@shared/api';
-import { addDays, addMonths, daysBetween, isValidDay, isoWeekKey, toLocalMinute, weekdayOf } from '@shared/dates';
+import { addDays, addMonths, comparableRange, daysBetween, isValidDay, isoWeekKey, periodRange, previousRange, toLocalMinute, weekdayOf, type PeriodKind } from '@shared/dates';
 import { formatAmount, spentCents } from '@shared/money';
 import { lang, t } from '../i18n';
 import { api, isAbortError } from './api';
 import type { ToolCall, ToolDef } from './ai/types';
-import type { BillDraft, Card, ChartPoint, PendingAction, ProposedChange, ProposedEntry } from './chat-types';
+import type { BillDraft, Card, ChartPoint, PendingAction, ProposedChange, ProposedEntry, SummaryCard } from './chat-types';
+import { comparedLabel, weekRangeLabel } from './format';
 import { matchCategory, normalizeOccurredAt } from './gemini';
 import { findEntry } from './ledger';
 import { addMemory, forgetMemory, memories, shortId } from './memory';
@@ -547,6 +548,69 @@ const showChart: ChatTool = {
   },
 };
 
+/** The period kind a range is exactly (a calendar week, month or year), or null. */
+export function periodKindOf(from: string, to: string): PeriodKind | null {
+  for (const kind of ['week', 'month', 'year'] as const) {
+    const r = periodRange(kind, from);
+    if (r.from === from && r.to === to) return kind;
+  }
+  return null;
+}
+
+const showSummary: ChatTool = {
+  kind: 'display',
+  def: {
+    name: 'show_summary',
+    description:
+      'Show the person a period at a glance under your answer, as Analytics does: the total, the change on the period before, spending day by day (month by month for long spans), the top categories and, for a month, the budget. Use it for "how is my month going", "how did I do last week", overviews and recaps; for a calendar week, month or year pass its first and last day. Then keep your text to the one or two things worth saying.',
+    parameters: {
+      type: 'object',
+      properties: { title: str('A short title, in the reply language'), from: str(`First day, ${DAY}`), to: str(`Last day, ${DAY}`) },
+      required: ['title', 'from', 'to'],
+    },
+  },
+  step: () => t('chat.step.summaryCard'),
+  async run(args, deps) {
+    const r = dayRange(args);
+    if (typeof r === 'string') return { content: r };
+    if (r.to > addDays(addMonths(r.from, MAX_ENTRY_MONTHS), -1)) return { content: err(`show_summary covers at most ${MAX_ENTRY_MONTHS} months`) };
+    const today = toLocalMinute(deps.now()).slice(0, 10);
+    const kind = periodKindOf(r.from, r.to);
+    const language = lang.value;
+    let compared: { from: string; to: string };
+    let comparedWith: string;
+    if (kind) {
+      const prev = previousRange(kind, r);
+      compared = comparableRange(r, prev, today);
+      comparedWith = comparedLabel(kind, prev, compared, language);
+    } else {
+      const w = previousWindow(r.from, r.to);
+      compared = { from: w.prev_from, to: w.prev_to };
+      comparedWith = weekRangeLabel(compared, language);
+    }
+    const s = await deps.api.summary({ ...r, prev_from: compared.from, prev_to: compared.to });
+    const prev = s.previous && s.previous.total_cents > 0 ? s.previous.total_cents : null;
+    const cats = [...s.by_category].sort((a, b) => b.total_cents - a.total_cents);
+    const card: SummaryCard = {
+      id: newCardId(),
+      kind: 'summary',
+      title: text(args.title) || t('chat.card.summary'),
+      from: r.from,
+      to: r.to,
+      totalCents: s.total_cents,
+      count: s.count,
+      prevCents: prev,
+      comparedWith,
+      byMonth: daysBetween(r.from, r.to) > 62,
+      days: s.by_day.map((d) => ({ day: d.day, cents: d.total_cents })),
+      categories: cats.map((c) => ({ id: c.category_id, name: c.name, cents: c.total_cents })),
+      budgetCents: kind === 'month' && deps.budgetCents ? deps.budgetCents : null,
+      link: kind ? `/overview?p=${kind}&d=${r.from}` : null,
+    };
+    return { content: `Summary shown. ${summaryText(s, deps.currency)}${prev !== null ? `\nCompared with ${compared.from}..${compared.to}.` : ''}`, card };
+  },
+};
+
 const SCREENS = ['home', 'entries', 'analytics', 'category', 'bills', 'bill', 'report', 'settings'] as const;
 type ScreenName = (typeof SCREENS)[number];
 
@@ -955,6 +1019,7 @@ export const TOOLS: readonly ChatTool[] = [
   getBudgets,
   showEntries,
   showChart,
+  showSummary,
   openScreen,
   addEntries,
   updateEntries,

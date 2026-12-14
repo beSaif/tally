@@ -1,8 +1,7 @@
 /**
  * Shared costs: "dinner 92, half for Marc" logs 46 as the person's own expense and 46 owed by
- * Marc; Home says "Marc owes you 128.40 ›", whose sheet lists what for and settles it. Also the
- * Split control by hand (½ or a custom amount, recent names as chips), French, and the desktop
- * dashboard. Real API; Gemini mocked (fixtures.split). Screenshots go to the feature's folder.
+ * Marc; Bills shows what is owed as one card into /owed, which lists what for and settles it. Also
+ * the Split control by hand (½ or a custom amount, recent names as chips), French, and desktop. Real API; Gemini mocked (fixtures.split). Screenshots go to the feature's folder.
  * BEFORE=1 instead takes the "before" shots of the same screens (for the code before the feature).
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -28,6 +27,12 @@ async function balances(page: Page): Promise<SharedBalance[]> {
 }
 
 /** The design's month plus groceries for the flat on Sunday, 82.40 of it owed by Marc. */
+/** What Marc owes, as the Worker counts it ("" when nothing). */
+async function marcOwes(page: Page): Promise<string> {
+  const b = (await balances(page)).find((x) => x.name === 'Marc');
+  return b ? (b.owed_cents / 100).toFixed(2) : '';
+}
+
 async function sharedAccount(page: Page): Promise<void> {
   await designAccount(page);
   if (BEFORE) return;
@@ -62,8 +67,7 @@ test('"dinner 92, half for Marc" logs 46, Marc owes 128.40, then Settled clears 
   await page.goto('/');
   // Only the person's share counts: 1 284.60 + 82.40.
   await expect(page.locator('.hero')).toContainText('1 367');
-  const line = page.locator('.owed-line');
-  await expect(line).toHaveText(/Marc owes you 82\.40/);
+  expect(await marcOwes(page)).toBe('82.40');
 
   await logText(page, 'dinner 92, half for Marc');
   const sheet = sheetOf(page);
@@ -84,30 +88,33 @@ test('"dinner 92, half for Marc" logs 46, Marc owes 128.40, then Settled clears 
   const saved = (await listEntries(page, '2026-10-05', '2026-10-05')).find((e) => e.description === 'Dinner');
   expect(saved).toMatchObject({ amount_cents: 4600, split_with: 'Marc', owed_cents: 4600, settled_at: null, category_name: 'Dining' });
   await expect(page.locator('.hero')).toContainText('1 413');
-  await expect(line).toHaveText(/Marc owes you 128\.40/);
+  expect(await marcOwes(page)).toBe('128.40');
   await expect(page.locator('.entries li.fresh')).toContainText('Marc owes 46.00');
   await page.evaluate(() => window.scrollTo(0, 0));
-  await snap(page, 'after-01-home-owed');
+  await snap(page, 'after-01-home');
 
-  await line.click();
-  const owed = page.getByRole('dialog', { name: 'Marc owes you' });
-  await expect(owed.locator('.owed-total')).toHaveText(/128\.40\s*CHF/);
-  await expect(owed.getByText('From 2 shared expenses')).toBeVisible();
-  await expect(owed.locator('.owed-rows li')).toHaveCount(2);
-  await expect(owed.locator('.owed-rows li').first()).toContainText('Dinner');
-  await expect(owed.locator('.owed-rows li').first()).toContainText('of 92.00');
-  await snap(page, 'after-04-owed-sheet');
+  // What is owed lives on Bills: one card into /owed.
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Bills' }).click();
+  await expect(page.locator('.owed-card')).toHaveText(/Owed to you\s*Marc\s*128\.40/);
+  await snap(page, 'after-04-bills-owed');
+  await page.locator('.owed-card').click();
+  const marc = page.getByRole('region', { name: 'Marc owes you' });
+  await expect(marc.locator('.owed-sum')).toHaveText('128.40');
+  await expect(marc.locator('.owed-rows li')).toHaveCount(2);
+  await expect(marc.locator('.owed-rows li').first()).toContainText('Dinner');
+  await expect(marc.locator('.owed-rows li').first()).toContainText('of 92.00');
 
-  await owed.getByRole('button', { name: 'Settled' }).click();
-  await expect(owed).toBeHidden();
+  await marc.getByRole('button', { name: 'All paid back' }).click();
   await expect(page.getByText('Settled with Marc')).toBeVisible();
-  await expect(line).toHaveCount(0);
-  // Settling changes nothing in the person's own spending.
-  await expect(page.locator('.hero')).toContainText('1 413');
+  await expect(marc).toHaveCount(0);
   expect(await balances(page)).toEqual([]);
   const after = (await listEntries(page, '2026-10-04', '2026-10-05')).filter((e) => e.split_with === 'Marc');
   expect(after).toHaveLength(2);
   for (const e of after) expect(e.settled_at).toEqual(expect.any(Number));
+  // Settling changes nothing in the person's own spending.
+  await page.getByRole('button', { name: '← Back' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
+  await expect(page.locator('.hero')).toContainText('1 413');
   await snap(page, 'after-05-settled');
 });
 
@@ -116,7 +123,7 @@ test('Split by hand: a recent name as a chip, and a custom amount owed', async (
   await prepare(page, { withKey: true });
   await sharedAccount(page);
   await page.goto('/');
-  await expect(page.locator('.owed-line')).toBeVisible();
+  await expect(page.locator('.hero')).toContainText('1 367');
 
   await logText(page, 'taxi home 30');
   const sheet = sheetOf(page);
@@ -151,7 +158,7 @@ test('Split by hand: a recent name as a chip, and a custom amount owed', async (
   await expect(sheet).toBeHidden();
   const saved = (await listEntries(page, '2026-10-05', '2026-10-05')).find((e) => e.description.startsWith('Taxi'));
   expect(saved).toMatchObject({ amount_cents: 2000, split_with: 'Marc', owed_cents: 1000 });
-  await expect(page.locator('.owed-line')).toHaveText(/Marc owes you 92\.40/);
+  await expect.poll(() => marcOwes(page)).toBe('92.40');
 
   // Off again: it is all the person's again.
   await page.locator('.entries li', { hasText: 'Taxi' }).first().click();
@@ -161,7 +168,7 @@ test('Split by hand: a recent name as a chip, and a custom amount owed', async (
   await expect(edit.getByLabel('Amount')).toHaveValue('30.00');
   await edit.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(edit).toBeHidden();
-  await expect(page.locator('.owed-line')).toHaveText(/Marc owes you 82\.40/);
+  await expect.poll(() => marcOwes(page)).toBe('82.40');
 });
 
 test('French: "dîner 92, moitié pour Marc"', async ({ page }) => {
@@ -180,18 +187,18 @@ test('French: "dîner 92, moitié pour Marc"', async ({ page }) => {
   await snap(page, 'after-08-fr-confirm');
   await sheet.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(sheet).toBeHidden();
-  await expect(page.locator('.owed-line')).toHaveText(/Marc vous doit 46\.00/);
-  await page.locator('.owed-line').click();
-  const owed = page.getByRole('dialog', { name: 'Marc vous doit' });
-  await expect(owed.getByText('Sur 1 dépense partagée')).toBeVisible();
-  await expect(owed.getByRole('button', { name: 'Réglé' })).toBeVisible();
-  await snap(page, 'after-09-fr-owed-sheet');
+  await page.goto('/bills');
+  await expect(page.locator('.owed-card')).toHaveText(/On vous doit\s*Marc\s*46\.00/);
+  await page.locator('.owed-card').click();
+  const owed = page.getByRole('region', { name: 'Marc vous doit' });
+  await expect(owed.locator('.owed-sum')).toHaveText('46.00');
+  await snap(page, 'after-09-fr-owed');
 });
 
 test.describe('desktop', () => {
   test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
 
-  test('the dashboard says who owes what, and settles from a side sheet', async ({ page }) => {
+  test('the sidebar opens what is owed; the dashboard stays about spending', async ({ page }) => {
     await prepare(page, { withKey: true });
     await sharedAccount(page);
     await page.goto('/');
@@ -200,10 +207,10 @@ test.describe('desktop', () => {
       await snap(page, 'before-10-desktop-dashboard');
       return;
     }
-    await expect(page.locator('.owed-line')).toHaveText(/Marc owes you 82\.40/);
+    await expect(page.getByText(/owes you/)).toHaveCount(0);
     await snap(page, 'after-10-desktop-dashboard');
-    await page.locator('.owed-line').click();
-    await expect(page.getByRole('dialog', { name: 'Marc owes you' })).toBeVisible();
-    await snap(page, 'after-11-desktop-owed-sheet');
+    await page.getByRole('link', { name: 'Owed to you' }).click();
+    await expect(page.getByRole('region', { name: 'Marc owes you' })).toBeVisible();
+    await snap(page, 'after-11-desktop-owed');
   });
 });

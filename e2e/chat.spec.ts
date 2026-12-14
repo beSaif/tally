@@ -90,6 +90,31 @@ test('charts from exact totals: by weekday, then where the money goes with a but
   await shot(page, 'chat-04-link-opens-category');
 });
 
+test('an overview of the month: the total, its change, the days, the categories, and a way into Analytics', async ({ page }) => {
+  const model = await openChat(page);
+  model.scripts.push({
+    match: /month going/i,
+    turns: [
+      () => ({ calls: [{ name: 'show_summary', args: { title: 'October so far', from: '2026-10-01', to: '2026-10-31' } }] }),
+      (seen) => ({ text: `${/total ([\d  ]+\.\d{2}) CHF/.exec(seen.results[0]?.content ?? '')?.[1]} CHF so far, Groceries first.` }),
+    ],
+  });
+  await ask(page, 'How is my month going?');
+  await settled(page);
+  const card = lastAnswer(page).locator('.ccard-summary');
+  await expect(card.locator('.ccard-total')).toHaveText(/1\s284\.60\s*CHF/);
+  await expect(card.locator('.ov-delta')).toHaveText(/vs 1–5 Sept$/);
+  await expect(card.locator('.ccard-sub')).toHaveText('32 entries · 64% of the 2 000 budget');
+  await expect(card.locator('.trend-col')).toHaveCount(31);
+  await expect(card.locator('.bars li').first()).toHaveText(/^Groceries\s*32%\s*412\.30/);
+  await expect(card.locator('.ccard-rest')).toHaveText(/1 more category\s*78\.00/);
+  await expect(lastAnswer(page).locator('.chat-answer')).toContainText('1 284.60 CHF so far');
+  await shot(page, 'chat-07-summary');
+  await card.getByRole('button', { name: /Open in Analytics/ }).click();
+  await expect(page).toHaveURL(/\/overview\?p=month&d=2026-10-01/);
+  await expect(page.getByRole('heading', { name: 'October 2026' })).toBeVisible();
+});
+
 test('shows entries as a card, and a tap opens one to edit', async ({ page }) => {
   const model = await openChat(page);
   model.scripts.push({

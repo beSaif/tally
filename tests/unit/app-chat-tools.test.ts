@@ -118,6 +118,29 @@ describe('display tools', () => {
     expect((cols.card as { points: unknown[] }).points).toHaveLength(7);
   });
 
+  it('show_summary: a month at a glance, compared with the same days of the month before, linked to Analytics', async () => {
+    apiMock.summary.mockResolvedValueOnce({
+      from: '2026-11-01', to: '2026-11-30', total_cents: 14_950, count: 4, last_day: null,
+      by_category: [{ category_id: CATS[2]!.id, name: 'Bills', total_cents: 6_000, count: 1 }, { category_id: CATS[1]!.id, name: 'Groceries', total_cents: 8_000, count: 1 }],
+      by_day: [{ day: '2026-11-02', total_cents: 450, count: 1 }],
+      previous: { total_cents: 10_000, count: 3 },
+    });
+    const out = await runTool(call('show_summary', { title: 'November', from: '2026-11-01', to: '2026-11-30' }), deps() as never);
+    // 10 November: 1–10 Nov against 1–10 Oct.
+    expect(apiMock.summary).toHaveBeenCalledWith(expect.objectContaining({ from: '2026-11-01', to: '2026-11-30', prev_from: '2026-10-01', prev_to: '2026-10-10' }));
+    expect(out.card).toMatchObject({
+      kind: 'summary', title: 'November', totalCents: 14_950, prevCents: 10_000, byMonth: false, budgetCents: 200_000, link: '/overview?p=month&d=2026-11-01',
+      categories: [{ name: 'Groceries', cents: 8_000 }, { name: 'Bills', cents: 6_000 }],
+    });
+    expect(out.content).toContain('Summary shown.');
+  });
+
+  it('show_summary: any other span compares with the days just before it, with no link or budget', async () => {
+    const out = await runTool(call('show_summary', { title: 'Lately', from: '2026-11-03', to: '2026-11-09' }), deps() as never);
+    expect(apiMock.summary).toHaveBeenCalledWith(expect.objectContaining({ prev_from: '2026-10-27', prev_to: '2026-11-02' }));
+    expect(out.card).toMatchObject({ kind: 'summary', link: null, budgetCents: null, prevCents: null });
+  });
+
   it('show_entries: a card with the rows and their total', async () => {
     const out = await runTool(call('show_entries', { title: 'Coffee', from: '2026-11-01', to: '2026-11-30', search: 'coffee' }), deps() as never);
     expect(out.card).toMatchObject({ kind: 'entries', title: 'Coffee', totalCents: 950, more: 0 });

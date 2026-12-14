@@ -1,17 +1,20 @@
 /**
- * Cards under a chat answer: entries (tap one to edit it), a chart, a button into the app, a
- * remembered fact, and a proposed change with Confirm / Cancel. Text stays in the app's inks;
+ * Cards under a chat answer: entries (tap one to edit it), a chart, a period at a glance (as
+ * Analytics shows it), a button into the app, a remembered fact, and a proposed change with
+ * Confirm / Cancel. Text stays in the app's inks;
  * the one accent is the largest bar, as in Analytics.
  */
 import { useState } from 'preact/hooks';
 import type { Entry } from '@shared/api';
-import { formatAmount } from '@shared/money';
+import { formatAmount, percentOf } from '@shared/money';
 import { lang, t } from '../i18n';
 import { canUndo, cancelCard, confirmCard, toggleCardRow, undoCard, undoMemoryCard } from '../lib/chat';
-import type { Card, PendingAction } from '../lib/chat-types';
-import { cadenceLabel, todayLocal, weekdayDayMonth, whenLabel } from '../lib/format';
+import { trendBuckets, type TrendBucket } from '../lib/analytics';
+import type { Card, PendingAction, SummaryCard as SummaryCardData } from '../lib/chat-types';
+import { arrowPercent, cadenceLabel, deltaPercent, monthLong, monthShort, todayLocal, weekdayDayMonth, whenLabel } from '../lib/format';
 import { currency } from '../lib/store';
 import { navigate } from '../router';
+import TrendColumns from './TrendColumns';
 
 type ActionCard = Extract<Card, { kind: 'action' }>;
 
@@ -24,6 +27,8 @@ export default function ChatCards({ cards, onOpenEntry }: { cards: readonly Card
             return <EntriesCard key={c.id} card={c} onOpenEntry={onOpenEntry} />;
           case 'chart':
             return <ChartCard key={c.id} card={c} />;
+          case 'summary':
+            return <SummaryCard key={c.id} card={c} />;
           case 'link':
             return (
               <button key={c.id} type="button" class="ccard-link" onClick={() => navigate(c.to)}>
@@ -139,6 +144,79 @@ function ChartCard({ card }: { card: Extract<Card, { kind: 'chart' }> }) {
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** Categories shown on a summary card; the rest fold into one line. */
+const SUMMARY_CATS = 5;
+
+function SummaryCard({ card }: { card: SummaryCardData }) {
+  const language = lang.value;
+  const today = todayLocal();
+  const change = card.prevCents !== null ? deltaPercent(card.totalCents, card.prevCents) : null;
+  const buckets = trendBuckets({ from: card.from, to: card.to }, card.days.map((d) => ({ day: d.day, total_cents: d.cents })), today, card.byMonth);
+  const begun = buckets.filter((b) => !b.ahead).length;
+  const average = begun > 1 && card.totalCents > 0 ? Math.round(card.totalCents / begun) : null;
+  const label = (b: TrendBucket) => (card.byMonth ? monthLong(b.day, language) : weekdayDayMonth(b.day, language));
+  const every = Math.max(1, Math.ceil(buckets.length / 6));
+  const tick = (b: TrendBucket, i: number) => (i % every === 0 ? (card.byMonth ? monthShort(b.day, language) : String(Number(b.day.slice(8)))) : null);
+  const shown = card.categories.slice(0, SUMMARY_CATS);
+  const rest = card.categories.slice(SUMMARY_CATS).reduce((n, c) => n + c.cents, 0);
+  const top = shown[0]?.cents ?? 0;
+  const budgetShare = card.budgetCents ? Math.min(100, (card.totalCents / card.budgetCents) * 100) : null;
+  return (
+    <div class="ccard ccard-summary">
+      <div class="ccard-head">
+        <span class="ccard-lbl">{card.title}</span>
+        {change !== null ? (
+          <span class={`ov-delta${change > 0 ? ' up' : ''}`}>{t('overview.deltaLabel', { delta: arrowPercent(change), period: card.comparedWith })}</span>
+        ) : null}
+      </div>
+      <div class="ccard-total">
+        <span class="big">{formatAmount(card.totalCents)}</span>
+        <span class="cur">{currency.value}</span>
+      </div>
+      <p class="ccard-sub">
+        {t('chat.card.count', { count: card.count })}
+        {card.budgetCents ? ` · ${t('chat.card.ofBudget', { share: percentOf(card.totalCents, card.budgetCents), budget: formatAmount(card.budgetCents, { decimals: false }) })}` : ''}
+      </p>
+      {budgetShare !== null ? (
+        <span class="track ccard-budget" aria-hidden="true">
+          <span class={`fill${card.totalCents >= (card.budgetCents ?? 0) ? ' acc' : ''}`} style={{ width: `${budgetShare}%` }} />
+        </span>
+      ) : null}
+      {card.count > 0 ? <TrendColumns buckets={buckets} label={label} tick={tick} averageCents={average} compact /> : null}
+      {shown.length ? (
+        <ul class="bars ccard-bars">
+          {shown.map((c) => (
+            <li key={c.id ?? 'other'}>
+              <span class="top">
+                <b>{c.name ?? t('common.other')}</b>
+                <span>
+                  <span class="share">{t('overview.share', { share: percentOf(c.cents, card.totalCents) })}</span> <span class="amt">{amount(c.cents)}</span>
+                </span>
+              </span>
+              <span class="track" aria-hidden="true">
+                <span class="fill" style={{ width: `${top > 0 ? Math.max(1, Math.round((c.cents / top) * 100)) : 0}%` }} />
+              </span>
+            </li>
+          ))}
+          {rest > 0 ? (
+            <li class="ccard-rest">
+              <span class="top">
+                <b>{t('chat.card.restCats', { count: card.categories.length - shown.length })}</b>
+                <span class="amt">{amount(rest)}</span>
+              </span>
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
+      {card.link ? (
+        <button type="button" class="ccard-link ccard-open" onClick={() => navigate(card.link ?? '/overview')}>
+          {t('chat.card.openAnalytics')} <span aria-hidden="true">→</span>
+        </button>
+      ) : null}
     </div>
   );
 }

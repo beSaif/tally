@@ -49,3 +49,18 @@ svg {
 .toast {
   margin-bottom: var(--kb, 0px);
 }
+
+/* iOS (Safari 26 and the home-screen app) blurs whatever scrolls under the status bar. An opaque
+   strip in the page's own colour over the top safe area keeps that band solid and clean instead. */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top, 0px);
+  background: var(--bg);
+  /* Over the page, under the sheets and their dimmed backdrop (30+). */
+  z-index: 25;
+  pointer-events: none;
+}

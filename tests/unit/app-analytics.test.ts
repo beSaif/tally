@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Category, Entry, MonthSummary } from '@shared/api';
-import { anchorDay, averageCents, biggestEntries, busiestDay, horizonDay, monthPoints, reportMonth, splitFixed, summaryQuestion, trendWindow } from '@app/lib/analytics';
+import { anchorDay, averageCents, biggestEntries, busiestDay, horizonDay, monthPoints, reportMonth, splitFixed, summaryQuestion, trendBuckets, trendWindow } from '@app/lib/analytics';
 
 const entry = (id: string, amount_cents: number, occurred_at: string): Entry => ({
   id,
@@ -135,5 +135,23 @@ describe('analytics helpers', () => {
     expect(q).toContain('Sum up September 2026 in two short sentences');
     expect(q).toContain('compared with August');
     expect(q).toMatch(/August: total 1\s150\.00; by category: Groceries 390\.00\.$/);
+  });
+});
+
+describe('trendBuckets', () => {
+  it('a month: one column per day, empty days at zero, the days after today ahead', () => {
+    const b = trendBuckets({ from: '2026-10-01', to: '2026-10-31' }, [{ day: '2026-10-03', total_cents: 500 }], '2026-10-05', false);
+    expect(b).toHaveLength(31);
+    expect(b[2]).toEqual({ day: '2026-10-03', cents: 500, ahead: false, today: false });
+    expect(b[4]).toMatchObject({ day: '2026-10-05', today: true, ahead: false });
+    expect(b[5]).toMatchObject({ ahead: true });
+  });
+
+  it('a year: one column per month, its days added up', () => {
+    const b = trendBuckets({ from: '2026-01-01', to: '2026-12-31' }, [{ day: '2026-02-03', total_cents: 500 }, { day: '2026-02-20', total_cents: 250 }], '2026-10-05', true);
+    expect(b.map((x) => x.day.slice(0, 7))).toHaveLength(12);
+    expect(b[1]).toMatchObject({ day: '2026-02-01', cents: 750 });
+    expect(b[9]).toMatchObject({ today: true, ahead: false });
+    expect(b[10]).toMatchObject({ ahead: true });
   });
 });

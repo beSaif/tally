@@ -36,7 +36,6 @@ import Hero, { LeftHero } from '../components/Hero';
 import HomeBills from '../components/HomeBills';
 import HomePayments, { usePaymentLink } from '../components/HomePayments';
 import ReviewCard from '../components/ReviewCard';
-import SharedBalances from '../components/SharedBalances';
 import SpendChart from '../components/SpendChart';
 import { BudgetPrompt, RecoveryCard, WeekBottles, WeekPending } from '../components/WeekHero';
 
@@ -148,7 +147,6 @@ export default function Dashboard() {
           ) : (
             <Hero totalCents={total} fixedCents={fixedSpent} budgetCents={hasBudget ? budgetCents : null} currency={currency.value} today={today} />
           )}
-          <SharedBalances />
           {hasBudget ? null : <BudgetPrompt />}
           {a ? <RecoveryCard a={a} onExplain={() => setExplaining(true)} /> : null}
         </div>

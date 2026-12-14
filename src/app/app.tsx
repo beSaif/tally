@@ -4,7 +4,7 @@ import { lang } from './i18n';
 import { isDesktop } from './lib/desktop';
 import { gate, isAppScreen, type Screen } from './lib/gate';
 import { resyncPush, shareLanguageWithWorker } from './lib/push';
-import { hasAiKey, refreshBootstrap, sessionState, settings } from './lib/store';
+import { refreshBootstrap, sessionState, settings } from './lib/store';
 import { dismissOnNavigate } from './lib/toast';
 import { onAppVisible } from './lib/visible';
 import { navigate, route } from './router';
@@ -72,7 +72,7 @@ function Routed() {
       )}
       {!desktop && hasTabBar(result.screen, r.query) ? <TabBar screen={result.screen} /> : null}
       <ToastHost
-        withComposer={!desktop && (result.screen === 'home' || result.screen === 'transactions' || (result.screen === 'bills' && !r.query.get('id')) || (result.screen === 'overview' && hasAiKey.value))}
+        withComposer={!desktop && (result.screen === 'home' || result.screen === 'transactions')}
       />
     </>
   );

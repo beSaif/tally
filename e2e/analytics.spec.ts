@@ -42,7 +42,7 @@ test('home | analytics tabs: one tap each way, back returns to home', async ({ p
   await expect(page.locator('.bars li').first()).toHaveText(/^Groceries\s*new\s*32%\s*412\.30/);
   await expect(page.locator('.bars li', { hasText: 'Bills' })).toHaveText(/Bills\s*same\s*19%\s*240\.00/);
   // Bills are a fixed cost out of the box.
-  await expect(page.locator('.ov-total .split')).toHaveText('Fixed 240.00 · Day-to-day 1 044.60');
+  await expect(page.locator('.ov-split .split-key')).toHaveText(/Fixed 240\.00\s*Day-to-day 1\s044\.60/);
   await shot(page, 'analytics-month');
 
   await tabs.getByRole('link', { name: 'Home' }).click();
@@ -206,7 +206,7 @@ test('category budget and fixed cost, set from the drill-down', async ({ page })
   await sheet.getByRole('switch', { name: 'Fixed cost' }).click();
   await expect(sheet.getByRole('switch', { name: 'Fixed cost' })).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');
-  await expect(page.locator('.ov-total .split')).toHaveText('Fixed 526.10 · Day-to-day 758.50');
+  await expect(page.locator('.ov-split .split-key')).toHaveText(/Fixed 526\.10\s*Day-to-day 758\.50/);
   await expect(page.locator('.bar-btn', { hasText: 'Dining' }).locator('.amt')).toHaveClass(/over/);
   await expect(page.locator('.bar-btn', { hasText: 'Dining' }).locator('.mark')).toHaveCount(1);
 
@@ -225,7 +225,7 @@ test('an entry marked a fixed cost moves to the fixed side of the split, in any 
   await page.goto('/overview');
   // Bills (240) and the premium (380); Health keeps its own day-to-day spending on the other side.
   await expect(page.locator('.ov-num')).toHaveText('1 664.60');
-  await expect(page.locator('.ov-total .split')).toHaveText('Fixed 620.00 · Day-to-day 1 044.60');
+  await expect(page.locator('.ov-split .split-key')).toHaveText(/Fixed 620\.00\s*Day-to-day 1\s044\.60/);
   // Unmarked in its entry sheet, it is day-to-day again.
   await page.locator('.bar-btn', { hasText: 'Health' }).click();
   await page.getByRole('dialog', { name: 'Health' }).locator('.entries li', { hasText: 'Health insurance' }).click();
@@ -234,7 +234,7 @@ test('an entry marked a fixed cost moves to the fixed side of the split, in any 
   await entry.getByRole('button', { name: 'Save' }).click();
   await expect(entry).toBeHidden();
   await page.keyboard.press('Escape');
-  await expect(page.locator('.ov-total .split')).toHaveText('Fixed 240.00 · Day-to-day 1 424.60');
+  await expect(page.locator('.ov-split .split-key')).toHaveText(/Fixed 240\.00\s*Day-to-day 1\s424\.60/);
 });
 
 test('entries without a category: a nudge opens them, and sorting one clears it', async ({ page }) => {

@@ -1,6 +1,6 @@
 /**
- * A bill's own form: keeping a habit Tally spotted (prefilled from it), or editing a bill. New bills
- * said out loud go through the capture sheet instead.
+ * A bill's own form: a new bill on a day picked in the calendar, keeping a habit Tally spotted
+ * (prefilled from it), or editing a bill. Bills can also be set up by talking in the chat.
  */
 import { useId, useState } from 'preact/hooks';
 import type { Bill, BillMode, BillSuggestion, Cadence } from '@shared/api';
@@ -14,7 +14,7 @@ import { CadenceChips, ModeSwitch } from './BillBits';
 import CurrencyChip from './CurrencyChip';
 import Sheet from './Sheet';
 
-export type BillSheetFor = { kind: 'keep'; suggestion: BillSuggestion } | { kind: 'edit'; bill: Bill };
+export type BillSheetFor = { kind: 'new'; day: string } | { kind: 'keep'; suggestion: BillSuggestion } | { kind: 'edit'; bill: Bill };
 
 interface Form {
   amount: string;
@@ -27,6 +27,9 @@ interface Form {
 }
 
 function formOf(target: BillSheetFor): Form {
+  if (target.kind === 'new') {
+    return { amount: '', currency: currency.value, description: '', categoryId: null, cadence: 'monthly', nextDue: target.day, mode: 'ask' };
+  }
   if (target.kind === 'edit') {
     const b = target.bill;
     return { amount: amountInputValue(b.amount_cents), currency: b.currency, description: b.description, categoryId: b.category_id, cadence: b.cadence, nextDue: b.next_due, mode: b.mode };
@@ -47,7 +50,10 @@ export default function BillSheet({ target, onClose, onSaved }: { target: BillSh
     setForm((f) => ({ ...f, ...patch }));
   };
   const keep = target.kind === 'keep';
-  const amountBad = parseAmount(form.amount) === null;
+  const creating = target.kind !== 'edit';
+  const title = keep ? t('bills.spotted') : target.kind === 'new' ? t('bills.newTitle') : t('bills.editTitle');
+  // A new bill starts empty: no red amount before anything is typed.
+  const amountBad = form.amount !== '' && parseAmount(form.amount) === null;
 
   const save = async () => {
     const cents = parseAmount(form.amount);
@@ -58,7 +64,7 @@ export default function BillSheet({ target, onClose, onSaved }: { target: BillSh
     try {
       const fields = { amount_cents: cents, currency: form.currency, description: form.description.trim(), category_id: form.categoryId, cadence: form.cadence, mode: form.mode };
       const bill =
-        target.kind === 'keep' ? (await createBill({ ...fields, first_due: form.nextDue })).bill : await updateBill(target.bill.id, { ...fields, next_due: form.nextDue });
+        target.kind === 'edit' ? await updateBill(target.bill.id, { ...fields, next_due: form.nextDue }) : (await createBill({ ...fields, first_due: form.nextDue })).bill;
       onSaved?.(bill);
       onClose();
     } catch {
@@ -68,11 +74,11 @@ export default function BillSheet({ target, onClose, onSaved }: { target: BillSh
   };
 
   return (
-    <Sheet label={keep ? t('bills.spotted') : t('bills.editTitle')} onClose={busy ? undefined : onClose} class="bill-sheet">
+    <Sheet label={title} onClose={busy ? undefined : onClose} class="bill-sheet">
       <div class="sheet-head">
         <span class={`lbl state${keep ? ' ink' : ''}`}>
           {keep ? <span class="dot" /> : null}
-          {keep ? t('bills.spotted') : t('bills.editTitle')}
+          {title}
         </span>
       </div>
       {target.kind === 'keep' ? (
@@ -96,6 +102,7 @@ export default function BillSheet({ target, onClose, onSaved }: { target: BillSh
             class={`mono amount-input${amountBad ? ' bad' : ''}`}
             inputMode="decimal"
             autocomplete="off"
+            placeholder="0.00"
             value={form.amount}
             aria-invalid={amountBad}
             style={{ width: `calc(${Math.max(4, form.amount.length)}ch + 2px)` }}
@@ -105,7 +112,7 @@ export default function BillSheet({ target, onClose, onSaved }: { target: BillSh
         </div>
         <label for={`${id}-w`}>{t('capture.what')}</label>
         <div>
-          <input id={`${id}-w`} type="text" autocomplete="off" maxLength={200} value={form.description} onInput={(e) => set({ description: e.currentTarget.value })} />
+          <input id={`${id}-w`} type="text" autocomplete="off" maxLength={200} placeholder={creating ? t('bills.whatPlaceholder') : undefined} value={form.description} onInput={(e) => set({ description: e.currentTarget.value })} />
         </div>
         <div id={`${id}-c`}>{t('capture.category')}</div>
         <div>
@@ -154,7 +161,7 @@ export default function BillSheet({ target, onClose, onSaved }: { target: BillSh
           </button>
         )}
         <button type="button" class="btn primary" disabled={busy} onClick={() => void save()}>
-          {busy ? '…' : keep ? t('bills.saveBill') : t('common.save')}
+          {busy ? '…' : creating ? t('bills.saveBill') : t('common.save')}
         </button>
       </div>
     </Sheet>

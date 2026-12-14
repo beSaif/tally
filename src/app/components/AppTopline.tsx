@@ -52,6 +52,7 @@ export function MenuButton() {
 function MenuSheet({ onClose }: { onClose: () => void }) {
   const items: Array<{ href: string; label: string }> = [
     { href: '/transactions', label: t('nav.transactions') },
+    { href: '/owed', label: t('shared.page') },
     { href: '/report', label: t('nav.report') },
     { href: '/settings', label: t('common.settings') },
   ];

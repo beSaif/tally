@@ -615,3 +615,68 @@
   color: var(--mute);
   font-size: 12.5px;
 }
+
+/* ---- a period at a glance (show_summary) ---- */
+.ccard-summary {
+  padding: 14px 16px 16px;
+}
+.ccard-summary .ccard-head {
+  align-items: center;
+}
+.ccard-total {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 4px;
+}
+.ccard-total .big {
+  font-family: var(--serif);
+  font-size: 40px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-feature-settings: 'tnum' 1;
+}
+.ccard-total .cur {
+  font-size: 13px;
+  color: var(--mute);
+}
+.ccard-sub {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--mute);
+}
+.ccard-budget {
+  display: block;
+  margin-top: 8px;
+}
+.ccard-budget .fill {
+  display: block;
+}
+.ccard-summary .trend {
+  margin-top: 10px;
+}
+.ccard-summary .ccard-bars {
+  margin-top: 8px;
+}
+.ccard-summary .bars li {
+  padding: 8px 0;
+}
+.ccard-summary .bars .top b,
+.ccard-summary .bars .top span {
+  font-size: 13px;
+}
+.ccard-summary .bars .share {
+  color: var(--mute);
+}
+.ccard-summary .ccard-rest .top {
+  margin-bottom: 0;
+}
+.ccard-summary .ccard-rest b {
+  color: var(--mute);
+  font-weight: 400;
+}
+.ccard-open {
+  margin-top: 10px;
+  font-size: 13px;
+  padding: 7px 12px;
+}

@@ -1,6 +1,6 @@
 /**
  * Every screen with the design page's numbers (October 2026: 1 284.60 of a 2 000 budget), against
- * the real API: home (A.1), earlier months, overview (A.3) with ask (C.3), settings, setup (00.1,
+ * the real API: home (A.1), earlier months, overview (A.3), settings, setup (00.1,
  * 00.2) and the sign-in screens. Screenshots: e2e/__screenshots__/screen-*.png.
  */
 import { expect, test } from '@playwright/test';
@@ -183,13 +183,15 @@ test('ledger: an entry saved into last month leaves this month alone and shows u
   await expect(empty).toBeVisible();
 });
 
-test('overview (A.3 + C.3): month, week, year, previous periods, deltas, ask', async ({ page }) => {
-  const { gemini } = await prepare(page, { withKey: true });
+test('overview (A.3): month, week, year, previous periods, deltas, the month day by day', async ({ page }) => {
+  await prepare(page, { withKey: true });
   await designAccount(page);
   await page.goto('/overview');
   await expect(page.getByRole('heading', { name: 'October 2026' })).toBeVisible();
   await expect(page.locator('.ov-num')).toHaveText('1 284.60');
   await expect(page.locator('.stats')).toHaveText('32 entries · avg 256.92 / day');
+  // The change on the same days of the month before, beside the total.
+  await expect(page.locator('.ov-total .ov-delta')).toHaveText(/^↑\d+% vs 1–5 Sept$/);
   const bars = page.locator('.bars li');
   await expect(bars).toHaveCount(6);
   // A running month compares with the same days of the month before: 1–5 September had only bills.
@@ -228,38 +230,12 @@ test('overview (A.3 + C.3): month, week, year, previous periods, deltas, ask', a
   await shot(page, 'screen-overview-year');
 
   await page.getByRole('tab', { name: 'Month' }).click();
-  gemini.hold();
-  await page.getByLabel('Ask your data').fill('Where did most of my money go this month?');
-  await page.getByRole('button', { name: 'Ask', exact: true }).click();
-  await expect(page.getByRole('status', { name: 'Thinking' })).toBeVisible();
-  await shot(page, 'screen-overview-ask-thinking', { fullPage: true });
-  gemini.release();
-  await expect(page.locator('.answer')).toHaveText('You spent 1 284.60 CHF. Groceries led at 32%.');
-  await expect(page.locator('.answer .acc')).toHaveText('Groceries');
-  await page.locator('.answer').scrollIntoViewIfNeeded();
-  await shot(page, 'screen-overview-ask');
-  await shot(page, 'screen-overview-ask-full', { fullPage: true });
-});
-
-test('overview: a question asked before the totals load still sends the totals per category', async ({ page }) => {
-  const { gemini } = await prepare(page, { withKey: true });
-  await designAccount(page);
-  // A slow connection: the period's summary has not arrived when the question is asked.
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route(/\/api\/summary\?/, async (route) => {
-    await held;
-    await route.continue().catch(() => undefined);
-  });
-  await page.goto('/overview');
-  await page.getByLabel('Ask your data').fill('Where did most of my money go this month?');
-  await page.getByRole('button', { name: 'Ask', exact: true }).click();
-  await expect(page.locator('.answer')).toHaveText(/Groceries led at 32%\.$/);
-  await expect(page.locator('.ov-total')).toHaveClass(/pending/);
-  const system = (gemini.generateBodies.at(-1)?.systemInstruction?.parts ?? []).map((p) => p.text ?? '').join('\n');
-  expect(system).toContain('By category:\n- Groceries 412.30 CHF\n- Dining 286.10 CHF\n- Bills 240.00 CHF\n- Transport 148.80 CHF\n- Fun 119.40 CHF\n- Shopping 78.00 CHF\n');
-  release();
-  await expect(page.locator('.ov-total')).not.toHaveClass(/pending/);
+  // The month day by day: a column per day, the days still to come as stubs; no ask box (that is the Chat tab).
+  await expect(page.locator('.ov-total .trend-col')).toHaveCount(31);
+  await expect(page.locator('.ov-total .trend-col.ahead')).toHaveCount(26);
+  await expect(page.getByRole('button', { name: 'Sat 3 Oct: 349.40' })).toBeVisible();
+  await expect(page.getByLabel('Ask your data')).toHaveCount(0);
+  await shot(page, 'screen-overview-full', { fullPage: true });
 });
 
 test('settings: a list of pages, each one a tap away', async ({ page }) => {

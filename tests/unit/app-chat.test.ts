@@ -223,7 +223,7 @@ describe('runTool', () => {
   it('has the read, display, write and memory tools', () => {
     expect(CHAT_TOOLS.map((t) => t.name)).toEqual([
       'get_summary', 'list_entries', 'aggregate_entries', 'get_monthly_totals', 'list_bills', 'get_budgets',
-      'show_entries', 'show_chart', 'open_screen',
+      'show_entries', 'show_chart', 'show_summary', 'open_screen',
       'add_entries', 'update_entries', 'delete_entries', 'save_bill', 'bill_action', 'set_budget',
       'remember', 'forget',
     ]);

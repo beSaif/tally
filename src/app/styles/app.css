@@ -3080,3 +3080,356 @@ body .toast.top {
 .screen.owed .owed-empty {
   max-width: 760px;
 }
+
+/* ---------- Bills: what people owe you, one card into /owed (OwedSummary.tsx) ---------- */
+.owed-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0 4px;
+  padding: 12px 14px 12px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-box);
+  color: var(--ink);
+  text-decoration: none;
+  box-shadow: var(--lift);
+}
+.owed-card:active {
+  background: var(--surface2);
+}
+.owed-card-ic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink2);
+}
+.owed-card-ic svg {
+  width: 18px;
+  height: 18px;
+}
+.owed-card-txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.owed-card-t {
+  font-size: 14.5px;
+  font-weight: 500;
+}
+.owed-card-who {
+  font-size: 12.5px;
+  color: var(--mute);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.owed-card-amt {
+  font-size: 15px;
+}
+.owed-card-chev {
+  display: flex;
+  color: var(--faint);
+}
+.owed-card-chev svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Bills: "+ Add a bill on 5 Oct" under the picked day. */
+.bill-add {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 4px 0 6px;
+  padding: 10px 12px;
+  border: 1px dashed var(--edge);
+  border-radius: var(--r-box);
+  background: transparent;
+  color: var(--ink2);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.bill-add:active {
+  background: var(--surface2);
+}
+.bill-add-ic {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.bill-add-ic svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ---------- Analytics, polished: the period centred, then cards (Overview.tsx) ---------- */
+.overview .tabs {
+  margin: 14px 0 14px;
+}
+.overview .period {
+  justify-content: space-between;
+  margin: 0 0 14px;
+  gap: 8px;
+}
+.overview .period button {
+  margin: 0;
+  width: 36px;
+  height: 36px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--lift);
+}
+.overview .period button:disabled {
+  background: transparent;
+  box-shadow: none;
+}
+.overview .period .lbl {
+  flex: 1;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.ov-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  padding: 16px 18px 18px;
+  margin-bottom: 12px;
+  box-shadow: var(--lift);
+}
+.ov-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 24px;
+}
+.ov-card-t {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mute);
+}
+.ov-card-aside {
+  font-size: 12.5px;
+  color: var(--mute);
+  font-feature-settings: 'tnum' 1;
+}
+.overview .ov-total {
+  margin-bottom: 12px;
+}
+.overview .ov-total .amount-row {
+  margin-top: 4px;
+}
+.overview .ov-total .big {
+  font-size: 52px;
+}
+.overview .ov-total .stats {
+  margin-top: 6px;
+  font-size: 13px;
+}
+/* The change on the period before: ink when spending rose, quiet when it fell. */
+.ov-delta {
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--surface2);
+  color: var(--ink2);
+  white-space: nowrap;
+  font-feature-settings: 'tnum' 1;
+}
+.ov-delta.up {
+  color: var(--ink);
+}
+
+/* The period as columns (TrendColumns.tsx). */
+.trend {
+  margin-top: 14px;
+}
+.trend-tip {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  height: 18px;
+  font-size: 12px;
+  color: var(--mute);
+}
+.trend-tip b {
+  color: var(--ink);
+  font-weight: 500;
+  font-size: 12.5px;
+}
+.trend-plot {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 92px;
+  margin-top: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.trend.compact .trend-plot {
+  height: 64px;
+}
+.trend-col {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.trend-col i {
+  display: block;
+  width: 100%;
+  max-width: 22px;
+  margin: 0 auto;
+  border-radius: 4px 4px 0 0;
+  background: var(--ink);
+  opacity: 0.82;
+  transition: height 0.3s ease, opacity 0.15s;
+}
+.trend-col.today i {
+  opacity: 1;
+}
+.trend-col.hot i {
+  opacity: 1;
+  background: var(--acc);
+}
+.trend-col.ahead i {
+  height: 3px;
+  background: var(--line);
+  opacity: 1;
+}
+.trend-avg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed var(--faint);
+  pointer-events: none;
+}
+.trend-ticks {
+  display: flex;
+  gap: 2px;
+  margin-top: 6px;
+  font-size: 10.5px;
+  color: var(--mute);
+  font-feature-settings: 'tnum' 1;
+}
+.trend-ticks span {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  white-space: nowrap;
+  overflow: visible;
+}
+.trend-key {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--faint);
+}
+
+/* Fixed and day-to-day: one bar, two segments with a 2px gap. */
+.split-bar {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  margin-top: 12px;
+}
+.split-bar span {
+  flex-basis: 0;
+  min-width: 4px;
+  border-radius: 4px;
+}
+.split-fixed {
+  background: var(--faint);
+}
+.split-daily {
+  background: var(--ink);
+}
+.split-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--mute);
+}
+.split-key .k {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.split-key .k::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.split-key .k.fixed::before {
+  background: var(--faint);
+}
+.split-key .k.daily::before {
+  background: var(--ink);
+}
+.split-key b {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.ov-cats .bars {
+  margin-top: 2px;
+}
+.ov-cats .bars-cap {
+  margin-top: 2px;
+  font-size: 12px;
+}
+.ov-cats .bars li:last-child {
+  padding-bottom: 4px;
+}
+.ov-empty {
+  text-align: center;
+  padding: 24px 0;
+}
+.overview .ov-links {
+  gap: 8px;
+  margin: 6px 0 8px;
+}
+.overview .ov-links a.ov-pill {
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+/* No composer on Analytics or Bills: the end of the page only clears the tab bar. */
+.overview,
+.screen--list.bills {
+  padding-bottom: calc(32px + var(--safe-b));
+}
+.has-tabbar .overview,
+.has-tabbar .screen--list.bills {
+  padding-bottom: calc(var(--tab-h) + 24px + var(--safe-b));
+}

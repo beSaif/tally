@@ -1,7 +1,8 @@
 /**
- * Bills (/bills): a month calendar of what comes due, paid and still to pay. Tapping a day scopes
- * the composer to it, so saying "piano lessons 140 monthly" puts a bill on that day. `?id=` opens one
- * bill: its next dates, what it paid, and how it is logged.
+ * Bills (/bills): a month calendar of what comes due, paid and still to pay, and what people owe
+ * you (one line into /owed). Tapping a day picks it; "Add a bill" puts a new one on that day (the
+ * chat can set bills up too). `?id=` opens one bill: its next dates, what it paid, and how it is
+ * logged.
  */
 import { useEffect, useState } from 'preact/hooks';
 import type { Bill, BillDetail, BillSuggestion, Entry } from '@shared/api';
@@ -25,19 +26,17 @@ import {
   syncBills,
   updateBill,
 } from '../lib/bills';
-import { billDay, capture } from '../lib/capture';
 import { cadenceLabel, dayOf, dayShortMonth, monthLongYear, timeOf, todayLocal, weekdayDayMonth } from '../lib/format';
-import { currency, hasAiKey } from '../lib/store';
+import { currency } from '../lib/store';
 import { showToast } from '../lib/toast';
 import { onAppVisible } from '../lib/visible';
 import { back, navigate, route, setQuery } from '../router';
 import { cadenceName, ModeSwitch, RepeatMark } from '../components/BillBits';
 import { EntryAmount } from '../components/EntryList';
 import BillSheet, { type BillSheetFor } from '../components/BillSheet';
-import CaptureSheet from '../components/CaptureSheet';
-import Composer from '../components/Composer';
+import OwedSummary from '../components/OwedSummary';
 import EntrySheet from '../components/EntrySheet';
-import { IconChevronLeft, IconChevronRight } from '../components/Icons';
+import { IconChevronLeft, IconChevronRight, IconPlus } from '../components/Icons';
 import Sheet from '../components/Sheet';
 
 export default function Bills() {
@@ -134,18 +133,13 @@ function BillsCalendar() {
   const day = picked && isValidDay(picked) ? picked : today;
   const month = monthRange(day);
   const [found, setFound] = useState(false);
+  const [adding, setAdding] = useState(false);
 
   useEffect(() => {
     void syncBills();
     void loadSuggestions();
     return onAppVisible(() => void syncBills());
   }, []);
-
-  // What is said in the composer here is a bill on the picked day.
-  useEffect(() => {
-    billDay.value = day;
-  }, [day]);
-  useEffect(() => () => void (billDay.value = null), []);
 
   const byDay = dueInMonth(bills.value, month.from, month.to);
   const all = [...byDay.values()].flat();
@@ -163,7 +157,7 @@ function BillsCalendar() {
   const days = Array.from({ length: cells }, (_, i) => addDays(start, i));
 
   return (
-    <main class={`screen screen--list bills${capture.value.kind !== 'idle' ? ' capturing' : ''}`}>
+    <main class="screen screen--list bills">
       <header class="topline">
         <button type="button" onClick={() => back('/')}>
           {t('common.back')}
@@ -196,6 +190,7 @@ function BillsCalendar() {
         ) : null}
       </div>
       <TotalsNote codes={all.map((d) => d.bill.currency)} />
+      <OwedSummary />
 
       <div class="bills-cols">
       <div class="bills-cal">
@@ -240,17 +235,26 @@ function BillsCalendar() {
           ))}
         </ul>
       ) : (
-        <p class="month-note">
-          {t('bills.nothingDue')} · {t('bills.addHint')}
-        </p>
+        <p class="month-note">{t('bills.nothingDue')}</p>
       )}
+      <button type="button" class="bill-add" onClick={() => setAdding(true)}>
+        <span class="bill-add-ic" aria-hidden="true">
+          <IconPlus />
+        </span>
+        {t('bills.addOn', { date: dayShortMonth(day, language) })}
+      </button>
       {billsLoaded.value && bills.value.length === 0 ? <p class="month-note">{t('bills.empty')}</p> : null}
       {bills.value.length > 0 ? <AllBills /> : null}
       </div>
       </div>
 
-      <Composer placeholder={t(hasAiKey.value ? 'composer.billPlaceholder' : 'composer.billPlaceholderNoKey', { date: dayShortMonth(day, language) })} repeats={false} />
-      <CaptureSheet />
+      {adding ? (
+        <BillSheet
+          target={{ kind: 'new', day: day < today ? today : day }}
+          onClose={() => setAdding(false)}
+          onSaved={(bill) => showToast({ text: t('bills.saved', { name: bill.description, date: dayShortMonth(bill.anchor, language) }) })}
+        />
+      ) : null}
       {found ? <FoundSheet onClose={() => setFound(false)} /> : null}
     </main>
   );

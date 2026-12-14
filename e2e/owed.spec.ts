@@ -34,9 +34,12 @@ async function owedAccount(page: Page): Promise<void> {
 test('see who owes what, tick one off, undo, settle a person, take it back', async ({ page }) => {
   await prepare(page, { withKey: true });
   await owedAccount(page);
-  await page.goto('/');
-  await expect(page.locator('.owed-line')).toHaveCount(2);
-  await page.getByRole('link', { name: /Everything owed to you/ }).click();
+  // One card on Bills: the total and who.
+  await page.goto('/bills');
+  const card = page.locator('.owed-card');
+  await expect(card).toHaveText(/Owed to you\s*Marc, Léa\s*188\.40/);
+  await snap(page, '00-bills-card');
+  await card.click();
   await expect(page).toHaveURL(/\/owed$/);
 
   const head = page.locator('.owed-head');
@@ -79,21 +82,21 @@ test('see who owes what, tick one off, undo, settle a person, take it back', asy
   await snap(page, '03-all-paid');
 });
 
-test('the Home sheet ticks off one row at a time', async ({ page }) => {
+test('Home stays about logging: what is owed is on Bills and in the menu, and the card goes once nobody owes', async ({ page }) => {
   await prepare(page, { withKey: true });
   await owedAccount(page);
   await page.goto('/');
-  await page.locator('.owed-line', { hasText: 'Marc' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Marc owes you' });
-  await expect(sheet.locator('.owed-total')).toHaveText(/128\.40\s*CHF/);
-  await snap(page, '04-home-sheet');
-  await sheet.getByRole('checkbox', { name: 'Mark Groceries for the flat paid back' }).click();
-  await expect(sheet.locator('.owed-total')).toHaveText(/46\.00\s*CHF/);
-  await expect(page.locator('.owed-line', { hasText: 'Marc' })).toHaveText(/Marc owes you 46\.00/);
-  // The last row ticked: nothing left, the sheet goes.
-  await sheet.getByRole('checkbox', { name: 'Mark Dinner at Bottega paid back' }).click();
-  await expect(sheet).toBeHidden();
-  await expect(page.locator('.owed-line')).toHaveCount(1);
+  await expect(page.locator('.hero')).toBeVisible();
+  await expect(page.getByText(/owes you/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Owed to you' }).click();
+  await expect(page).toHaveURL(/\/owed$/);
+  await page.getByRole('region', { name: 'Marc owes you' }).getByRole('button', { name: 'All paid back' }).click();
+  await page.getByRole('region', { name: 'Léa owes you' }).getByRole('button', { name: 'All paid back' }).click();
+  await expect(page.getByText('Nobody owes you anything.')).toBeVisible();
+  await page.goto('/bills');
+  await expect(page.locator('.bill-sums')).toBeVisible();
+  await expect(page.locator('.owed-card')).toHaveCount(0);
 });
 
 test.describe('desktop', () => {

@@ -1,55 +1,16 @@
 /**
- * Shared costs on Home and the dashboard: a quiet line per person, "Marc owes you 128.40 ›", that
- * opens a sheet with what they owe for. Each row ticks off on its own ("paid back"), "Settled"
- * clears the lot, both with undo; the sheet links to the whole picture (/owed). Nothing shows
- * while nobody owes anything.
+ * Shared costs, the rows of /owed: each open item ticks off on its own ("paid back"), a whole
+ * person clears at once, both with undo; what was paid back can be taken back. Bills shows the
+ * total as one card (OwedSummary) into that page.
  */
-import { useEffect, useState } from 'preact/hooks';
-import type { Entry, SharedBalance } from '@shared/api';
-import { formatAmount, splitAmount } from '@shared/money';
-import { nameKey, owedHomeCents } from '@shared/split';
+import { useState } from 'preact/hooks';
+import type { Entry } from '@shared/api';
+import { formatAmount } from '@shared/money';
+import { owedHomeCents } from '@shared/split';
 import { lang, t } from '../i18n';
 import { dayShortMonth, todayLocal } from '../lib/format';
-import { balances, loadBalances, reopen, settle, settleEntries } from '../lib/shared-costs';
-import { currency } from '../lib/store';
+import { reopen, settle, settleEntries } from '../lib/shared-costs';
 import { showToast } from '../lib/toast';
-import { onAppVisible } from '../lib/visible';
-import { linkTo } from '../router';
-import { IconClose } from './Icons';
-import Sheet from './Sheet';
-
-export default function SharedBalances() {
-  const [open, setOpen] = useState<string | null>(null);
-  useEffect(() => {
-    void loadBalances();
-    return onAppVisible(() => void loadBalances());
-  }, []);
-  const list = balances.value ?? [];
-  const shown = open ? list.find((b) => nameKey(b.name) === nameKey(open)) : undefined;
-  if (list.length === 0) return null;
-  return (
-    <>
-      <ul class="owed-lines" aria-label={t('shared.sheet')}>
-        {list.map((b) => (
-          <li key={b.name}>
-            <button type="button" class="owed-line" onClick={() => setOpen(b.name)}>
-              <span>{t('shared.owesYou', { name: b.name, amount: formatAmount(b.owed_cents) })}</span>
-              <span class="chev" aria-hidden="true">
-                ›
-              </span>
-            </button>
-          </li>
-        ))}
-        <li>
-          <a class="owed-see-all" href="/owed" onClick={linkTo('/owed')}>
-            {t('shared.seeAll')}
-          </a>
-        </li>
-      </ul>
-      {shown ? <OwedSheet balance={shown} onClose={() => setOpen(null)} /> : null}
-    </>
-  );
-}
 
 /** "Undo" for what was just marked paid back. */
 function offerUndo(text: string, ids: string[]): void {
@@ -131,63 +92,5 @@ export function PaidRow({ entry: e, home }: { entry: Entry; home: string }) {
         </button>
       </span>
     </li>
-  );
-}
-
-function OwedSheet({ balance, onClose }: { balance: SharedBalance; onClose: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const home = currency.value;
-  const { int, frac } = splitAmount(balance.owed_cents);
-  const done = async () => {
-    setBusy(true);
-    setFailed(false);
-    try {
-      await payAll(balance.name, home);
-      onClose();
-    } catch {
-      setBusy(false);
-      setFailed(true);
-    }
-  };
-  return (
-    <Sheet label={t('shared.title', { name: balance.name })} onClose={busy ? undefined : onClose} class="owed-sheet">
-      <div class="sheet-head">
-        <span class="lbl ink">{t('shared.title', { name: balance.name })}</span>
-        <button type="button" class="ibtn ghost sm" aria-label={t('common.close')} onClick={onClose} disabled={busy}>
-          <IconClose />
-        </button>
-      </div>
-      <div class="owed-total">
-        <span class="big">
-          {int}
-          <span class="frac">{frac}</span>
-        </span>
-        <span class="cur">{home}</span>
-      </div>
-      <p class="note owed-count">{t('shared.items', { count: balance.entries.length })}</p>
-      <ul class="rows owed-rows">
-        {balance.entries.map((e) => (
-          <OwedRow key={e.id} entry={e} home={home} disabled={busy} />
-        ))}
-      </ul>
-      <p class="note owed-hint">{t('shared.settleHint', { name: balance.name })}</p>
-      <a class="sec-link owed-all" href="/owed" onClick={linkTo('/owed')}>
-        {t('shared.seeAll')}
-      </a>
-      {failed ? (
-        <p class="err line" role="alert">
-          {t('shared.settleFailed')}
-        </p>
-      ) : null}
-      <div class="btns">
-        <button type="button" class="btn" onClick={onClose} disabled={busy}>
-          {t('common.close')}
-        </button>
-        <button type="button" class="btn primary" onClick={() => void done()} disabled={busy}>
-          {busy ? '…' : t('shared.settle')}
-        </button>
-      </div>
-    </Sheet>
   );
 }

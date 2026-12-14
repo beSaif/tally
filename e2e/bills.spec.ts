@@ -147,19 +147,20 @@ test('calendar: the month of bills, a day picked, a bill said for that day', asy
   await page.getByRole('button', { name: 'Wed 14 Oct: 45.00' }).click();
   await expect(page.locator('.bill-rows')).toContainText('Swisscom mobile');
 
-  // An empty day: the composer is now about that day.
+  // An empty day: "Add a bill" puts a new one on that day.
   await page.getByRole('button', { name: 'Fri 30 Oct: nothing due' }).click();
-  await expect(page.getByText('Nothing due · Say a bill to put it on this day.')).toBeVisible();
-  const composer = page.getByLabel('Describe an expense');
-  await expect(composer).toHaveAttribute('placeholder', 'A bill on 30 Oct — or just talk');
+  await expect(page.getByText('Nothing due', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Describe an expense')).toHaveCount(0);
   await shot(page, 'bills-calendar-day');
-  await composer.fill('piano lessons 140 monthly');
-  await page.getByRole('button', { name: 'Send' }).click();
-  const sheet = page.getByRole('dialog');
-  await expect(sheet.locator('.kv')).toContainText(/First due\s*Fri 30 Oct/);
-  await expect(sheet.locator('.repeat-val')).toHaveText('Monthly, on the 30th');
-  await shot(page, 'bills-calendar-confirm');
+  await page.getByRole('button', { name: 'Add a bill on 30 Oct' }).click();
+  const sheet = page.getByRole('dialog', { name: 'New bill' });
+  await expect(sheet.getByLabel('Next due')).toHaveValue('2026-10-30');
+  await sheet.getByLabel('Amount').fill('140');
+  await sheet.getByLabel('What').fill('Piano Lessons');
+  await shot(page, 'bills-calendar-new');
   await sheet.getByRole('button', { name: 'Save bill' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole('status')).toContainText('Piano Lessons saved · first on 30 Oct');
   await expect(page.getByRole('button', { name: 'Fri 30 Oct: 140.00' })).toBeVisible();
   await expect(page.locator('.bill-rows')).toContainText('Piano Lessons');
 

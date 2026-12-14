@@ -29,7 +29,6 @@ import Hero, { LeftHero } from '../components/Hero';
 import HomeBills from '../components/HomeBills';
 import HomePayments, { usePaymentLink } from '../components/HomePayments';
 import ReviewCard from '../components/ReviewCard';
-import SharedBalances from '../components/SharedBalances';
 import SyncStatus, { useResumeOutbox } from '../components/SyncStatus';
 import { BudgetPrompt, RecoveryCard, WeekBottles, WeekPending } from '../components/WeekHero';
 
@@ -93,7 +92,6 @@ export default function Home() {
       ) : (
         <Hero totalCents={total} fixedCents={fixedCents(entries, categories.value)} budgetCents={hasBudget ? budget : null} currency={currency.value} today={today} />
       )}
-      <SharedBalances />
       {hasBudget ? (
         a ? (
           <>

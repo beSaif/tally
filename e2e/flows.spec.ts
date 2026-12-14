@@ -170,17 +170,9 @@ test('sign in, log, edit, delete, overview, export, ask, notifications, log out 
   expect(lines).toHaveLength(4);
   expect(csv).toContain('2026-10-05,20:14,25.00,CHF,Coop,Home,Weekly shop,text,');
 
-  // ---- ask your data (the period's entries go along as context)
-  await page.getByLabel('Ask your data').fill('How much did I spend this month?');
-  await page.getByRole('button', { name: 'Ask', exact: true }).click();
-  await expect(page.locator('.answer')).toHaveText('You spent 52.30 CHF. Home led at 48%.');
-  await expect(page.locator('.answer .mono')).toHaveText('52.30');
-  await expect(page.locator('.answer .acc')).toHaveText('Home');
-  const ask = gemini.generateBodies.at(-1);
-  const askSystem = ask?.systemInstruction?.parts?.[0]?.text ?? '';
-  expect(askSystem).toContain('Period: October 2026 (2026-10-01..2026-10-31)');
-  expect(askSystem).toContain('Coop | Weekly shop');
-  await shot(page, 'flow-overview-ask', { fullPage: true });
+  // ---- questions go to the Chat tab: Analytics has no ask box
+  await expect(page.getByLabel('Ask your data')).toHaveCount(0);
+  await shot(page, 'flow-overview', { fullPage: true });
 
   // ---- settings: notifications on this device, then a test notification
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();

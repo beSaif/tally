@@ -3,7 +3,7 @@
  * covers, one category's line through them, the busiest day and the biggest entries.
  */
 import type { Category, Entry, MonthSummary, Summary, SummaryCategory } from '@shared/api';
-import { addMonths, isValidDay, type DayRange } from '@shared/dates';
+import { addDays, addMonths, isValidDay, type DayRange } from '@shared/dates';
 import { formatAmount, spentCents } from '@shared/money';
 
 /** How many months a trend shows, the period's own month included. */
@@ -100,4 +100,37 @@ export function summaryQuestion(title: string, comparedWith: string, s: Summary,
       ? `${comparedWith}: total ${formatAmount(s.previous.total_cents)}; by category: ${previous || 'none'}.`
       : `Nothing was logged in ${comparedWith}.`,
   ].join('\n');
+}
+
+/** One column of a period's trend: a day (week, month) or a month (year). */
+export interface TrendBucket {
+  /** First day it covers. 'YYYY-MM-DD' */
+  day: string;
+  cents: number;
+  /** Still to come: drawn as an empty slot. */
+  ahead: boolean;
+  /** Holds today. */
+  today: boolean;
+}
+
+/**
+ * A period's spending as columns: one per day for a week or a month, one per month for a year,
+ * every slot present (empty days are columns at zero), the ones after today marked ahead.
+ */
+export function trendBuckets(range: DayRange, byDay: ReadonlyArray<{ day: string; total_cents: number }>, today: string, year: boolean): TrendBucket[] {
+  const out: TrendBucket[] = [];
+  if (year) {
+    const sums = new Map<string, number>();
+    for (const d of byDay) sums.set(d.day.slice(0, 7), (sums.get(d.day.slice(0, 7)) ?? 0) + d.total_cents);
+    for (let day = range.from; day <= range.to; day = addMonths(day, 1)) {
+      const key = day.slice(0, 7);
+      out.push({ day, cents: sums.get(key) ?? 0, ahead: key > today.slice(0, 7), today: key === today.slice(0, 7) });
+    }
+    return out;
+  }
+  const sums = new Map(byDay.map((d) => [d.day, d.total_cents]));
+  for (let day = range.from; day <= range.to; day = addDays(day, 1)) {
+    out.push({ day, cents: sums.get(day) ?? 0, ahead: day > today, today: day === today });
+  }
+  return out;
 }
