@@ -96,7 +96,7 @@ test('an overview of the month: the total, its change, the days, the categories,
     match: /month going/i,
     turns: [
       () => ({ calls: [{ name: 'show_summary', args: { title: 'October so far', from: '2026-10-01', to: '2026-10-31' } }] }),
-      (seen) => ({ text: `${/total ([\d  ]+\.\d{2}) CHF/.exec(seen.results[0]?.content ?? '')?.[1]} CHF so far, Groceries first.` }),
+      (seen) => ({ text: `${/: total ([^,]+) CHF,/.exec(seen.results[0]?.content ?? '')?.[1]} CHF so far, Groceries first.` }),
     ],
   });
   await ask(page, 'How is my month going?');
@@ -108,7 +108,7 @@ test('an overview of the month: the total, its change, the days, the categories,
   await expect(card.locator('.trend-col')).toHaveCount(31);
   await expect(card.locator('.bars li').first()).toHaveText(/^Groceries\s*32%\s*412\.30/);
   await expect(card.locator('.ccard-rest')).toHaveText(/1 more category\s*78\.00/);
-  await expect(lastAnswer(page).locator('.chat-answer')).toContainText('1 284.60 CHF so far');
+  await expect(lastAnswer(page).locator('.chat-answer')).toContainText(/1\s284\.60 CHF so far/);
   await shot(page, 'chat-07-summary');
   await card.getByRole('button', { name: /Open in Analytics/ }).click();
   await expect(page).toHaveURL(/\/overview\?p=month&d=2026-10-01/);

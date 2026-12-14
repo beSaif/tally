@@ -71,11 +71,8 @@ test('switching to French in Settings translates every screen', async ({ page })
   await expect(page.getByRole('link', { name: 'Exporter en CSV →' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Rapport · octobre →' })).toHaveAttribute('href', '/report?m=2026-10');
   await expect(page.locator('.bars .share').first()).toHaveText(`32${NNBSP}%`);
-  await expect(page.getByLabel('Interroger vos dépenses')).toHaveAttribute('placeholder', `Demandez${NNBSP}: «${NNBSP}combien en café ce mois-ci${NNBSP}?${NNBSP}»`);
-  await page.getByLabel('Interroger vos dépenses').fill('Combien ce mois-ci ?');
-  await page.getByRole('button', { name: 'Demander' }).click();
-  await expect(page.locator('.answer')).toContainText('Vous avez dépensé 1');
-  await expect(page.locator('.answer .acc')).toHaveText('Groceries');
+  await expect(page.locator('.ov-cats .ov-card-t')).toHaveText('Où est passé l’argent');
+  await expect(page.locator('.ov-split .split-key')).toHaveText(/Fixe 240\.00\s*Quotidien/);
   await page.getByRole('tab', { name: 'Semaine' }).click();
   await expect(page.getByRole('heading', { name: 'Semaine 41 · 5–11 oct.' })).toBeVisible();
   await shot(page, 'fr-overview-week');
