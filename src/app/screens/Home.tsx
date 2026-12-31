@@ -9,11 +9,11 @@ import { t } from '../i18n';
 import { allowance } from '../lib/allowance';
 import { latestEntries } from '../lib/allowance-view';
 import { capture, composerFocusRequest } from '../lib/capture';
-import { billsStalled, loadSuggestions, syncBills } from '../lib/bills';
-import { fixedCents, monthKeyOf, sumCents } from '../lib/format';
+import { loadSuggestions, syncBills } from '../lib/bills';
+import { monthKeyOf, sumCents } from '../lib/format';
 import { offerInstallOnce } from '../lib/install';
 import { freshIds, loadCurrentMonth, months } from '../lib/ledger';
-import { categories, currency, hasAiKey, settings } from '../lib/store';
+import { currency, hasAiKey, settings } from '../lib/store';
 import { today as todaySignal } from '../lib/today';
 import { onAppVisible } from '../lib/visible';
 import { linkTo, route, setQuery } from '../router';
@@ -25,7 +25,7 @@ import Composer from '../components/Composer';
 import EntryList from '../components/EntryList';
 import EntrySheet from '../components/EntrySheet';
 import ExampleChips from '../components/ExampleChips';
-import Hero, { LeftHero } from '../components/Hero';
+import Hero from '../components/Hero';
 import HomeBills from '../components/HomeBills';
 import HomePayments, { usePaymentLink } from '../components/HomePayments';
 import ReviewCard from '../components/ReviewCard';
@@ -85,13 +85,13 @@ export default function Home() {
       <AppTopline />
       <SyncStatus />
 
-      {hasBudget && !failed && !(a === null && billsStalled.value) ? (
-        // With a budget, what is left this week leads; the month is the line under it. Offline
-        // before the bills ever came in, it cannot be worked out: the month's total leads instead.
-        <LeftHero a={a} totalCents={total} fixedCents={fixedCents(entries, categories.value)} budgetCents={budget} currency={currency.value} today={today} />
-      ) : (
-        <Hero totalCents={total} fixedCents={fixedCents(entries, categories.value)} budgetCents={hasBudget ? budget : null} currency={currency.value} today={today} />
-      )}
+      <Hero
+        totalCents={total}
+        budgetCents={hasBudget ? budget : null}
+        currency={currency.value}
+        today={today}
+        waiting={!failed && !current?.loaded && entries.length === 0}
+      />
       {hasBudget ? (
         a ? (
           <>

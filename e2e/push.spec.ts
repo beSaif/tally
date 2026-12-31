@@ -264,7 +264,7 @@ test('offline: the shell opens from the service worker and API calls say so', as
   await prepare(page, { withKey: true });
   await designAccount(page);
   await page.goto('/');
-  await expect(page.locator('.hero .meta-row')).toContainText('1 284.60 of 2 000 spent this month');
+  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
@@ -276,11 +276,11 @@ test('offline: the shell opens from the service worker and API calls say so', as
   await expect(page.locator('.toast')).toHaveText("You're offline.");
   // The list's last copy stands in for the error state (e2e/offline.spec.ts goes further).
   await expect(page.getByText(/^Offline · last updated/)).toBeVisible();
-  await expect(page.locator('.hero .meta-row')).toContainText('1 284.60 of 2 000 spent this month');
+  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
   await expect(page.getByLabel('Describe an expense')).toBeVisible();
 
   // Back online, the month is fetched again and the offline line goes.
   await context.setOffline(false);
   await expect(page.getByText(/^Offline · last updated/)).toBeHidden();
-  await expect(page.locator('.hero .meta-row')).toContainText('1 284.60 of 2 000 spent this month');
+  await expect(page.locator('.hero .hero-num')).toHaveText('1 284.60');
 });

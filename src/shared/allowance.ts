@@ -262,17 +262,6 @@ export function weeklyAllowance(input: AllowanceInput): Allowance | null {
   };
 }
 
-/**
- * Where the month's spending should be by the end of `today` to land on budget: the fixed costs
- * logged so far, plus the day-to-day budget's share of the days gone (today included). The pace
- * marker on Home's month bar.
- */
-export function paceCents(a: Allowance, today: string): number {
-  const days = daysBetween(a.month.from, a.month.to);
-  const gone = today < a.month.from ? 0 : today > a.month.to ? days : daysBetween(a.month.from, today);
-  return a.fixed.loggedCents + Math.round((Math.max(0, a.dailyBudgetCents) * gone) / days);
-}
-
 /** How the month still ends on budget after this week went over (see `recoveryPlan`). */
 export type RecoveryPlan =
   /** The weeks ahead share what is left: `perWeekCents` a full week (the one week left, when only one is), instead of `usualPerWeekCents` without the overspend. */

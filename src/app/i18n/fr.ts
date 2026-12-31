@@ -85,8 +85,6 @@ export const fr: Dict = {
   // ---- home ----
   'home.spent': 'Dépensé ce mois-ci',
   'home.ofBudget': '{pct} % de {budget}',
-  'home.keyFixed': 'Fixe {amount}',
-  'home.keyDaily': 'Courant {amount}',
   'home.daysLeft_one': '{count} jour restant',
   'home.daysLeft_other': '{count} jours restants',
   'home.lastDay': 'Dernier jour',
@@ -99,14 +97,6 @@ export const fr: Dict = {
   'home.setBudget': 'Fixez un budget mensuel pour voir ce que vous pouvez dépenser chaque semaine →',
   'home.latest': 'Dernières dépenses',
   'home.allEntries': 'Toutes les dépenses →',
-  'home.leftWeek': 'Reste cette semaine',
-  'home.overWeek': 'Dépassé cette semaine',
-  'home.perDay': '≈ {amount} par jour · encore {days} jours',
-  'home.weekLastDay': 'Jusqu’à ce soir, dernier jour de la semaine',
-  'home.monthGone': 'Le budget du mois est dépensé',
-  'home.monthSpent': '{spent} dépensés sur {budget} ce mois-ci',
-  'home.keyPace': 'Rythme du jour',
-  'home.paceAt': 'Où en être ce soir : {amount}',
 
   // ---- weekly allowance ----
   'week.left': 'Reste cette semaine',

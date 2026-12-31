@@ -41,10 +41,12 @@ export function WeekBottles({ a, onExplain }: { a: Allowance; onExplain: () => v
   return (
     <section class="bottles-sec">
       <button type="button" class="bottles-btn" aria-haspopup="dialog" aria-label={`${t('week.bottles')}: ${spoken}. ${t('week.explain')}`} onClick={onExplain}>
-        {/* What is left this week leads the hero above; the head only names the chart. */}
-        <span class="bottles-head" aria-hidden="true">
-          <span class="lbl">{t('week.bottles')}</span>
-        </span>
+        {/* The hero is the month's total, so what is left this week reads here. Over: the plan card says it. */}
+        {usedUp || a.weekLeftCents < 0 ? null : (
+          <span class="bottles-head" aria-hidden="true">
+            {t('week.leftNow', { amount: formatBudget(wholeDown(a.weekLeftCents)) })}
+          </span>
+        )}
         <span class="bottles" aria-hidden="true">
           {list.map((b) => {
             return (

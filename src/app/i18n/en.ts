@@ -84,8 +84,6 @@ export const en = {
   // ---- home ----
   'home.spent': 'Spent this month',
   'home.ofBudget': '{pct}% of {budget}',
-  'home.keyFixed': 'Fixed {amount}',
-  'home.keyDaily': 'Day-to-day {amount}',
   'home.daysLeft_one': '{count} day left',
   'home.daysLeft_other': '{count} days left',
   'home.lastDay': 'Last day',
@@ -98,14 +96,6 @@ export const en = {
   'home.setBudget': 'Set a monthly budget to see what you can spend each week →',
   'home.latest': 'Latest',
   'home.allEntries': 'All entries →',
-  'home.leftWeek': 'Left this week',
-  'home.overWeek': 'Over this week',
-  'home.perDay': '≈ {amount} a day · {days} days to go',
-  'home.weekLastDay': 'Until tonight, the week’s last day',
-  'home.monthGone': 'The month’s budget is spent',
-  'home.monthSpent': '{spent} of {budget} spent this month',
-  'home.keyPace': 'Pace today',
-  'home.paceAt': 'Where spending should be by tonight: {amount}',
 
   // ---- weekly allowance ----
   'week.left': 'Left this week',

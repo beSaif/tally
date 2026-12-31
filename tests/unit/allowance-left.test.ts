@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allowanceWith, paceCents, recoveryPlan, weeklyAllowance, type AllowanceEntry, type AllowanceInput } from '@shared/allowance';
+import { allowanceWith, recoveryPlan, weeklyAllowance, type AllowanceEntry, type AllowanceInput } from '@shared/allowance';
 
 const entry = (day: string, cents: number, extra: Partial<AllowanceEntry> = {}): AllowanceEntry => ({
   amount_cents: cents,
@@ -12,20 +12,6 @@ const entry = (day: string, cents: number, extra: Partial<AllowanceEntry> = {}):
 const none = new Map<string, number | null>();
 // December 2026: weeks 1–6, 7–13, 14–20, 21–27, 28–31. A budget of 310 is 10 a day.
 const input = (today: string, entries: AllowanceEntry[], budgetCents = 31_000): AllowanceInput => ({ today, budgetCents, entries, fixedCategories: none, bills: [] });
-
-describe('paceCents', () => {
-  it('is the day-to-day share of the days gone, today included, on top of fixed costs logged', () => {
-    const a = weeklyAllowance(input('2026-12-07', [entry('2026-12-01', 6_200, { fixed: true })]))!;
-    // 310 − 62 fixed = 248 for 31 days, 7 days gone: 56; plus the 62 logged.
-    expect(paceCents(a, '2026-12-07')).toBe(6_200 + 5_600);
-  });
-  it('is the whole budget on the last day, and stays inside the month', () => {
-    const a = weeklyAllowance(input('2026-12-31', []))!;
-    expect(paceCents(a, '2026-12-31')).toBe(31_000);
-    expect(paceCents(a, '2027-01-02')).toBe(31_000);
-    expect(paceCents(a, '2026-11-30')).toBe(0);
-  });
-});
 
 describe('recoveryPlan', () => {
   it('is null while the week is within its share', () => {

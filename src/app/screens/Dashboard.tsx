@@ -13,7 +13,7 @@ import { lang, t } from '../i18n';
 import { allowance } from '../lib/allowance';
 import { latestEntries } from '../lib/allowance-view';
 import { api, isAbortError } from '../lib/api';
-import { bills, billsStalled, loadSuggestions, nextLabel, syncBills } from '../lib/bills';
+import { bills, loadSuggestions, nextLabel, syncBills } from '../lib/bills';
 import { capture, composerFocusRequest } from '../lib/capture';
 import { cumulative, projectMonth, upcomingBills } from '../lib/dashboard';
 import { arrowPercent, comparedLabel, deltaPercent, elapsedDays, fixedCents, monthLongYear, sumCents } from '../lib/format';
@@ -32,7 +32,7 @@ import Composer from '../components/Composer';
 import EntryList from '../components/EntryList';
 import EntrySheet from '../components/EntrySheet';
 import ExampleChips from '../components/ExampleChips';
-import Hero, { LeftHero } from '../components/Hero';
+import Hero from '../components/Hero';
 import HomeBills from '../components/HomeBills';
 import HomePayments, { usePaymentLink } from '../components/HomePayments';
 import ReviewCard from '../components/ReviewCard';
@@ -142,11 +142,13 @@ export default function Dashboard() {
 
       <section class={`card dash-hero${hasBudget ? ' dash-week' : ''}`}>
         <div class="dash-hero-main">
-          {hasBudget && !(current?.status === 'error' && entries.length === 0) && !(a === null && billsStalled.value) ? (
-            <LeftHero a={a} totalCents={total} fixedCents={fixedSpent} budgetCents={budgetCents} currency={currency.value} today={today} />
-          ) : (
-            <Hero totalCents={total} fixedCents={fixedSpent} budgetCents={hasBudget ? budgetCents : null} currency={currency.value} today={today} />
-          )}
+          <Hero
+            totalCents={total}
+            budgetCents={hasBudget ? budgetCents : null}
+            currency={currency.value}
+            today={today}
+            waiting={current?.status !== 'error' && !current?.loaded && entries.length === 0}
+          />
           {hasBudget ? null : <BudgetPrompt />}
           {a ? <RecoveryCard a={a} onExplain={() => setExplaining(true)} /> : null}
         </div>

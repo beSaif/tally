@@ -1,5 +1,6 @@
 /**
- * Left to spend (Marc, a student on 900 a month): Home leads with what is left, the confirm sheet
+ * Left to spend (Marc, a student on 900 a month): Home leads with the month's total and says what is
+ * left this week on the weeks' card, the confirm sheet
  * says what is left after this, an overspent week gets a recovery plan, rent gets a nudge to count
  * as fixed, and the desktop forecast stops extrapolating fixed costs. Monday 5 October 2026, a
  * budget of 900 EUR. Screenshots go to the feature's review folder (LTS_PHASE names them
@@ -79,23 +80,18 @@ async function logText(page: Page, gemini: MockGemini, text: string, parsed: { a
 
 const hero = (page: Page) => page.locator('.hero');
 
-test('home on track: what is left this week leads, the month is the line under it, with a pace marker', async ({ page }) => {
+test('home on track: the month total leads, what is left this week is on the bottles card', async ({ page }) => {
   await marc(page);
   await page.goto('/');
   await expect(page.locator('.bottle')).toHaveCount(5);
   // 900 − 475 fixed = 425 for day-to-day; 1–4 Oct spent 66.70, so 358.30 is left for the 27 days
-  // from today: this week's 7 days get 92.89, and 21.30 is spent today. 71.59 / 7 ≈ 10 a day.
-  await expect(hero(page).locator('h1')).toHaveText('Left this week');
-  await expect(hero(page).locator('.hero-num')).toHaveText('71.59');
-  await expect(hero(page).locator('.hero-sub')).toHaveText('≈ 10 a day · 7 days to go');
-  await expect(hero(page).locator('.meta-row')).toHaveText(/563 of 900 spent this month\s*26 days left/);
-  // By tonight: the 475 of fixed costs plus 5 days of 425/31 = 543.55, under the bar's 563.
-  await expect(hero(page).locator('.pace-mark')).toHaveAttribute('title', 'Where spending should be by tonight: 543.55');
-  await expect(hero(page).locator('.pace-mark')).toHaveAttribute('style', /left: 60\.39/);
-  await expect(hero(page).locator('.track-key')).toHaveText(/Fixed 475\.00\s*Day-to-day 88\.00\s*Pace today/);
-  // On track: no recovery card, and the bottles no longer repeat the hero's figure.
+  // from today: this week's 7 days get 92.89, and 21.30 is spent today: 71.59 left.
+  await expect(hero(page).locator('h1')).toHaveText('Spent this month');
+  await expect(hero(page).locator('.hero-num')).toHaveText('563.00');
+  await expect(hero(page).locator('.meta-row')).toHaveText(/63% of 900\s*26 days left/);
+  // On track: no recovery card.
   await expect(page.locator('.plan-card')).toHaveCount(0);
-  await expect(page.locator('.bottles-head')).toHaveText('This month, week by week');
+  await expect(page.locator('.bottles-head')).toHaveText('71 left this week');
   await snap(page, '01-home-on-track');
 });
 
@@ -128,9 +124,8 @@ test('week over: a recovery plan on Home and in the sheet, with no double negati
   await marc(page, NIGHT_OUT);
   await page.goto('/');
   await expect(page.locator('.bottle')).toHaveCount(5);
-  await expect(hero(page).locator('h1')).toHaveText('Over this week');
-  await expect(hero(page).locator('h1')).toHaveClass(/acc/);
-  await expect(hero(page).locator('.hero-num')).toHaveText('31.41');
+  await expect(hero(page).locator('.hero-num')).toHaveText('666.00');
+  await expect(page.locator('.bottles-head')).toHaveCount(0);
   // 358.30 − 124.30 = 234 for the 20 days from the 12th: 81.90 a full week; 92.89 without the 31.41.
   const card = page.locator('.plan-card');
   await expect(card).toHaveText('Over by 32 this week. Next weeks: 81 a week (not 92) to finish the month on budget.');
@@ -167,7 +162,7 @@ test('rent: asked once to count it as fixed; one tap does, and the week stays fa
   await expect(sheet).toBeHidden();
   const saved = (await listEntries(page, '2026-10-01', '2026-10-31')).find((x) => x.description === 'Rent');
   expect(saved?.fixed).toBe(true);
-  await expect(hero(page).locator('.hero-num')).toHaveText('71.59');
+  await expect(page.locator('.bottles-head')).toHaveText('71 left this week');
 
   // Asked once: a laptop repair at 30% of the budget is not asked about again.
   await logText(page, gemini, 'Laptop repair 280', { amount: 280, description: 'Laptop repair', category: 'Shopping' });
@@ -187,7 +182,7 @@ test('a first big entry is asked about too, and "Not fixed" puts it away', async
   await expect(sheetOf(page).locator('.after-row')).toHaveText(/After this\s*209 over this week/);
 });
 
-test('French: what is left leads, and the plan reads in French', async ({ page }) => {
+test('French: the month total leads, and the plan reads in French', async ({ page }) => {
   await prepare(page, { withKey: true });
   await signUp(page, { language: 'fr', settings: { setup_complete: true, budget_cents: 90_000, currency: 'EUR', language: 'fr' } });
   // The same month, in the French account's categories.
@@ -195,13 +190,13 @@ test('French: what is left leads, and the plan reads in French', async ({ page }
   await seedEntries(page, [...OCTOBER, ...NIGHT_OUT].map((x) => ({ ...x, category: x.category ? (fr[x.category] ?? x.category) : null })));
   await page.goto('/');
   await expect(page.locator('.bottle')).toHaveCount(5);
-  await expect(hero(page).locator('h1')).toHaveText('Dépassé cette semaine');
-  await expect(hero(page).locator('.meta-row')).toHaveText(/666 dépensés sur 900 ce mois-ci\s*26 jours restants/);
+  await expect(hero(page).locator('h1')).toHaveText('Dépensé ce mois-ci');
+  await expect(hero(page).locator('.meta-row')).toHaveText(/74\s% de 900\s*26 jours restants/);
   await expect(page.locator('.plan-card')).toHaveText('32 de trop cette semaine. Semaines suivantes : 81 par semaine (au lieu de 92) pour finir le mois dans le budget.');
   await snap(page, '08-home-week-over-fr');
 });
 
-test('bills cannot sync (offline): the month total leads rather than an empty figure', async ({ page }) => {
+test('bills cannot sync (offline): the month total still shows, with no bottles', async ({ page }) => {
   await marc(page);
   await page.route('**/api/bills/sync', (route) => route.abort());
   await page.goto('/');
@@ -230,7 +225,7 @@ test.describe('desktop', () => {
     await page.goto('/');
     await expect(page.locator('.dash-week .bottle')).toHaveCount(5);
     await expect(page.getByRole('img', { name: /Running total for/ })).toBeVisible();
-    await expect(page.locator('.dash-hero .hero h1')).toHaveText('Left this week');
+    await expect(page.locator('.dash-hero .hero h1')).toHaveText('Spent this month');
     // 88 of day-to-day spending in 5 days: 17.60 a day, 545.60 by the 31st, plus the 475 of fixed
     // costs once (before: 563 / 5 × 31 = 3 490.60).
     const stats = page.locator('.card-head .dash-stats');
