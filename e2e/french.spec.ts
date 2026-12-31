@@ -106,7 +106,7 @@ test.describe('a French device', () => {
     }
     await shot(page, 'fr-setup-defaults');
     await page.getByRole('button', { name: 'Commencer' }).click();
-    await expect(page.getByText('Rien de noté pour l’instant. Tapez une ligne ou touchez le micro.')).toBeVisible();
+    await expect(page.getByText('Rien encore. Tapez une ligne ou touchez le micro.')).toBeVisible();
     await shot(page, 'fr-home-empty');
   });
 });

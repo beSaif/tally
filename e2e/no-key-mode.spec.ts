@@ -37,7 +37,7 @@ test('setup: a three-step guide, and a busy Google never locks Continue', async 
   await expect(guide.getByRole('listitem')).toHaveCount(3);
   await expect(guide.getByRole('link', { name: 'Open Google AI Studio ↗' })).toHaveAttribute('href', 'https://aistudio.google.com/apikey');
   await expect(guide).toContainText('Create API key');
-  await expect(guide).toContainText('come back here and tap Paste');
+  await expect(guide).toContainText('tap Paste here');
   await expect(page.getByRole('link', { name: 'Get a key →' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Skip for now — type entries yourself' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeDisabled();
@@ -47,7 +47,7 @@ test('setup: a three-step guide, and a busy Google never locks Continue', async 
   // Google busy: the key is real (it got past auth), so Continue anyway is offered.
   await busyKeyCheck(page, 'quota');
   await page.getByLabel('Google Gemini API key').fill(TEST_KEY);
-  await expect(page.getByText('Google is busy right now, but the key looks right. You can continue.')).toBeVisible();
+  await expect(page.getByText('Google is busy, but the key looks right.')).toBeVisible();
   const anyway = page.getByRole('button', { name: 'Continue anyway' });
   await expect(anyway).toBeEnabled();
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
@@ -63,7 +63,7 @@ test('setup: a three-step guide, and a busy Google never locks Continue', async 
   await busyKeyCheck(page, 'network');
   await page.getByRole('button', { name: 'Google Gemini API key' }).click();
   await page.getByLabel('Google Gemini API key').fill(`${TEST_KEY}x`);
-  await expect(page.getByText('Can’t reach the provider. Check your connection, or continue anyway.')).toBeVisible();
+  await expect(page.getByText('Can’t reach the provider. Check your connection.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await snap(page, '03-setup-key-network');
@@ -83,7 +83,7 @@ test('skip the key: type entries yourself, from example lines to the manual form
 
   // Home without a key: examples to tap, and a hint that does not promise voice.
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByText('Nothing logged yet. Type a line, or try one:')).toBeVisible();
+  await expect(page.getByText('Nothing yet. Try one:')).toBeVisible();
   const examples = page.getByRole('group', { name: 'Examples to try' });
   await expect(examples.getByRole('button')).toHaveText(['Coffee 4.50', 'Groceries 23.40 at Coop', 'Tram 3.60']);
   await expect(composer(page)).toHaveAttribute('placeholder', 'Coffee 4.50 — just type it');
@@ -235,7 +235,7 @@ test('French: examples and an instant line read in French', async ({ page }) => 
   await prepare(page);
   await signUp(page, { language: 'fr', settings: { setup_complete: true, language: 'fr', currency: 'CHF', budget_cents: 200_000 } });
   await page.goto('/');
-  await expect(page.getByText('Rien de noté. Tapez une ligne, ou essayez :')).toBeVisible();
+  await expect(page.getByText('Rien encore. Essayez :')).toBeVisible();
   const examples = page.getByRole('group', { name: 'Exemples à essayer' });
   await expect(examples.getByRole('button')).toHaveText(['Café 4.50', 'Courses 23,40 chez Coop', 'Tram 3.60']);
   await snap(page, '13-fr-home-empty');
@@ -260,7 +260,7 @@ test.describe('desktop', () => {
     await page.getByRole('button', { name: 'Skip for now — type entries yourself' }).click();
     await page.getByLabel('Budget').fill('2000');
     await page.getByRole('button', { name: 'Start logging' }).click();
-    await expect(page.getByText('Nothing logged yet. Type a line, or try one:')).toBeVisible();
+    await expect(page.getByText('Nothing yet. Try one:')).toBeVisible();
     await expect(page.getByRole('group', { name: 'Examples to try' }).getByRole('button')).toHaveCount(3);
     await page.waitForTimeout(500);
     await snap(page, '16-desktop-home-empty');

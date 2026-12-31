@@ -128,13 +128,13 @@ test('week over: a recovery plan on Home and in the sheet, with no double negati
   await expect(page.locator('.bottles-head')).toHaveCount(0);
   // 358.30 − 124.30 = 234 for the 20 days from the 12th: 81.90 a full week; 92.89 without the 31.41.
   const card = page.locator('.plan-card');
-  await expect(card).toHaveText('Over by 32 this week. Next weeks: 81 a week (not 92) to finish the month on budget.');
+  await expect(card).toHaveText('Over by 32 this week. Keep next weeks to 81, not 92.');
   await snap(page, '04-home-week-over');
 
   await card.click();
   const sheet = page.getByRole('dialog', { name: 'This week' });
   await expect(sheet.locator('.calc li').last()).toHaveText(/Over this week\s*31\.41/);
-  await expect(sheet.locator('.calc-plan')).toHaveText(/Over by 32 this week\. Next weeks: 81 a week \(not 92\) to finish the month on budget\.\s*About 11 a day\./);
+  await expect(sheet.locator('.calc-plan')).toHaveText(/Over by 32 this week\. Keep next weeks to 81, not 92\.\s*About 11 a day\./);
   await expect(sheet.getByText('Spend less this week and next week gets more.', { exact: false })).toHaveCount(0);
   await expect(sheet.getByRole('button', { name: 'Change the budget →' })).toBeVisible();
   await snap(page, '05-sheet-week-over');
@@ -147,13 +147,13 @@ test('rent: asked once to count it as fixed; one tap does, and the week stays fa
   await logText(page, gemini, 'Rent 450', { amount: 450, description: 'Rent', category: 'Home' });
   const sheet = sheetOf(page);
   const nudge = sheet.locator('.fixed-nudge');
-  await expect(nudge).toContainText('Is this rent or another fixed cost? Count it as fixed so your weeks stay fair.');
+  await expect(nudge).toContainText('Is this a fixed cost, like rent?');
   // Counted as day-to-day, the rent would sink this week.
   await expect(sheet.locator('.after-row')).toHaveText(/After this\s*262 over this week/);
   await snap(page, '06-confirm-rent');
 
   await nudge.getByRole('button', { name: 'Count as fixed' }).click();
-  await expect(nudge).toHaveText(/Counted as a fixed cost, shared by every week\.\s*Undo/);
+  await expect(nudge).toHaveText(/Counted as a fixed cost\.\s*Undo/);
   // As a fixed cost it comes off the month first: this week's share shrinks by its part only.
   await expect(sheet.locator('.after-row')).toHaveText(/After this\s*71 left this week/);
   await expect(sheet.locator('.after-row')).not.toHaveClass(/over/);
@@ -192,7 +192,7 @@ test('French: the month total leads, and the plan reads in French', async ({ pag
   await expect(page.locator('.bottle')).toHaveCount(5);
   await expect(hero(page).locator('h1')).toHaveText('Dépensé ce mois-ci');
   await expect(hero(page).locator('.meta-row')).toHaveText(/74\s% de 900\s*26 jours restants/);
-  await expect(page.locator('.plan-card')).toHaveText('32 de trop cette semaine. Semaines suivantes : 81 par semaine (au lieu de 92) pour finir le mois dans le budget.');
+  await expect(page.locator('.plan-card')).toHaveText('32 de trop cette semaine. Semaines suivantes : 81 max, au lieu de 92.');
   await snap(page, '08-home-week-over-fr');
 });
 
@@ -215,7 +215,7 @@ test('counted as fixed, then edited so it no longer says rent: the answer and it
   await sheet.getByRole('button', { name: 'Edit', exact: true }).click();
   await sheet.getByLabel('Amount').fill('45');
   await sheet.getByLabel('What').fill('Flat share');
-  await expect(sheet.locator('.fixed-nudge')).toHaveText(/Counted as a fixed cost, shared by every week\.\s*Undo/);
+  await expect(sheet.locator('.fixed-nudge')).toHaveText(/Counted as a fixed cost\.\s*Undo/);
 });
 
 test.describe('desktop', () => {

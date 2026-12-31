@@ -44,7 +44,7 @@ test('home: the month against its budget, its weeks as spent against their share
   const sheet = page.getByRole('dialog', { name: 'This week' });
   // Four lines down to the tapped number.
   await expect(sheet.locator('.calc li')).toHaveText([
-    /Left this month when the week began\s*737\.80/,
+    /Left at the week’s start\s*737\.80/,
     /This week’s share\s*191\.28/,
     /Spent this week\s*−22\.40/,
     /Left this week\s*168\.88/,
@@ -92,13 +92,13 @@ test('home: empty month without a budget, and the way to set one; ?compose=1 foc
   await page.goto('/?compose=1');
   await expect(page.getByLabel('Describe an expense')).toBeFocused();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByText('Nothing logged yet. Type a line or tap the mic.')).toBeVisible();
+  await expect(page.getByText('Nothing yet. Type a line or tap the mic.')).toBeVisible();
   await expect(page.locator('.hero .meta-row')).toHaveText('26 days left');
   await expect(page.locator('.hero .track')).toHaveCount(0);
   await expect(page.locator('.bottles')).toHaveCount(0);
   await page.getByLabel('Describe an expense').blur();
   await shot(page, 'screen-home-empty');
-  await page.getByRole('link', { name: 'Set a monthly budget to see what you can spend each week →' }).click();
+  await page.getByRole('link', { name: 'Set a monthly budget →' }).click();
   await expect(page).toHaveURL(/\/settings\/general$/);
   await expect(page.getByLabel('Budget')).toBeFocused();
   await page.getByLabel('Budget').fill('3100');
@@ -132,7 +132,7 @@ test('home: a week overspent shows the overspend inside its column and lowers th
   // The rent landed on the first week: as a fixed cost it comes off the month up front instead.
   await page.locator('.entries li', { hasText: 'Rent share' }).click();
   const sheet = page.getByRole('dialog', { name: 'Edit entry' });
-  await expect(sheet.getByText('Taken off the month’s budget up front')).toBeVisible();
+  await expect(sheet.getByText('Shared by every week, not just this one.')).toBeVisible();
   await shot(page, 'screen-entry-fixed');
   await sheet.getByRole('switch', { name: 'Fixed cost' }).click();
   await expect(sheet.getByRole('switch', { name: 'Fixed cost' })).toHaveAttribute('aria-checked', 'true');
@@ -157,7 +157,7 @@ test('ledger: an entry saved into last month leaves this month alone and shows u
   await prepare(page, { withKey: true });
   await signUp(page, { settings: { setup_complete: true } });
   await page.goto('/transactions');
-  const empty = page.getByText('Nothing logged yet. Type a line or tap the mic.');
+  const empty = page.getByText('Nothing yet. Type a line or tap the mic.');
   await expect(empty).toBeVisible();
   // A new account with an empty month: nothing further back to show yet.
   await expect(page.getByRole('button', { name: /^Show / })).toHaveCount(0);
@@ -340,7 +340,7 @@ test('setup (00.1, 00.2), sign-in and privacy screens', async ({ page }) => {
   google.cancelNext = true;
   await page.getByRole('link', { name: 'Continue with Google' }).click();
   await expect(page).toHaveURL(/\/login\?error=cancelled$/);
-  await expect(page.getByRole('alert')).toHaveText('Sign-in was cancelled. Try again whenever you like.');
+  await expect(page.getByRole('alert')).toHaveText('Sign-in cancelled.');
   expect((await page.request.get('/api/auth/me')).status()).toBe(401);
 
   // The privacy policy is readable before signing in.
@@ -446,8 +446,8 @@ test.describe('notifications where push is not available', () => {
       // Installing is on the list itself; the notifications page says why it needs it.
       await expect(page.getByText('In Safari, tap Share, then “Add to Home Screen”.')).toBeVisible();
       await page.goto('/settings/notifications');
-      await expect(page.getByText('On iPhone, add Tally to your Home Screen first, then enable notifications.')).toBeVisible();
-      await expect(page.getByText('In Safari, tap Share, then “Add to Home Screen”, and open Tally from your Home Screen.')).toBeVisible();
+      await expect(page.getByText('Add Tally to your Home Screen first.')).toBeVisible();
+      await expect(page.getByText('In Safari: Share, “Add to Home Screen”, then open it from there.')).toBeVisible();
       await shot(page, 'screen-settings-ios');
     });
   });

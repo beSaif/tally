@@ -273,7 +273,7 @@ test('errors: quota, rejected key, no connection, unreadable answer, offline sav
 
   gemini.failNext(429, 'Resource has been exhausted (e.g. check quota).');
   await logText(page, 'a coffee for 4');
-  await expect(sheet.getByRole('alert')).toHaveText('The AI provider is out of requests for now. Try again in a minute.');
+  await expect(sheet.getByRole('alert')).toHaveText('The AI is busy. Try again in a minute.');
   await shot(page, 'capture-16-error-quota');
   await sheet.getByRole('button', { name: 'Try again' }).click();
   await expect(sheet.getByText('Parsed by AI')).toBeVisible();
@@ -282,7 +282,7 @@ test('errors: quota, rejected key, no connection, unreadable answer, offline sav
   gemini.dropNext();
   await composer(page).press('Enter');
   // No connection: it can be kept for later (e2e/offline.spec.ts); typed text keeps "Close".
-  await expect(sheet.getByRole('alert')).toHaveText('No connection to the AI provider. Keep this and Tally reads it once it can.');
+  await expect(sheet.getByRole('alert')).toHaveText('Can’t reach the AI. Keep it for later?');
   await expect(sheet.getByRole('button', { name: 'Keep for later' })).toBeVisible();
   await shot(page, 'capture-17-error-network');
   await sheet.getByRole('button', { name: 'Close' }).click();
@@ -290,7 +290,7 @@ test('errors: quota, rejected key, no connection, unreadable answer, offline sav
 
   gemini.answerNext('Sorry, I cannot help with that.');
   await composer(page).press('Enter');
-  await expect(sheet.getByRole('alert')).toHaveText('The AI answered something I could not read.');
+  await expect(sheet.getByRole('alert')).toHaveText('The AI’s answer made no sense.');
   await sheet.getByRole('button', { name: 'Close' }).click();
 
   // Saving while offline: it waits on this device as pending and syncs once back online.
@@ -299,7 +299,7 @@ test('errors: quota, rejected key, no connection, unreadable answer, offline sav
   await context.setOffline(true);
   await sheet.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(sheet).toBeHidden();
-  await expect(page.locator('.toast')).toHaveText("Saved on this device. Syncs when you're back online.");
+  await expect(page.locator('.toast')).toHaveText("Saved here. Syncs when you're online.");
   await expect(page.locator('.entries li.pending')).toContainText('coffee', { ignoreCase: true });
   await shot(page, 'capture-18-save-offline');
   await context.setOffline(false);
@@ -307,7 +307,7 @@ test('errors: quota, rejected key, no connection, unreadable answer, offline sav
 
   gemini.failNext(400, 'API key not valid. Please pass a valid API key.', 'API_KEY_INVALID');
   await logText(page, 'a coffee for 4');
-  await expect(sheet.getByRole('alert')).toHaveText('The AI provider rejected your key. Check it in Settings.');
+  await expect(sheet.getByRole('alert')).toHaveText('Your AI key was rejected. Check it in Settings.');
   await shot(page, 'capture-19-error-key');
   await sheet.getByRole('link', { name: 'Open Settings →' }).click();
   await expect(page).toHaveURL(/\/settings\/ai$/);
@@ -320,7 +320,7 @@ test.describe('without microphone permission', () => {
     });
     await home(page);
     await tapMic(page);
-    await expect(sheetOf(page).getByRole('alert')).toHaveText('Tally needs the microphone. Allow it in your browser settings.');
+    await expect(sheetOf(page).getByRole('alert')).toHaveText('Allow the microphone in your browser settings.');
     await shot(page, 'capture-20-error-mic');
   });
 });

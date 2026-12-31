@@ -72,7 +72,7 @@ test('sign in, log, edit, delete, overview, export, ask, notifications, log out 
 
   // ---- home, empty
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByText('Nothing logged yet. Type a line or tap the mic.')).toBeVisible();
+  await expect(page.getByText('Nothing yet. Type a line or tap the mic.')).toBeVisible();
   await expect(page.locator('.hero .hero-num')).toHaveText('0.00');
   await expect(page.locator('.bottles')).toBeVisible();
   const me = (await (await page.request.get('/api/auth/me')).json()) as { settings: Settings; categories: Array<{ name: string }> };

@@ -54,7 +54,7 @@ function fireInstallPrompt(page: Page): Promise<void> {
 test.describe('phone', () => {
   test('home: the week bottles say what their numbers are; the tabs carry names', async ({ page }) => {
     await designHome(page);
-    await expect(page.locator('.bottles-key')).toHaveText(/Spent \/ the week’s share, in CHF\s*Details ›/);
+    await expect(page.locator('.bottles-key')).toHaveText(/Spent \/ budget, CHF\s*Details ›/);
     for (const name of ['Home', 'Chat', 'Analytics', 'Bills']) await expect(tabs(page).getByRole('link', { name })).toContainText(name);
     await expect(tabs(page).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
     await snap(page, '01-home-bottles');
@@ -83,7 +83,7 @@ test.describe('phone', () => {
   test('settings → categories: a tap opens the category; removing it is behind that', async ({ page }) => {
     await designHome(page);
     await page.goto('/settings/categories');
-    await expect(page.getByText('Tap one for its monthly budget')).toBeVisible();
+    await expect(page.getByText('Tap one to set its budget')).toBeVisible();
     await page.locator('.chips.cats').getByRole('button', { name: 'Fun' }).click();
     const sheet = page.getByRole('dialog', { name: 'Fun' });
     await expect(sheet).toBeVisible();

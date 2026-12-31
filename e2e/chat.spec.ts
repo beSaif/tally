@@ -32,7 +32,7 @@ async function settled(page: Page): Promise<void> {
 
 test('the empty chat says what it can do', async ({ page }) => {
   await openChat(page);
-  await expect(page.locator('.chat-empty')).toContainText('Nothing is saved until you confirm');
+  await expect(page.locator('.chat-empty')).toContainText('Nothing saves until you confirm');
   await expect(page.getByRole('button', { name: 'Show my spending by weekday' })).toBeVisible();
   await shot(page, 'chat-01-empty');
 });
@@ -160,7 +160,7 @@ test('logs expenses after Confirm, and Undo takes them back', async ({ page }) =
   await settled(page);
   const card = lastAnswer(page).locator('.ccard-action');
   await expect(card).toContainText('Add 2 entries');
-  await expect(card).toContainText('Nothing is saved until you confirm.');
+  await expect(card).toContainText('Not saved yet.');
   expect((await listEntries(page, '2026-10-05', '2026-10-05')).filter((e) => e.description === 'Croissant')).toHaveLength(0);
   await shot(page, 'chat-07-add-pending');
 

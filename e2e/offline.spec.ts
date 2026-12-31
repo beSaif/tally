@@ -59,19 +59,19 @@ test('a voice note recorded offline is kept, then read back online with its own 
   await tapMic(page);
   await page.waitForTimeout(1200);
   await page.locator('.composer .chat-voice').getByRole('button', { name: 'Stop & send' }).click();
-  await expect(sheet.getByRole('alert')).toHaveText("You're offline. Tally can keep this and read it when you're back online.");
+  await expect(sheet.getByRole('alert')).toHaveText("You're offline. Keep it for later?");
   await expect(sheet.getByRole('button', { name: 'Discard' })).toBeVisible();
   await expect(sheet.getByRole('button', { name: 'Keep for later' })).toBeVisible();
   await snap(page, '01-voice-offline-keep');
 
   await sheet.getByRole('button', { name: 'Keep for later' }).click();
   await expect(sheet).toBeHidden();
-  await expect(page.locator('.toast')).toHaveText("Kept. Tally reads it when you're back online.");
+  await expect(page.locator('.toast')).toHaveText("Kept until you're online.");
   await expect(pill(page)).toHaveText('Waiting · 1');
   await snap(page, '02-home-waiting');
   // Still offline: the pill says so instead of trying.
   await pill(page).click();
-  await expect(page.locator('.toast')).toHaveText("Still offline. It goes as soon as you're back.");
+  await expect(page.locator('.toast')).toHaveText("Still offline.");
 
   // It survives a reload (IndexedDB).
   await page.reload();
@@ -99,7 +99,7 @@ test('a receipt photo that cannot be read offline is discarded on purpose, and t
   const sheet = sheetOf(page);
   await setOffline(page, true);
   await page.locator('input[type=file]').first().setInputFiles(await receiptPicture(page));
-  await expect(sheet.getByRole('alert')).toHaveText("You're offline. Tally can keep this and read it when you're back online.");
+  await expect(sheet.getByRole('alert')).toHaveText("You're offline. Keep it for later?");
   await expect(sheet.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
   await snap(page, '04-photo-offline');
   await sheet.getByRole('button', { name: 'Discard' }).click();
@@ -130,7 +130,7 @@ test('an entry saved offline waits as pending and syncs exactly once', async ({ 
   await setOffline(page, true);
   await sheet.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(sheet).toBeHidden();
-  await expect(page.locator('.toast')).toHaveText("Saved on this device. Syncs when you're back online.");
+  await expect(page.locator('.toast')).toHaveText("Saved here. Syncs when you're online.");
   const row = page.locator('.entries li.pending');
   await expect(row).toHaveCount(1);
   await expect(row).toContainText('Coffee');
