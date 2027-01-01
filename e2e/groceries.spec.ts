@@ -170,7 +170,7 @@ test('the month is planned from what is usually bought and ticks itself off', as
 
   // Two names for milk become one.
   await page.getByRole('button', { name: 'More' }).click();
-  await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: 'Merge products' }).click();
+  await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: 'Products' }).click();
   const products = page.getByRole('dialog', { name: 'Products' });
   await products.getByRole('button', { name: 'Vollmilch' }).click();
   await products.getByLabel('Name').fill('milk');
@@ -220,10 +220,54 @@ test('in the shop: a row ticks anywhere, holds its place for a moment, and can b
   await expect(page.getByText('All bought')).toBeVisible();
 });
 
+test('how often a product is wanted is the person’s to say', async ({ page }) => {
+  await prepare(page);
+  await signUp(page, { settings: { setup_complete: true } });
+  await seedEntries(page, ['04', '18'].map((d) => past(`2026-09-${d}`, [item('Milk', 4, 680, true), item('Bag', 1, 40), item('Pesto', 1, 135)])));
+  await seedEntries(page, [past('2026-09-20', [item('Shoe polish', 1, 700)])]);
+  await planned(page, [{ product: 'Milk', quantity: 8, unit: 'pcs', price_cents: 170, fresh: true }]);
+  await page.goto('/groceries');
+  // Bought on a single trip: not offered.
+  await page.getByRole('button', { name: 'Usually bought 2' }).click();
+  await expect(page.getByText('Shoe polish')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Edit Milk' }).click();
+  const sheet = page.getByRole('dialog', { name: 'On the list' });
+  await sheet.getByLabel('How often').selectOption('Every month');
+  await shot(page, '49-plan-habit');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet).toBeHidden();
+
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: 'Products' }).click();
+  const products = page.getByRole('dialog', { name: 'Products' });
+  for (const [name, habit] of [['Bag', 'Don’t suggest'], ['Pesto', 'Now and then']] as const) {
+    await products.getByRole('button', { name }).click();
+    await products.getByLabel('How often').selectOption(habit);
+    await products.getByRole('button', { name: 'Save' }).click();
+    await expect(products.getByRole('button', { name: `${name} ${habit}` })).toBeVisible();
+  }
+  // The message sits at the top over a sheet, at its own height.
+  expect((await page.locator('.toast').boundingBox())!.height).toBeLessThan(80);
+  await shot(page, '50-products-habit');
+  await products.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('button', { name: /^Usually bought/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Now and then 1' }).click();
+  await shot(page, '51-plan-sometimes', { fullPage: true });
+  await page.getByRole('button', { name: 'Add Pesto' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Bought: Pesto' })).toBeVisible();
+
+  // The next month starts with what is wanted every month.
+  await page.getByLabel('Month').selectOption({ label: 'November 2026' });
+  await expect(page.getByRole('checkbox', { name: 'Bought: Milk × 8' })).toBeVisible();
+  await expect(page.getByRole('checkbox')).toHaveCount(1);
+  await noSideScroll(page);
+});
+
 test('usual things are offered where one types', async ({ page }) => {
   await prepare(page);
   await signUp(page, { settings: { setup_complete: true } });
-  await seedEntries(page, [past('2026-09-04', [item('Milk', 8, 1360, true), item('Rice', 2, 560), item('Oats', 1, 300)])]);
+  await seedEntries(page, ['04', '18'].map((d) => past(`2026-09-${d}`, [item('Milk', 4, 680, true), item('Rice', 1, 280), item('Oats', 1, 300)])));
   await planned(page, [{ product: 'Salt', quantity: 1, unit: 'pcs' }]);
   await page.goto('/groceries');
   // The list has begun: the whole section is one folded line under it.
@@ -304,7 +348,7 @@ test('Chat floats beside the tabs on phones, over nothing else', async ({ page }
 test('the same screens in French, in the dark, and on a desktop', async ({ page }) => {
   await prepare(page, { withKey: true });
   await signUp(page, { language: 'fr', settings: { setup_complete: true, language: 'fr' } });
-  await seedEntries(page, [past('2026-09-04', [item('Lait', 8, 1360, true), item('Riz', 2, 560)])]);
+  await seedEntries(page, ['04', '18'].map((d) => past(`2026-09-${d}`, [item('Lait', 4, 680, true), item('Riz', 1, 280)])));
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/groceries');
   await page.getByRole('button', { name: 'Ajouter les 2' }).click();

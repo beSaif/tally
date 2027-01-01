@@ -3,7 +3,7 @@
  * the total, and a small editor. On an entry without any, a way to scan its receipt or type them.
  */
 import { useId, useRef, useState } from 'preact/hooks';
-import type { ItemUnit } from '@shared/api';
+import type { Habit, ItemUnit } from '@shared/api';
 import { checkItems, formatQuantity, ITEM_UNITS, productKey } from '@shared/items';
 import { formatAmount, parseAmount } from '@shared/money';
 import { t } from '../i18n';
@@ -148,6 +148,27 @@ export function UnitSelect({ value, onChange, label }: { value: ItemUnit; onChan
         {ITEM_UNITS.map((u) => (
           <option key={u} value={u}>
             {t(`items.${u}`)}
+          </option>
+        ))}
+      </select>
+      <span class="mono caret" aria-hidden="true">
+        ▾
+      </span>
+    </span>
+  );
+}
+
+const HABITS: readonly Habit[] = ['monthly', 'sometimes', 'never'];
+
+/** How often a product belongs on the grocery list. */
+export function HabitSelect({ value, onChange }: { value: Habit | null; onChange: (h: Habit | null) => void }) {
+  return (
+    <span class="sel">
+      <select aria-label={t('habit.label')} value={value ?? ''} onChange={(e) => onChange((e.currentTarget.value || null) as Habit | null)}>
+        <option value="">{t('habit.auto')}</option>
+        {HABITS.map((h) => (
+          <option key={h} value={h}>
+            {t(`habit.${h}`)}
           </option>
         ))}
       </select>

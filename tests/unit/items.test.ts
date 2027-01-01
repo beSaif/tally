@@ -57,6 +57,9 @@ describe('editable rows', () => {
     expect(itemsProblem([{ ...row!, quantity: '0' }])).toBe('items.badQuantity');
     expect(itemsProblem([{ ...row!, price: 'abc' }])).toBe('items.badPrice');
   });
+  it('keeps how long it lasts only when it makes sense', () => {
+    expect(normalizeItems([raw({ lasts_days: 7.4 }), raw({ lasts_days: 0 }), raw({ lasts_days: 99999 }), raw({})]).map((i) => i.lasts_days)).toEqual([7, undefined, undefined, undefined]);
+  });
   it('keeps one product one name: by what is printed first, then by the name given', () => {
     const known = [{ product: 'Milk', names: ['Vollmilch 1L'] }];
     expect(withKnownProducts([item({ name: 'VOLLMILCH 1L', product: 'Whole milk' }), item({ name: 'x', product: 'milk' }), item({ name: 'Eggs', product: 'Eggs' })], known).map((i) => i.product)).toEqual(['Milk', 'Milk', 'Eggs']);
@@ -64,15 +67,38 @@ describe('editable rows', () => {
 });
 
 describe('the plan', () => {
-  const buy = (day: string, product: string, quantity: number, price: number | null, over: Partial<Purchase> = {}): Purchase => ({ month: day.slice(0, 7), day, product, product_key: product.toLowerCase(), quantity, unit: 'pcs', price_cents: price, fresh: false, ...over });
+  const buy = (day: string, product: string, quantity: number, price: number | null, over: Partial<Purchase> = {}): Purchase => ({ month: day.slice(0, 7), day, product, product_key: product.toLowerCase(), quantity, unit: 'pcs', price_cents: price, fresh: false, lasts_days: null, ...over });
+  const usual = (p: Purchase[], basis = [...new Set(p.map((x) => x.month))]) => suggestPlan(p, basis, '2026-12').usual;
+  const names = (r: ReturnType<typeof suggestPlan>) => [r.usual.map((x) => x.product), r.sometimes.map((x) => x.product)];
   it('averages over the months with receipts and takes the last known price', () => {
-    const s = suggestPlan([buy('2026-10-01', 'Milk', 8, 1360), buy('2026-11-01', 'Milk', 7, 1260), buy('2026-11-09', 'Milk', 1, null), buy('2026-11-09', 'Voucher', 1, -500), buy('2026-11-09', 'Lamp', 1, 4000)]);
+    const s = usual([buy('2026-10-01', 'Milk', 8, 1360), buy('2026-11-01', 'Milk', 7, 1260), buy('2026-11-09', 'Milk', 1, null), buy('2026-11-09', 'Voucher', 1, -500), buy('2026-11-09', 'Lamp', 1, 4000)]);
     expect(s).toEqual([{ product: 'Milk', quantity: 8, unit: 'pcs', price_cents: 180, fresh: false, times: 3 }]);
   });
-  it('with a single month, takes it as it is; kilos to a tenth; never zero', () => {
-    expect(suggestPlan([buy('2026-10-01', 'Rice', 1, 280), buy('2026-10-02', 'Bananas', 1.234, 310, { unit: 'kg' })]).map((x) => x.quantity)).toEqual([1.2, 1]);
-    expect(suggestPlan([buy('2026-10-01', 'Oil', 1, 1), buy('2026-11-01', 'A', 1, 1), buy('2026-12-01', 'Oil', 0.2, 1)])[0]!.quantity).toBe(1);
-    expect(suggestPlan([])).toEqual([]);
+  it('needs two trips, in a single month too; kilos to a tenth; never zero', () => {
+    expect(usual([buy('2026-10-01', 'Shoe polish', 1, 700), buy('2026-10-01', 'Shoe polish', 1, 700)])).toEqual([]);
+    expect(usual([buy('2026-10-01', 'Bananas', 1, 250, { unit: 'kg' }), buy('2026-10-02', 'Bananas', 0.234, 60, { unit: 'kg' })]).map((x) => x.quantity)).toEqual([1.2]);
+    expect(usual([buy('2026-10-01', 'Oil', 1, 1), buy('2026-11-01', 'A', 1, 1), buy('2026-12-01', 'Oil', 0.2, 1)])[0]!.quantity).toBe(1);
+    expect(usual([])).toEqual([]);
+  });
+  it('is one product whether sold by the piece or by weight', () => {
+    const s = usual([buy('2026-09-01', 'Bananas', 1, 250, { unit: 'kg' }), buy('2026-10-01', 'Bananas', 5, 300), buy('2026-11-01', 'Bananas', 1, 240, { unit: 'kg' })]);
+    expect(s).toEqual([{ product: 'Bananas', quantity: 1, unit: 'kg', price_cents: 240, fresh: false, times: 3 }]);
+  });
+  it('offers what lasts long now and then, once it should be running out', () => {
+    const polish = [buy('2026-03-01', 'Shampoo', 1, 500, { lasts_days: 90 }), buy('2026-09-20', 'Shampoo', 1, 520, { lasts_days: 90 })];
+    const at = (month: string) => names(suggestPlan(polish, ['2026-09'], month));
+    expect(at('2026-11')).toEqual([[], []]);
+    expect(at('2026-12')).toEqual([[], ['Shampoo']]); // 20 Sept + 90 days: 19 Dec
+    // Bought every month all the same: the trips say more than the estimate.
+    const often = ['08', '09', '10', '11'].map((m) => buy(`2026-${m}-05`, 'Coffee', 1, 900, { lasts_days: 120 }));
+    expect(names(suggestPlan(often, ['2026-09', '2026-10', '2026-11'], '2026-12'))).toEqual([['Coffee'], []]);
+  });
+  it('lets the choice per product win', () => {
+    const p = [buy('2026-11-01', 'Milk', 4, 600), buy('2026-11-08', 'Milk', 4, 600), buy('2026-11-08', 'Bag', 1, 40), buy('2026-11-09', 'Bag', 1, 40), buy('2026-11-09', 'Rice', 2, 560)];
+    const chosen = new Map([['milk', 'sometimes'], ['bag', 'never'], ['rice', 'monthly']] as const);
+    const r = suggestPlan(p, ['2026-11'], '2026-12', chosen);
+    expect(names(r)).toEqual([['Rice'], ['Milk']]);
+    expect(r.sometimes[0]!.quantity).toBe(4); // as on the last trip
   });
   it('adds up, ticks and steps months', () => {
     expect(planTotal([{ quantity: 8, price_cents: 170 }, { quantity: 1.2, price_cents: 258 }, { quantity: 1, price_cents: null }])).toEqual({ cents: 1670, unpriced: 1 });

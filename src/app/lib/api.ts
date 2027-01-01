@@ -28,6 +28,7 @@ import type {
   ConvertibleEntries,
   EntryItem,
   GroceryPlan,
+  Habit,
   NewPlanItem,
   PlanItemPatch,
   Product,
@@ -178,6 +179,7 @@ export const api = {
   // ---- groceries ----
   products: (opts?: RequestOptions) => request<{ products: Product[] }>('GET', '/groceries/products', undefined, opts),
   renameProduct: (from: string, to: string) => request<{ renamed: number }>('POST', '/groceries/products/rename', { from, to }),
+  setHabit: (product: string, habit: Habit | null) => request<void>('PUT', '/groceries/products/habit', { product, habit }),
   groceryPlan: (month: string, today: string, opts?: RequestOptions) => request<GroceryPlan>('GET', `/groceries/plan${q({ month, today })}`, undefined, opts),
   addToPlan: (month: string, items: NewPlanItem[]) => request<{ added: number }>('POST', '/groceries/plan', { month, items }),
   patchPlanItem: (id: string, patch: PlanItemPatch) => request<void>('PATCH', `/groceries/plan/${encodeURIComponent(id)}`, patch),

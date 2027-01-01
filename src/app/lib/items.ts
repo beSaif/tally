@@ -61,6 +61,7 @@ export interface ItemDraft {
   unit: ItemUnit;
   price: string;
   fresh: boolean;
+  lasts_days?: number;
 }
 
 let seq = 0;
@@ -75,6 +76,7 @@ export const itemDrafts = (items: readonly EntryItem[] | undefined): ItemDraft[]
     unit: i.unit,
     price: i.amount_cents === null ? '' : formatAmount(i.amount_cents).replace(/\s/g, ''),
     fresh: i.fresh,
+    lasts_days: i.lasts_days,
   }));
 
 export function parseQuantity(text: string): number | null {
@@ -93,6 +95,7 @@ export const itemsOf = (rows: readonly ItemDraft[]): EntryItem[] =>
       unit: r.unit,
       amount_cents: parseLinePrice(r.price),
       fresh: r.fresh,
+      lasts_days: r.lasts_days,
     }));
 
 export function itemsProblem(rows: readonly ItemDraft[]): TKey | null {

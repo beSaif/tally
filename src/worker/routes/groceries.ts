@@ -3,10 +3,10 @@
  * here touches spending: the plan is a list, and items belong to entries already counted.
  */
 import { Hono } from 'hono';
-import type { ConvertibleEntries, GroceryPlan, ItemUnit, PlanItem, Product } from '@shared/api';
+import type { ConvertibleEntries, GroceryPlan, Habit, ItemUnit, PlanItem, PlanSuggestion, Product } from '@shared/api';
 import { DEFAULT_CATEGORIES } from '@shared/constants';
 import { addMonths, productKey, suggestPlan, type Purchase } from '@shared/items';
-import { convertSchema, idsSchema, planAddSchema, planPatchSchema, planQuerySchema, renameProductSchema } from '@shared/schemas';
+import { convertSchema, habitSchema, idsSchema, planAddSchema, planPatchSchema, planQuerySchema, renameProductSchema } from '@shared/schemas';
 import type { AppEnv } from '../env';
 import { requireUser } from '../lib/auth';
 import { nowMs, uuid } from '../lib/db';
@@ -17,6 +17,8 @@ export const groceriesRoutes = new Hono<AppEnv>();
 
 /** How many months before the planned one say what is usual. */
 const LOOK_BACK = 3;
+/** How far back things that last long are looked for. */
+const HISTORY = 12;
 /** Old receipts offered for converting in one go. */
 const CONVERT_LIMIT = 200;
 const MAX_PLAN_ITEMS = 300;
@@ -36,7 +38,7 @@ interface PlanRow {
 async function purchases(db: D1Database, userId: string, from: string, to: string): Promise<Purchase[]> {
   const { results } = await db
     .prepare(
-      `SELECT substr(e.occurred_at, 1, 7) AS month, substr(e.occurred_at, 1, 10) AS day, i.product, i.product_key, i.quantity, i.unit, i.fresh,
+      `SELECT substr(e.occurred_at, 1, 7) AS month, substr(e.occurred_at, 1, 10) AS day, i.product, i.product_key, i.quantity, i.unit, i.fresh, i.lasts_days,
               CASE WHEN e.home_cents IS NOT NULL AND e.amount_cents > 0 THEN CAST(ROUND(1.0 * i.amount_cents * e.home_cents / e.amount_cents) AS INTEGER)
                    ELSE i.amount_cents END AS price_cents
          FROM entries e JOIN entry_items i ON i.entry_id = e.id
@@ -48,23 +50,74 @@ async function purchases(db: D1Database, userId: string, from: string, to: strin
   return results.map((r) => ({ ...r, fresh: r.fresh === 1 }));
 }
 
+const planRows = (db: D1Database, userId: string, month: string) =>
+  db.prepare('SELECT * FROM plan_items WHERE user_id = ? AND month = ? ORDER BY created_at, product_key').bind(userId, month);
+
+/**
+ * Puts the "every month" products on a month's list, each once: what is taken off by hand stays
+ * off. As much as usual; for something without receipts, as on the last list that had it.
+ */
+async function seedMonthly(db: D1Database, userId: string, month: string, due: ReadonlyArray<{ product_key: string; product: string }>, usual: readonly PlanSuggestion[]): Promise<void> {
+  const byKey = new Map(usual.map((u) => [productKey(u.product), u]));
+  const now = nowMs();
+  await db.batch(
+    due.flatMap((h, n) => {
+      const u = byKey.get(h.product_key);
+      const absent = `NOT EXISTS (SELECT 1 FROM plan_seeded WHERE user_id = ?2 AND month = ?3 AND product_key = ?5)
+          AND NOT EXISTS (SELECT 1 FROM plan_items WHERE user_id = ?2 AND month = ?3 AND product_key = ?5)`;
+      const columns = 'INSERT INTO plan_items (id, user_id, month, product, product_key, quantity, unit, price_cents, fresh, checked, created_at)';
+      return [
+        u
+          ? db.prepare(`${columns} SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, NULL, ?10 WHERE ${absent}`).bind(uuid(), userId, month, u.product, h.product_key, u.quantity, u.unit, u.price_cents, u.fresh ? 1 : 0, now + n)
+          : db
+              .prepare(
+                `${columns} SELECT ?1, ?2, ?3, ?4, ?5, COALESCE(l.quantity, 1), COALESCE(l.unit, 'pcs'), l.price_cents, COALESCE(l.fresh, 0), NULL, ?6
+                   FROM (SELECT 1) LEFT JOIN (SELECT * FROM plan_items WHERE user_id = ?2 AND product_key = ?5 ORDER BY month DESC LIMIT 1) l
+                  WHERE ${absent}`,
+              )
+              .bind(uuid(), userId, month, h.product, h.product_key, now + n),
+        db.prepare('INSERT OR IGNORE INTO plan_seeded (user_id, month, product_key) VALUES (?, ?, ?)').bind(userId, month, h.product_key),
+      ];
+    }),
+  );
+}
+
 groceriesRoutes.get('/plan', requireUser, async (c) => {
   const { month, today } = readQuery(c, planQuerySchema);
   const db = c.env.DB;
   const userId = c.var.user.id;
-  const [all, { results: rows }] = await Promise.all([
-    purchases(db, userId, addMonths(month, -LOOK_BACK), month),
-    db.prepare('SELECT * FROM plan_items WHERE user_id = ? AND month = ? ORDER BY created_at, product_key').bind(userId, month).all<PlanRow>(),
+  const now = today.slice(0, 7);
+  const [all, listRes, { results: chosen }] = await Promise.all([
+    purchases(db, userId, addMonths(month, -HISTORY), month),
+    planRows(db, userId, month).all<PlanRow>(),
+    db
+      .prepare('SELECT h.product_key, h.product, h.habit, EXISTS (SELECT 1 FROM plan_seeded s WHERE s.user_id = h.user_id AND s.month = ? AND s.product_key = h.product_key) AS seeded FROM product_habits h WHERE h.user_id = ? ORDER BY h.product_key')
+      .bind(month, userId)
+      .all<{ product_key: string; product: string; habit: Habit; seeded: number }>(),
   ]);
+  let rows = listRes.results;
+  const habits = new Map(chosen.map((h) => [h.product_key, h.habit]));
   const before = all.filter((p) => p.month < month);
+  const near = [...new Set(before.map((p) => p.month))].filter((m) => m >= addMonths(month, -LOOK_BACK));
   // A month still running would make everything look rarer than it is: only used when it is all there is.
-  const finished = before.filter((p) => p.month < today.slice(0, 7));
-  const basis = finished.length ? finished : before;
+  const finished = near.filter((m) => m < now);
+  const basis = finished.length ? finished : near;
+  const { usual, sometimes } = suggestPlan(before, basis, month, habits);
+
+  // This month and the next, which may be planned ahead; a past list is history.
+  const due = month >= now && month <= addMonths(now, 1) ? chosen.filter((h) => h.habit === 'monthly' && !h.seeded) : [];
+  if (due.length) {
+    await seedMonthly(db, userId, month, due, usual);
+    rows = (await planRows(db, userId, month).all<PlanRow>()).results;
+  }
+
   const bought = new Map<string, number>();
+  const got = new Set<string>();
   for (const p of all) {
     if (p.month !== month || (p.price_cents ?? 0) < 0) continue;
     const key = `${p.product_key}|${p.unit}`;
     bought.set(key, (bought.get(key) ?? 0) + p.quantity);
+    got.add(p.product_key);
   }
   const items: PlanItem[] = rows.map((r) => ({
     id: r.id,
@@ -75,14 +128,11 @@ groceriesRoutes.get('/plan', requireUser, async (c) => {
     fresh: r.fresh === 1,
     checked: r.checked === null ? null : r.checked === 1,
     bought: Number((bought.get(`${r.product_key}|${r.unit}`) ?? 0).toFixed(3)),
+    habit: habits.get(r.product_key) ?? null,
   }));
   const listed = new Set(rows.map((r) => r.product_key));
-  const body: GroceryPlan = {
-    month,
-    items,
-    suggestions: suggestPlan(basis).filter((s) => !listed.has(productKey(s.product))),
-    based_on: [...new Set(basis.map((p) => p.month))],
-  };
+  const unlisted = (s: PlanSuggestion) => !listed.has(productKey(s.product));
+  const body: GroceryPlan = { month, items, suggestions: usual.filter(unlisted), sometimes: sometimes.filter((s) => unlisted(s) && !got.has(productKey(s.product))), based_on: basis };
   return c.json(body);
 });
 
@@ -150,18 +200,35 @@ groceriesRoutes.delete('/plan/:id', requireUser, async (c) => {
 
 groceriesRoutes.get('/products', requireUser, async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT i.product, i.product_key, i.name, MAX(e.occurred_at) AS at FROM entries e JOIN entry_items i ON i.entry_id = e.id
+    `SELECT i.product, i.product_key, i.name, MAX(e.occurred_at) AS at, h.habit FROM entries e JOIN entry_items i ON i.entry_id = e.id
+       LEFT JOIN product_habits h ON h.user_id = e.user_id AND h.product_key = i.product_key
       WHERE e.user_id = ? AND COALESCE(i.amount_cents, 0) >= 0 GROUP BY i.product_key, i.name ORDER BY at DESC LIMIT 2000`,
   )
     .bind(c.var.user.id)
-    .all<{ product: string; product_key: string; name: string }>();
+    .all<{ product: string; product_key: string; name: string; habit: Habit | null }>();
   const byKey = new Map<string, Product>();
   for (const r of results) {
-    const p = byKey.get(r.product_key) ?? { product: r.product, names: [] };
+    const p = byKey.get(r.product_key) ?? { product: r.product, names: [], habit: r.habit };
     p.names.push(r.name);
     byKey.set(r.product_key, p);
   }
   return c.json({ products: [...byKey.values()].sort((a, b) => a.product.localeCompare(b.product)) });
+});
+
+/** How often a product belongs on the list; null leaves it to Tally again. */
+groceriesRoutes.put('/products/habit', requireUser, async (c) => {
+  const { product, habit } = await readJson(c, habitSchema);
+  const db = c.env.DB;
+  const userId = c.var.user.id;
+  const key = productKey(product);
+  await db.batch([
+    habit === null
+      ? db.prepare('DELETE FROM product_habits WHERE user_id = ? AND product_key = ?').bind(userId, key)
+      : db.prepare('INSERT INTO product_habits (user_id, product_key, product, habit) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, product_key) DO UPDATE SET product = excluded.product, habit = excluded.habit').bind(userId, key, product, habit),
+    // Chosen anew, "every month" starts with the list as it is now.
+    db.prepare('DELETE FROM plan_seeded WHERE user_id = ? AND product_key = ?').bind(userId, key),
+  ]);
+  return c.body(null, 204);
 });
 
 /** One name for a product everywhere: on past receipts and on the lists. Two products given one name become one. */
@@ -193,6 +260,12 @@ groceriesRoutes.post('/products/rename', requireUser, async (c) => {
     );
   }
   writes.push(db.prepare('UPDATE plan_items SET product = ?, product_key = ? WHERE user_id = ? AND product_key IN (?, ?)').bind(to, b, userId, a, b));
+  // What was chosen for the name that stays wins.
+  if (a !== b) writes.push(db.prepare('DELETE FROM product_habits WHERE user_id = ?1 AND product_key = ?2 AND EXISTS (SELECT 1 FROM product_habits o WHERE o.user_id = ?1 AND o.product_key = ?3)').bind(userId, a, b));
+  writes.push(
+    db.prepare('UPDATE product_habits SET product = ?, product_key = ? WHERE user_id = ? AND product_key IN (?, ?)').bind(to, b, userId, a, b),
+    db.prepare('UPDATE OR REPLACE plan_seeded SET product_key = ? WHERE user_id = ? AND product_key = ?').bind(b, userId, a),
+  );
   const [items] = await db.batch(writes);
   return c.json({ renamed: items?.meta.changes ?? 0 });
 });

@@ -302,12 +302,15 @@ Same `.sheet` as the confirm sheet, pre-filled in edit mode (Amount, What, Categ
 
 A phone tab. First use: standing in a shop, one hand, ticking things off; then planning the month; rarely, tidying up. The screen gives room in that order. Nothing here counts as spending.
 
-- **Top**: the title, the month (a native picker, a year back to three months ahead) and "More" (Merge products: gives two names of one thing one name; old receipts to convert, §3.7.2), shown only when there is something in it.
+- **Top**: the title, the month (a native picker, a year back to three months ahead) and "More" (Products: how often each is wanted, and one name for two names of one thing; old receipts to convert, §3.7.2), shown only when there is something in it.
 - **Summary**: "26 to buy" and "about 142.30 CHF" for it, a bar, "10 of 36 bought", and the whole list's cost once something is bought ("210.00 in all"). An unknown cost is never shown as 0.00: with no price at all there is no amount and "No prices yet"; with some, "4 without a price" (`planSummary`).
 - **The list**: "Buy weekly" (fresh) first, then "For the month". The whole row ticks (56px high); the quantity is a chip after the name, left out for one piece; the right end (cost, chevron) opens the sheet to change or remove it. A row ticks itself once that month's receipts hold as much as planned; a tick by hand wins either way. A row ticked by hand stays where it is until 1.2 s after the last tick, so nothing moves under the finger, and a second tap takes it back.
 - **Bought**: folded to one line under the list; open it to put something back.
 - **Add something to buy**: on phones docked above the tabs, where the composer is on Home; while it has focus, the usual things are offered as chips that narrow as one types.
 - **Usually bought**: open while the list is empty (and on desktop), else folded to one line under "Bought": chips (ten, then "N more") with the average quantity; each adds one product at its last price, "Add all N" adds them all (the primary button while the list is empty).
+- **What is usual** (`suggestPlan`): bought on two trips or more in the last three finished months. One trip only is a one-off and is not offered. What lasts longer than 45 days (the usual time between trips once there are three, else the AI's `lasts_days`) is not a monthly thing: it is offered under "Now and then", and only once it should run out before the month ends.
+- **How often**, per product, in both the list's sheet and Products: "Let Tally decide" (the default), "Every month", "Now and then", "Don't suggest". The choice always wins. "Every month" puts the product on each new list by itself (this month's and the next one's), once: taken off by hand, it stays off.
+- **Now and then**: folded to one line under "Usually bought"; not offered again in a month it was bought in.
 - **Desktop** (≥ 1024px): the list with the add field on top (two columns from 1240px), and a column beside it with the summary and the usual things.
 
 ### 3.7.2 Old receipts (`/settings/receipts`)
@@ -394,9 +397,11 @@ bills(id PK, user_id FK CASCADE, amount_cents INT ≥ 0, currency, description, 
   INDEX bills(user_id, next_due)
 entries.bill_id FK→bills ON DELETE SET NULL (the bill an entry paid), entries.fixed 0/1 (0007: a fixed cost on its own, set aside from the month's budget like a bill's payment or an entry in a fixed category), entries.bill_due 'YYYY-MM-DD' NULL (the occurrence it paid; NULL before 0005)
 entries.split_with TEXT NULL, entries.owed_cents INT ≥ 0 DEFAULT 0, entries.settled_at INT NULL (0010: a shared cost; amount_cents is only the person's share, owed_cents what split_with owes them; settled_at stamps "Settled")
-entry_items(id PK, entry_id FK→entries CASCADE, position, name (as printed), product, product_key (case and accents folded), quantity REAL > 0, unit 'pcs'|'kg'|'l', amount_cents INT NULL (whole line; NULL unknown, < 0 a discount), fresh 0/1) INDEX(entry_id, position) (0012: what a receipt lists; never counted in totals)
+entry_items(id PK, entry_id FK→entries CASCADE, position, name (as printed), product, product_key (case and accents folded), quantity REAL > 0, unit 'pcs'|'kg'|'l', amount_cents INT NULL (whole line; NULL unknown, < 0 a discount), fresh 0/1, lasts_days INT NULL (0013: the AI's estimate of how long the line lasts)) INDEX(entry_id, position) (0012: what a receipt lists; never counted in totals)
 entries.items_skipped 0/1 (0012: an old note that names no items, not offered for converting again)
 plan_items(id PK, user_id FK CASCADE, month 'YYYY-MM', product, product_key, quantity REAL > 0, unit, price_cents INT NULL (one unit, home currency), fresh 0/1, checked NULL|0|1 (NULL follows what was bought), created_at, UNIQUE(user_id, month, product_key, unit)) (0012)
+product_habits(user_id FK CASCADE, product_key, product, habit 'monthly'|'sometimes'|'never', PRIMARY KEY(user_id, product_key)) (0013: no row, Tally decides)
+plan_seeded(user_id FK CASCADE, month, product_key, PRIMARY KEY(user_id, month, product_key)) (0013: "every month" products already put on that list)
 bill_dismissals(user_id FK CASCADE, key (folded description '|' amount), created_at, PRIMARY KEY(user_id, key))
 push_subscriptions(id PK, user_id FK CASCADE, endpoint UNIQUE, p256dh, auth, user_agent, lang 'en', tz 'UTC', created_at, last_seen_at, failures 0)
 notification_log(user_id FK CASCADE, kind, period_key, sent_at, PRIMARY KEY(user_id, kind, period_key)) INDEX(sent_at)
@@ -458,9 +463,10 @@ request origin (else 403). `requireUser` middleware puts `{ id, email }` on `c.v
 | `GET /payments` | → `{ payments: [{ id, merchant, amount, card, occurred_at, created_at }] }`, newest first. |
 | `DELETE /payments/:id` | → 204 (logged or dismissed); 404 if not the user's. |
 | `GET /payments/link` · `POST /payments/link` · `DELETE /payments/link` | → `{ url, created_at, last_used_at }`; POST makes a new key (201), replacing the old; DELETE removes it (204). The key is stored as is so the link can be copied again: it can only hand over payments, never read data. |
-| `GET /groceries/plan?month&today` | → `GroceryPlan`: the month's list, each with `bought` (from that month's receipts, same product and unit), and `suggestions`: the average of the finished months among the 3 before (a running month only when there is nothing else), at the last price, without one-offs. |
+| `GET /groceries/plan?month&today` | → `GroceryPlan`: the month's list, each with `bought` (from that month's receipts, same product and unit), `suggestions`: the average of the finished months among the 3 before (a running month only when there is nothing else), at the last price, without one-offs, and `sometimes` (§3.7.1). For this month and the next it first adds the "every month" products not put there yet. |
 | `POST /groceries/plan` · `PATCH` / `DELETE /groceries/plan/:id` | `{ month, items: NewPlanItem[] }` (1..300; a product already listed takes the new values) → 201; patch and delete → 204. |
 | `GET /groceries/products` · `POST /groceries/products/rename` | Every product with the printed names seen for it; `{ from, to }` renames it on all receipts and lists, merging into `to` when that exists. |
+| `PUT /groceries/products/habit` | `{ product, habit: 'monthly'\|'sometimes'\|'never'\|null }` → 204; null leaves it to Tally. |
 | `GET /groceries/convertible` · `POST /groceries/convert` · `POST /groceries/convertible/skip` | Old receipts with items only in the note (≤ 200 and the full count); `{ changes: [{ id, items }] }` (≤ 50) stores items where there are none and leaves the note; `{ ids }` stops offering them. |
 | `GET /push/vapid-public-key` | → `{ key }` (base64url of the 65-byte uncompressed P-256 public key). |
 | `GET /push/subscriptions` | → `{ subscriptions: [{ id, endpoint, user_agent, lang, tz, created_at, last_seen_at }] }`. |
@@ -513,6 +519,7 @@ Rules:
 - items: product: what it is in plain words, without brand, shop or pack size, singular, the same for every shop: "M-Drink Milch 1L" and "Coop Vollmilch" are both "Milk". In the person's language.
 - items: quantity and unit: how many packs ("pcs"); "kg" only for goods weighed at the till (1.234 kg of bananas). A pack size is not a quantity: one 500 g pasta is 1 pcs.
 - items: fresh: true when it does not keep for a month (milk, bread, fruit, vegetables, fresh meat), false for what does (rice, pasta, frozen, cleaning, drinks).
+- items: lasts_days: about how many days one person takes to use up the whole line before buying it again: 2 milk 8, toast 7, pasta 20, olive oil 90, shampoo 90, a spice 300, shoe polish 700. 0 for what is not used up (a lamp, scissors).
 - items: price is what the whole line costs (2 x 1.70 is 3.40), after a discount printed for that line; null when it cannot be read, never a guess. A discount on the whole receipt is its own line with a negative price. Totals, VAT, payment, change and loyalty points are not items.
 - items: Products bought before; when an item is one of these, use exactly that product name: {list}. (only when there are any)
 - confidence: 0..1 for the whole entry.
@@ -535,7 +542,7 @@ Response schema (OpenAPI subset, `responseSchema`):
     "note":{"type":"string","nullable":true},"confidence":{"type":"number"},
     "repeat":{"type":"string","enum":["none","weekly","monthly","quarterly","yearly"]},
     "items":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"product":{"type":"string"},"quantity":{"type":"number"},
-      "unit":{"type":"string","enum":["pcs","kg","l"]},"price":{"type":"number","nullable":true},"fresh":{"type":"boolean"}}}}},
+      "unit":{"type":"string","enum":["pcs","kg","l"]},"price":{"type":"number","nullable":true},"fresh":{"type":"boolean"},"lasts_days":{"type":"integer"}}}}},
     "required":["amount","currency","description","category","occurred_at","confidence"],
     "propertyOrdering":["amount","currency","description","category","occurred_at","note","confidence","repeat","items"]}},
   "reply":{"type":"string","nullable":true}},

@@ -2019,6 +2019,7 @@ body .toast.top {
 }
 /* Whatever bottom offset the layout gives toasts (tab bar, docked composer) must not also apply,
    or the fixed box would stretch from top to bottom. */
+body.has-sheet .toast,
 .toast.top {
   bottom: auto !important;
 }
