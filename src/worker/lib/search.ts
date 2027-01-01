@@ -14,7 +14,8 @@ import { validation } from './http';
 export const SEARCH_LIMIT = 1000;
 
 const like = (s: string): string => `%${s.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
-const TEXT = `(e.description LIKE ? ESCAPE '\\' OR e.note LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\')`;
+const TEXT = `(e.description LIKE ? ESCAPE '\\' OR e.note LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\'
+  OR EXISTS (SELECT 1 FROM entry_items i WHERE i.entry_id = e.id AND (i.name || ' ' || i.product) LIKE ? ESCAPE '\\'))`;
 /** The amount as the person's own currency counts it (as the totals do). */
 const SPENT = 'COALESCE(e.home_cents, e.amount_cents)';
 
@@ -25,11 +26,11 @@ export function searchWhere(userId: string, p: EntrySearchParams): { sql: string
   const parsed = parseSearch(p.q ?? '');
   for (const w of parsed.words) {
     parts.push(TEXT);
-    binds.push(like(w), like(w), like(w));
+    binds.push(like(w), like(w), like(w), like(w));
   }
   for (const a of parsed.amounts) {
     parts.push(`(e.amount_cents = ? OR e.home_cents = ? OR ${TEXT})`);
-    binds.push(a.cents, a.cents, like(a.text), like(a.text), like(a.text));
+    binds.push(a.cents, a.cents, like(a.text), like(a.text), like(a.text), like(a.text));
   }
   const bounds = [parsed.min, p.min ? parseAmount(p.min) : null].filter((v): v is number => v !== null);
   const caps = [parsed.max, p.max ? parseAmount(p.max) : null].filter((v): v is number => v !== null);

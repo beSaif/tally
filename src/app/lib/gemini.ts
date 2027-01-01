@@ -9,9 +9,10 @@
  *   their money, which the caller hands to the chat) and, for questions, a depth hint. No extra request.
  * - Every failure surfaces as an AiError (also exported as GeminiError): the UI localises `code`.
  */
-import type { Cadence } from '@shared/api';
+import type { Cadence, EntryItem } from '@shared/api';
 import { CADENCES } from '@shared/bills';
 import { isValidMinute, toLocalMinute, weekdayOf } from '@shared/dates';
+import { normalizeItems } from '@shared/items';
 import { formatAmount } from '@shared/money';
 import { cleanName } from '@shared/split';
 import { geminiParseSchema, type GeminiParseRaw } from '@shared/schemas';
@@ -33,6 +34,8 @@ export type ParseContext = {
   categories: string[];
   /** A day the person picked in the bills calendar ('YYYY-MM-DD'): what they say is a bill due then. */
   billDay?: string;
+  /** Products bought before: the same thing keeps the same name. */
+  products?: readonly string[];
 };
 export type ParsedEntry = {
   amount_cents: number;
@@ -48,6 +51,8 @@ export type ParsedEntry = {
   split_with: string | null;
   /** What `split_with` owes, in whole cents of `currency`; 0 without split_with. */
   owed_cents: number;
+  /** What the receipt lists; missing without one. */
+  items?: EntryItem[];
 };
 export type Depth = 'quick' | 'deep';
 export type ParseResult = {
@@ -94,6 +99,34 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 const LANGUAGE_NAMES: Record<Lang, string> = { en: 'English', fr: 'French' };
 const WAV_TYPES = new Set(['audio/wav', 'audio/x-wav', 'audio/wave', 'audio/vnd.wave']);
 
+/** One receipt line (shared with the conversion of old notes, convert.ts). */
+export const ITEM_SCHEMA: JsonSchema = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' },
+    product: { type: 'string' },
+    quantity: { type: 'number' },
+    unit: { type: 'string', enum: ['pcs', 'kg', 'l'] },
+    price: { type: 'number', nullable: true },
+    fresh: { type: 'boolean' },
+  },
+  required: ['name', 'product', 'quantity', 'unit', 'price', 'fresh'],
+  propertyOrdering: ['name', 'product', 'quantity', 'unit', 'price', 'fresh'],
+};
+
+export const ITEM_RULES: readonly string[] = [
+  '- name: the item as printed ("M-Drink Milch 1L").',
+  '- product: what it is in plain words, without brand, shop or pack size, singular, the same for every shop: "M-Drink Milch 1L" and "Coop Vollmilch" are both "Milk". In the person\'s language.',
+  '- quantity and unit: how many packs ("pcs"); "kg" only for goods weighed at the till (1.234 kg of bananas). A pack size is not a quantity: one 500 g pasta is 1 pcs.',
+  '- fresh: true when it does not keep for a month (milk, bread, fruit, vegetables, fresh meat), false for what does (rice, pasta, frozen, cleaning, drinks).',
+];
+
+/** Products the person already has, for the model to reuse word for word. */
+export function productsLine(products: readonly string[] | undefined): string[] {
+  const list = (products ?? []).slice(0, 300).map(oneLine).filter(Boolean);
+  return list.length ? [`- Products bought before; when an item is one of these, use exactly that product name: ${list.join(', ')}.`] : [];
+}
+
 /** §7.4 response schema (OpenAPI subset) plus intent/depth, shared by all providers. */
 export const PARSE_RESPONSE_SCHEMA: JsonSchema = {
   type: 'object',
@@ -114,9 +147,10 @@ export const PARSE_RESPONSE_SCHEMA: JsonSchema = {
           repeat: { type: 'string', enum: ['none', 'weekly', 'monthly', 'quarterly', 'yearly'] },
           split_with: { type: 'string', nullable: true },
           owed: { type: 'number', nullable: true },
+          items: { type: 'array', items: ITEM_SCHEMA },
         },
         required: ['amount', 'currency', 'description', 'category', 'occurred_at', 'confidence'],
-        propertyOrdering: ['amount', 'currency', 'description', 'category', 'occurred_at', 'note', 'confidence', 'repeat', 'split_with', 'owed'],
+        propertyOrdering: ['amount', 'currency', 'description', 'category', 'occurred_at', 'note', 'confidence', 'repeat', 'split_with', 'owed', 'items'],
       },
     },
     reply: { type: 'string', nullable: true },
@@ -255,7 +289,11 @@ export function buildParseSystemInstruction(ctx: ParseContext): string {
     '- description: short, specific, Title Case for names ("Migros lunch", "TPG ticket", "Dinner, Bains des Pâquis"); no amounts, no dates.',
     '- occurred_at: ISO local "YYYY-MM-DDTHH:MM". Resolve "yesterday", "this morning", "Saturday". Default to now. Receipts: use the printed date/time if legible.',
     '- category: the best match from the list; otherwise "Other".',
-    '- note: only useful extras (split, who with, half fare, items on a receipt); else null.',
+    '- note: only useful extras (split, who with, half fare); else null. What a receipt lists goes in items, not here.',
+    '- A receipt is one entry with its lines in items, in the printed order: every line, none left out. Without a receipt, items is [] (unless they name what they bought in one shop: "Coop 12: milk 3.40, bread 4").',
+    ...ITEM_RULES.map((r) => r.replace('- ', '- items: ')),
+    '- items: price is what the whole line costs (2 x 1.70 is 3.40), after a discount printed for that line; null when it cannot be read, never a guess. A discount on the whole receipt is its own line with a negative price. Totals, VAT, payment, change and loyalty points are not items.',
+    ...productsLine(ctx.products).map((r) => r.replace('- ', '- items: ')),
     '- confidence: 0..1 for the whole entry.',
     '- repeat: "weekly", "monthly", "quarterly" or "yearly" when the person says it comes back on that beat ("every month", "each year", "every 3 months", rent, a subscription they name as monthly); otherwise "none".',
     '- For a repeating bill, occurred_at is the day it is due next: "Netflix 18.90 every month on the 15th" said before the 15th is due on the 15th of this month, after it on the 15th of next month. Without a day, now.',
@@ -279,6 +317,8 @@ export async function buildParseRequest(input: ParseInput, ctx: ParseContext): P
     temperature: 0.2,
     json: { schema: PARSE_RESPONSE_SCHEMA },
     thinking: 'off',
+    // A long receipt is a long answer: more than some providers allow by default.
+    ...(input.kind === 'image' ? { maxTokens: 8192 } : {}),
   };
 }
 
@@ -424,6 +464,7 @@ function normalizeCadence(value: string | null): Cadence | null {
 
 function normalizeEntry(entry: RawEntry, ctx: ParseContext): ParsedEntry {
   const occurredAt = normalizeOccurredAt(entry.occurred_at, ctx.now);
+  const items = normalizeItems(entry.items);
   return {
     amount_cents: Math.round(entry.amount * 100),
     currency: normalizeCurrency(entry.currency, ctx.currency),
@@ -435,6 +476,7 @@ function normalizeEntry(entry: RawEntry, ctx: ParseContext): ParsedEntry {
     confidence: Number.isFinite(entry.confidence) ? Math.min(1, Math.max(0, entry.confidence)) : 0.5,
     repeat: normalizeCadence(entry.repeat),
     ...normalizeSplit(entry),
+    ...(items.length ? { items } : {}),
   };
 }
 

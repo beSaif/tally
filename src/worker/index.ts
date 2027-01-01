@@ -13,6 +13,7 @@ import { pushRoutes } from './routes/push';
 import { memoriesRoutes } from './routes/memories';
 import { paymentsRoutes } from './routes/payments';
 import { sharedRoutes } from './routes/shared';
+import { groceriesRoutes } from './routes/groceries';
 import { runScheduled } from './push/scheduled';
 
 const app = new Hono<AppEnv>();
@@ -37,6 +38,7 @@ app.route('/api/push', pushRoutes);
 app.route('/api/memories', memoriesRoutes);
 app.route('/api/payments', paymentsRoutes);
 app.route('/api/shared', sharedRoutes);
+app.route('/api/groceries', groceriesRoutes);
 
 app.notFound((c) => {
   if (new URL(c.req.url).pathname.startsWith('/api/')) {

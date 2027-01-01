@@ -1,4 +1,5 @@
-import type { Entry, EntrySource } from '@shared/api';
+import type { Entry, EntryItem, EntrySource } from '@shared/api';
+import { productKey } from '@shared/items';
 import type { DayRange } from '@shared/dates';
 import type { Env } from '../env';
 import { type CategoryRef, findCategoryByName } from './categories';
@@ -21,6 +22,8 @@ export interface EntryRow {
   split_with: string | null;
   owed_cents: number;
   settled_at: number | null;
+  /** JSON array of the receipt's lines, in order ('[]' without any). */
+  items: string;
   created_at: number;
   updated_at: number;
 }
@@ -30,7 +33,9 @@ export interface EntryRow {
  * survive; the user_id condition means a category name can only ever come from the owner's list.
  */
 export const ENTRY_SELECT = `SELECT e.id, e.amount_cents, e.currency, e.home_cents, e.description, e.category_id, c.name AS category_name,
-       e.occurred_at, e.note, e.source, e.bill_id, e.fixed, e.split_with, e.owed_cents, e.settled_at, e.created_at, e.updated_at
+       e.occurred_at, e.note, e.source, e.bill_id, e.fixed, e.split_with, e.owed_cents, e.settled_at,
+       (SELECT json_group_array(json_object('name', i.name, 'product', i.product, 'quantity', i.quantity, 'unit', i.unit, 'amount_cents', i.amount_cents, 'fresh', i.fresh) ORDER BY i.position)
+          FROM entry_items i WHERE i.entry_id = e.id) AS items, e.created_at, e.updated_at
   FROM entries e LEFT JOIN categories c ON c.id = e.category_id AND c.user_id = e.user_id`;
 
 /**
@@ -56,10 +61,32 @@ export function entryFromRow(r: EntryRow): Entry {
     split_with: r.split_with,
     owed_cents: r.owed_cents,
     settled_at: r.settled_at,
+    items: (JSON.parse(r.items) as Array<Omit<EntryItem, 'fresh'> & { fresh: number }>).map((i) => ({ ...i, fresh: i.fresh === 1 })),
     created_at: r.created_at,
     updated_at: r.updated_at,
   };
 }
+
+/**
+ * Stores a receipt's lines under an entry of this user. Reading the entry in the same statement is
+ * what enforces ownership, and stores nothing when the entry was not inserted (a retry). One JSON
+ * parameter, so a long receipt stays far from D1's bound-parameter limit.
+ */
+export function insertItems(db: D1Database, userId: string, entryId: string, items: readonly EntryItem[], onlyIfNone = false): D1PreparedStatement {
+  const rows = items.map((i) => ({ ...i, fresh: i.fresh ? 1 : 0, key: productKey(i.product) }));
+  return db
+    .prepare(
+      `INSERT INTO entry_items (id, entry_id, position, name, product, product_key, quantity, unit, amount_cents, fresh)
+       SELECT lower(hex(randomblob(16))), e.id, j.key, j.value ->> '$.name', j.value ->> '$.product', j.value ->> '$.key',
+              j.value ->> '$.quantity', j.value ->> '$.unit', j.value ->> '$.amount_cents', j.value ->> '$.fresh'
+         FROM entries e, json_each(?) j
+        WHERE e.id = ? AND e.user_id = ?${onlyIfNone ? ' AND NOT EXISTS (SELECT 1 FROM entry_items x WHERE x.entry_id = e.id)' : ''}`,
+    )
+    .bind(JSON.stringify(rows), entryId, userId);
+}
+
+export const deleteItems = (db: D1Database, userId: string, entryId: string): D1PreparedStatement =>
+  db.prepare('DELETE FROM entry_items WHERE entry_id = (SELECT id FROM entries WHERE id = ? AND user_id = ?)').bind(entryId, userId);
 
 export async function listEntries(env: Env, userId: string, range: DayRange, order: 'newest-first' | 'oldest-first'): Promise<Entry[]> {
   const dir = order === 'newest-first' ? 'DESC' : 'ASC';

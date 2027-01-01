@@ -3,7 +3,7 @@ import type { ApiErrorBody, Entry, NewEntry } from '@shared/api';
 import { csvField, csvLine, csvText, entriesCsv, plainAmount } from '../../src/worker/lib/csv';
 import { api, signup, type Session } from './helpers';
 
-const HEADER = 'date,time,amount,currency,description,category,note,source,id,home_amount,home_currency';
+const HEADER = 'date,time,amount,currency,description,category,note,source,id,home_amount,home_currency,items';
 const CRLF = '\r\n';
 
 async function createEntries(s: Session, entries: Array<Partial<NewEntry>>): Promise<Entry[]> {
@@ -111,11 +111,11 @@ describe('GET /api/export.csv', () => {
       '﻿' +
         [
           HEADER,
-          `2026-10-01,08:05,12.50,CHF,Migros,Groceries,,text,${migros},12.50,CHF`,
-          `2026-10-02,12:30,42.00,CHF,"Dinner, Bains des Pâquis",Dining,"Split with ""Sam"", total 84.00",voice,${dinner},42.00,CHF`,
-          `2026-10-03,07:00,5.00,EUR,Gum,,"line one\nline two",manual,${gum},4.50,CHF`,
-          `2026-10-04,23:59,1234567.89,CHF,Sofa,Home,"carriage\rreturn",photo,${sofa},1234567.89,CHF`,
-          `2026-10-31,23:59,0.00,CHF,Free sample,,,manual,${sample},0.00,CHF`,
+          `2026-10-01,08:05,12.50,CHF,Migros,Groceries,,text,${migros},12.50,CHF,`,
+          `2026-10-02,12:30,42.00,CHF,"Dinner, Bains des Pâquis",Dining,"Split with ""Sam"", total 84.00",voice,${dinner},42.00,CHF,`,
+          `2026-10-03,07:00,5.00,EUR,Gum,,"line one\nline two",manual,${gum},4.50,CHF,`,
+          `2026-10-04,23:59,1234567.89,CHF,Sofa,Home,"carriage\rreturn",photo,${sofa},1234567.89,CHF,`,
+          `2026-10-31,23:59,0.00,CHF,Free sample,,,manual,${sample},0.00,CHF,`,
         ].join(CRLF) +
         CRLF,
     );

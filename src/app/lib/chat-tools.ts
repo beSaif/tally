@@ -12,13 +12,17 @@
  */
 import type { Bill, BillPatch, BillSuggestion, Cadence, Category, Entry, EntryPatch, Memory, MonthsSummary, Summary, SummaryCategory } from '@shared/api';
 import { addDays, addMonths, comparableRange, daysBetween, isValidDay, isoWeekKey, periodRange, previousRange, toLocalMinute, weekdayOf, type PeriodKind } from '@shared/dates';
+import { formatQuantity, normalizeItems } from '@shared/items';
 import { formatAmount, spentCents } from '@shared/money';
+import { rawItemSchema } from '@shared/schemas';
+import { z } from 'zod';
 import { lang, t } from '../i18n';
 import { api, isAbortError } from './api';
 import type { ToolCall, ToolDef } from './ai/types';
 import type { BillDraft, Card, ChartPoint, PendingAction, ProposedChange, ProposedEntry, SummaryCard } from './chat-types';
 import { comparedLabel, weekRangeLabel } from './format';
-import { matchCategory, normalizeOccurredAt } from './gemini';
+import { ITEM_SCHEMA, matchCategory, normalizeOccurredAt } from './gemini';
+import { withKnownProducts } from './items';
 import { findEntry } from './ledger';
 import { addMemory, forgetMemory, memories, shortId } from './memory';
 import { categories as allCategories, currency as homeCurrency, settings } from './store';
@@ -122,6 +126,18 @@ export function previousWindow(from: string, to: string): { prev_from: string; p
   const prev_to = addDays(from, -1);
   return { prev_from: addDays(prev_to, -(daysBetween(from, to) - 1)), prev_to };
 }
+
+/** "; items: Milk 2 pcs 3.40, Rice 1 pcs": only those matching `search`, when there is one. */
+export function itemsText(e: Entry, search = ''): string {
+  const all = e.items ?? [];
+  const hits = search ? all.filter((i) => `${i.product} ${i.name}`.toLowerCase().includes(search)) : all;
+  const list = (hits.length ? hits : all).slice(0, 60);
+  if (!list.length) return '';
+  return `; items: ${list.map((i) => `${i.product} ${formatQuantity(i.quantity)} ${i.unit}${i.amount_cents === null ? '' : ` ${formatAmount(i.amount_cents)}`}`).join(', ')}`;
+}
+
+/** Few enough entries to send every receipt line along without asking for a product. */
+const ITEMS_UP_TO = 12;
 
 export function entryLine(e: Entry, cur: string): string {
   const when = e.occurred_at.replace('T', ' ');
@@ -288,7 +304,7 @@ async function filteredEntries(args: Record<string, unknown>, deps: ToolDeps, to
   see(entries);
   const rows = entries
     .filter((e) => !category || (e.category_name ?? 'other').toLowerCase() === category)
-    .filter((e) => !search || `${e.description} ${e.note ?? ''}`.toLowerCase().includes(search))
+    .filter((e) => !search || `${e.description} ${e.note ?? ''} ${(e.items ?? []).map((i) => `${i.product} ${i.name}`).join(' ')}`.toLowerCase().includes(search))
     .filter((e) => (fixed === 'exclude' ? !isFixedEntry(e, deps.categories) : fixed === 'only' ? isFixedEntry(e, deps.categories) : true))
     .sort((a, b) => (a.occurred_at < b.occurred_at ? 1 : a.occurred_at > b.occurred_at ? -1 : 0));
   return { range, entries: rows };
@@ -296,7 +312,7 @@ async function filteredEntries(args: Record<string, unknown>, deps: ToolDeps, to
 
 const FILTER_PROPS = {
   category: str('Only this category name'),
-  search: str('Only entries whose description or note contains this text (a merchant, a word)'),
+  search: str('Only entries whose description, note or receipt items contain this text (a merchant, a product such as milk)'),
   fixed_costs: { type: 'string' as const, enum: ['include', 'exclude', 'only'], description: 'Fixed costs (rent, bills, entries marked fixed): include (default), exclude for day-to-day spending, or only' },
 };
 
@@ -332,7 +348,7 @@ const listEntries: ChatTool = {
   def: {
     name: 'list_entries',
     description:
-      'Individual expenses between two days (inclusive), newest first, each with its [id]. Optionally only one category, a text, or fixed costs. Use for "what did I buy", to find entries to change or delete, and to spot patterns. For totals per group use aggregate_entries instead of adding up yourself.',
+      'Individual expenses between two days (inclusive), newest first, each with its [id]. Optionally only one category, a text, or fixed costs. Use for "what did I buy", to find entries to change or delete, and to spot patterns. Receipts list their items with quantity and line price: search for a product to see how often and at what price it was bought. For totals per group use aggregate_entries instead of adding up yourself.',
     parameters: {
       type: 'object',
       properties: {
@@ -351,7 +367,9 @@ const listEntries: ChatTool = {
     const rawLimit = Number(args.limit);
     const limit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(Math.floor(rawLimit), MAX_ENTRY_LIMIT) : DEFAULT_ENTRY_LIMIT;
     if (!f.entries.length) return { content: `No entries between ${f.range.from} and ${f.range.to} matching.` };
-    const lines = f.entries.slice(0, limit).map((e) => entryLine(e, deps.currency));
+    const search = text(args.search).toLowerCase();
+    const withItems = search !== '' || f.entries.length <= ITEMS_UP_TO;
+    const lines = f.entries.slice(0, limit).map((e) => entryLine(e, deps.currency) + (withItems ? itemsText(e, search) : ''));
     lines.unshift(`${f.entries.length} entries between ${f.range.from} and ${f.range.to} ([id] date time · amount · category · description | note):`);
     if (f.entries.length > limit) lines.push(`…and ${f.entries.length - limit} more`);
     return { content: lines.join('\n') };
@@ -710,7 +728,7 @@ const addEntries: ChatTool = {
     description: `Propose logging new expenses (up to ${MAX_ROWS_PER_ACTION}). The person confirms on a card. Use it when they tell you something they spent, or send a receipt.`,
     parameters: {
       type: 'object',
-      properties: { entries: { type: 'array', items: { type: 'object', properties: ENTRY_FIELDS, required: ['amount', 'description'] } } },
+      properties: { entries: { type: 'array', items: { type: 'object', properties: { ...ENTRY_FIELDS, items: { type: 'array', description: 'For a receipt: every line, in order; price is the whole line, null when unreadable', items: ITEM_SCHEMA } }, required: ['amount', 'description'] } } },
       required: ['entries'],
     },
   },
@@ -732,6 +750,8 @@ const addEntries: ChatTool = {
       if (!c.ok) unknown.add(text(x.category));
       const cat = c.ok ? c.category : null;
       const cur = /^[A-Za-z]{3}$/.test(text(x.currency)) ? text(x.currency).toUpperCase() : deps.currency;
+      const rawItems = z.array(rawItemSchema).safeParse(x.items);
+      const items = rawItems.success ? withKnownProducts(normalizeItems(rawItems.data)) : [];
       entries.push({
         amount_cents: cents ?? 0,
         currency: cur,
@@ -742,6 +762,7 @@ const addEntries: ChatTool = {
         note: text(x.note).slice(0, 500) || null,
         source: 'text',
         ...(x.fixed === true ? { fixed: true } : {}),
+        ...(items.length ? { items } : {}),
       });
     });
     if (problems.length) return { content: err(problems.join('; ')) };

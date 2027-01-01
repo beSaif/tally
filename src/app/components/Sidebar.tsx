@@ -9,7 +9,7 @@ import type { Screen } from '../lib/gate';
 import { isWide, sidebarOpen, toggleSidebar } from '../lib/desktop';
 import { linkTo, navigate } from '../router';
 import { analyticsUrl } from './AppTopline';
-import { IconChart, IconCalendar, IconChat, IconCheckWeek, IconFile, IconGear, IconGrid, IconList, IconOwed, IconPlus, IconSidebar, ReceiptGlyph } from './Icons';
+import { IconBasket, IconChart, IconCalendar, IconChat, IconCheckWeek, IconFile, IconGear, IconGrid, IconList, IconOwed, IconPlus, IconSidebar, ReceiptGlyph } from './Icons';
 
 interface Item {
   id: Screen;
@@ -41,6 +41,7 @@ export default function Sidebar({ screen, onAdd }: { screen: Screen; onAdd: () =
     { id: 'transactions', href: '/transactions', label: t('nav.transactions'), icon: <IconList /> },
     { id: 'overview', href: analyticsUrl(), label: t('nav.analytics'), icon: <IconChart /> },
     { id: 'bills', href: '/bills', label: t('nav.bills'), icon: <IconCalendar /> },
+    { id: 'groceries', href: '/groceries', label: t('nav.groceries'), icon: <IconBasket /> },
     { id: 'owed', href: '/owed', label: t('shared.page'), icon: <IconOwed /> },
     { id: 'chat', href: '/chat', label: t('nav.chat'), icon: <IconChat /> },
     { id: 'review', href: '/review', label: t('nav.review'), icon: <IconCheckWeek /> },

@@ -116,6 +116,22 @@ export interface CategoriesInput {
   categories: Array<{ id?: string; name: string }>;
 }
 
+export type ItemUnit = 'pcs' | 'kg' | 'l';
+
+/** One line of a receipt, under its entry. It never changes what the entry counts for. */
+export interface EntryItem {
+  /** As printed on the receipt. */
+  name: string;
+  /** What it is called across shops ("Milk"): what the grocery plan adds up by. */
+  product: string;
+  quantity: number;
+  unit: ItemUnit;
+  /** The whole line in the entry's currency; null when not known, negative for a discount. */
+  amount_cents: number | null;
+  /** Does not keep for a month. */
+  fresh: boolean;
+}
+
 export interface Entry {
   id: string;
   amount_cents: number;
@@ -148,6 +164,8 @@ export interface Entry {
   owed_cents?: number;
   /** When "Settled" cleared what was owed (Unix ms); null while still owed. */
   settled_at?: number | null;
+  /** What the receipt lists, in its order; empty or missing when not known. */
+  items?: EntryItem[];
   created_at: number;
   updated_at: number;
 }
@@ -175,6 +193,8 @@ export interface NewEntry {
   split_with?: string | null;
   /** What they owe, in `currency`; ignored without `split_with`. */
   owed_cents?: number;
+  /** The receipt's lines; in a patch they replace the ones stored. */
+  items?: EntryItem[];
 }
 
 export type EntryPatch = Partial<Omit<NewEntry, 'client_id'>>;
@@ -234,6 +254,63 @@ export interface SettleResult {
 /** `POST /api/shared/reopen`: what was marked paid back is owed again. */
 export interface ReopenInput {
   ids: string[];
+}
+
+// ---- groceries ----
+/** `GET /api/groceries/products`: every product bought, with the printed names seen for it. */
+export interface Product {
+  product: string;
+  names: string[];
+}
+
+export interface PlanSuggestion {
+  product: string;
+  quantity: number;
+  unit: ItemUnit;
+  /** Last price of one unit, in the person's currency. */
+  price_cents: number | null;
+  fresh: boolean;
+  /** On how many days it was bought in the months looked at. */
+  times: number;
+}
+
+export interface PlanItem {
+  id: string;
+  product: string;
+  quantity: number;
+  unit: ItemUnit;
+  price_cents: number | null;
+  fresh: boolean;
+  /** The person's own tick; null follows `bought`. */
+  checked: boolean | null;
+  /** How much of it that month's receipts hold, in `unit`. */
+  bought: number;
+}
+
+export interface NewPlanItem {
+  product: string;
+  quantity: number;
+  unit: ItemUnit;
+  price_cents?: number | null;
+  fresh?: boolean;
+  checked?: boolean | null;
+}
+export type PlanItemPatch = Partial<NewPlanItem>;
+
+/** `GET /api/groceries/plan?month=YYYY-MM&today=YYYY-MM-DD`. */
+export interface GroceryPlan {
+  month: string;
+  items: PlanItem[];
+  /** What is usually bought and not on the list yet. */
+  suggestions: PlanSuggestion[];
+  /** The months the suggestions come from, oldest first. */
+  based_on: string[];
+}
+
+/** `GET /api/groceries/convertible`: old receipts whose items are only in the note. */
+export interface ConvertibleEntries {
+  entries: Entry[];
+  count: number;
 }
 
 // ---- recurring bills ----

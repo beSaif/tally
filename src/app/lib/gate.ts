@@ -1,5 +1,5 @@
 /** The auth gate (spec §3): which screen a path shows, and where to redirect. Pure for testing. */
-export type Screen = 'login' | 'privacy' | 'setup' | 'home' | 'transactions' | 'overview' | 'report' | 'review' | 'settings' | 'bills' | 'chat' | 'owed';
+export type Screen = 'login' | 'privacy' | 'setup' | 'home' | 'transactions' | 'overview' | 'report' | 'review' | 'settings' | 'bills' | 'chat' | 'owed' | 'groceries';
 
 /** Screens that live inside the desktop sidebar shell (everything but login, setup and privacy). */
 export function isAppScreen(screen: Screen): boolean {
@@ -19,9 +19,9 @@ export interface GateResult {
 }
 
 /** Settings' pages (screens/Settings.tsx SETTINGS_PAGES), kept here so the gate stays free of UI code. */
-export const SETTINGS_PAGE_IDS: readonly string[] = ['ai', 'general', 'categories', 'notifications', 'applepay', 'account'];
+export const SETTINGS_PAGE_IDS: readonly string[] = ['ai', 'general', 'categories', 'notifications', 'applepay', 'receipts', 'account'];
 
-const APP_SCREENS: Record<string, Screen> = { '/': 'home', '/transactions': 'transactions', '/overview': 'overview', '/report': 'report', '/review': 'review', '/settings': 'settings', '/bills': 'bills', '/chat': 'chat', '/owed': 'owed' };
+const APP_SCREENS: Record<string, Screen> = { '/': 'home', '/transactions': 'transactions', '/overview': 'overview', '/report': 'report', '/review': 'review', '/settings': 'settings', '/bills': 'bills', '/chat': 'chat', '/owed': 'owed', '/groceries': 'groceries' };
 
 export function gate({ path, authed, setupComplete }: GateInput): GateResult {
   const p = path.length > 1 ? path.replace(/\/+$/, '') : path;

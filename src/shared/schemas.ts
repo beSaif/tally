@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isValidDay, isValidMinute } from './dates';
+import { MAX_ITEMS } from './items';
 
 export const emailSchema = z.string().trim().toLowerCase().email().max(254);
 export const resolvedLanguageSchema = z.enum(['en', 'fr']);
@@ -56,6 +57,17 @@ export const categoryPatchSchema = z
   .object({ budget_cents: z.number().int().min(100).max(1_000_000_000).nullable().optional(), fixed: z.boolean().optional() })
   .refine((p) => p.budget_cents !== undefined || p.fixed !== undefined, 'nothing to change');
 
+export const itemUnitSchema = z.enum(['pcs', 'kg', 'l']);
+export const entryItemSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  product: z.string().trim().min(1).max(60),
+  quantity: z.number().positive().max(9999),
+  unit: itemUnitSchema,
+  amount_cents: z.number().int().min(-1_000_000_000).max(1_000_000_000).nullable(),
+  fresh: z.boolean(),
+});
+export const entryItemsSchema = z.array(entryItemSchema).max(MAX_ITEMS);
+
 export const newEntrySchema = z.object({
   amount_cents: z.number().int().min(0).max(1_000_000_000),
   currency: currencySchema.optional(),
@@ -71,6 +83,7 @@ export const newEntrySchema = z.object({
   client_id: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional(),
   split_with: z.string().trim().max(40).nullable().optional(),
   owed_cents: z.number().int().min(0).max(1_000_000_000).optional(),
+  items: entryItemsSchema.optional(),
 });
 export const entriesCreateSchema = z.object({ entries: z.array(newEntrySchema).min(1).max(50) });
 export const entryPatchSchema = newEntrySchema.omit({ client_id: true }).partial();
@@ -160,6 +173,22 @@ export const summaryQuerySchema = z.object({
   prev_to: daySchema.optional(),
 });
 export const monthSchema = z.string().refine((s) => /^\d{4}-\d{2}$/.test(s) && isValidDay(`${s}-01`), 'expected YYYY-MM');
+/** POST /api/groceries/convert: items read from old notes; an entry that has some already is left alone. */
+export const convertSchema = z.object({ changes: z.array(z.object({ id: z.string().uuid(), items: entryItemsSchema.min(1) })).min(1).max(50) });
+export const idsSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(MAX_BULK) });
+const productSchema = z.string().trim().min(1).max(60);
+export const renameProductSchema = z.object({ from: productSchema, to: productSchema });
+export const planQuerySchema = z.object({ month: monthSchema, today: daySchema });
+export const newPlanItemSchema = z.object({
+  product: productSchema,
+  quantity: z.number().positive().max(9999),
+  unit: itemUnitSchema,
+  price_cents: z.number().int().min(0).max(1_000_000_000).nullable().optional(),
+  fresh: z.boolean().optional(),
+  checked: z.boolean().nullable().optional(),
+});
+export const planAddSchema = z.object({ month: monthSchema, items: z.array(newPlanItemSchema).min(1).max(300) });
+export const planPatchSchema = newPlanItemSchema.partial().refine((p) => Object.values(p).some((v) => v !== undefined), 'nothing to change');
 export const monthsQuerySchema = z.object({ from: monthSchema, to: monthSchema });
 
 export const pushSubscribeSchema = z.object({
@@ -174,6 +203,21 @@ export const pushSubscribeSchema = z.object({
 export const pushPatchSchema = z.object({ lang: resolvedLanguageSchema.optional(), tz: z.string().min(1).max(64).optional() });
 export const pushTestSchema = z.object({ endpoint: z.string().url().max(2000).optional() });
 export const pushSkipSchema = z.object({ day: daySchema });
+
+/** One receipt line as the model writes it. Lenient: a bad line must not lose the whole receipt. */
+export const rawItemSchema = z.object({
+  name: z.string().catch('').default(''),
+  product: z.string().catch('').default(''),
+  quantity: z.coerce.number().nullable().catch(null).default(null),
+  unit: z.string().nullable().catch(null).default(null),
+  // Not coerced: null (not known) must never turn into 0.
+  price: z.union([z.number(), z.string()]).nullable().catch(null).default(null),
+  fresh: z.boolean().catch(false).default(false),
+});
+export type RawItem = z.infer<typeof rawItemSchema>;
+export const convertResponseSchema = z.object({
+  receipts: z.array(z.object({ id: z.coerce.string(), items: z.array(rawItemSchema).nullable().catch(null).default(null) })).default([]),
+});
 
 /** What Gemini must return for a parse request (validated client-side before anything is shown). */
 export const geminiParseSchema = z.object({
@@ -191,6 +235,7 @@ export const geminiParseSchema = z.object({
         repeat: z.string().nullable().default(null),
         split_with: z.string().nullable().default(null),
         owed: z.coerce.number().min(0).nullable().catch(null).default(null),
+        items: z.array(rawItemSchema).nullable().catch(null).default(null),
       }),
     )
     .default([]),

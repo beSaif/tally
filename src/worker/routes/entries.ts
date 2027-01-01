@@ -9,7 +9,7 @@ import { searchEntries } from '../lib/search';
 import { nowMs, uuid } from '../lib/db';
 import { requireUser } from '../lib/auth';
 import { loadCategoryRefs } from '../lib/categories';
-import { ENTRY_SELECT, type EntryRow, entryFromRow, listEntries, needsCategoryNames, OWN_CATEGORY_SQL, resolveCategoryId, splitOf } from '../lib/entries';
+import { deleteItems, ENTRY_SELECT, type EntryRow, entryFromRow, insertItems, listEntries, needsCategoryNames, OWN_CATEGORY_SQL, resolveCategoryId, splitOf } from '../lib/entries';
 import { MAX_RANGE_DAYS, readRange } from '../lib/range';
 import { queueAlertsFor, queueBudgetAlerts } from '../lib/alerts';
 import { advanceBill, type PaymentRow, unpayTarget } from '../lib/bills';
@@ -64,6 +64,10 @@ entriesRoutes.post('/', requireUser, async (c) => {
         now,
         now,
       );
+  });
+  // After every entry is in: a line needs its entry.
+  input.forEach((e, i) => {
+    if (e.items?.length) inserts.push(insertItems(db, userId, ids[i] as string, e.items));
   });
   const idList = ids.map(() => '?').join(', ');
   // An entry whose client_id is already stored (a retry) was not inserted again: it answers with
@@ -131,12 +135,14 @@ entriesRoutes.patch('/:id', requireUser, async (c) => {
     await ensureRates(c.env, foreignDays(before.home, [after]));
   }
 
-  const [, , readBack] = await db.batch<EntryRow>([
+  const itemWrites = patch.items === undefined ? [] : [deleteItems(db, userId, id), ...(patch.items.length ? [insertItems(db, userId, id, patch.items)] : [])];
+  const results = await db.batch<EntryRow>([
+    ...itemWrites,
     db.prepare(`UPDATE entries SET ${sets.join(', ')} WHERE id = ? AND user_id = ?`).bind(...values, id, userId),
     settleHomeCents(db, userId, 'id = ?', id),
     db.prepare(`${ENTRY_SELECT} WHERE e.id = ? AND e.user_id = ?`).bind(id, userId),
   ]);
-  const row = readBack?.results[0];
+  const row = results[results.length - 1]?.results[0];
   if (!row) throw notFound('Entry not found');
 
   queueBudgetAlerts(c, row.occurred_at);

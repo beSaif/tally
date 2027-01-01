@@ -218,6 +218,16 @@ export function IconList() {
   );
 }
 
+/** A shopping basket (Groceries). */
+export function IconBasket() {
+  return (
+    <Line width={1.6}>
+      <path d="M3.5 10h17l-1.6 9H5.1z" />
+      <path d="M8 10l3-5.5M16 10l-3-5.5M9.5 13.5v2.5M14.5 13.5v2.5" />
+    </Line>
+  );
+}
+
 export function IconChart() {
   return (
     <Line width={1.6}>

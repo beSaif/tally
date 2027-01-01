@@ -1,0 +1,371 @@
+/* Receipt items (confirm and edit sheets), the grocery list, and converting old receipts. */
+.items-block {
+  margin-top: 16px;
+}
+.items-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.items-acts {
+  display: flex;
+  gap: 16px;
+}
+.items-head .link {
+  font-size: 13px;
+  padding: 8px 0;
+  margin: -8px 0;
+}
+.items-list,
+.items-edit,
+.gro-rows,
+.convert-rows {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.items-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.items-what {
+  min-width: 0;
+}
+.items-list .n,
+.gro-rows .n {
+  overflow-wrap: anywhere;
+}
+.items-list .c,
+.items-edit .c {
+  margin-left: 6px;
+  font-size: 12.5px;
+  color: var(--mute);
+  overflow-wrap: anywhere;
+}
+.items-edit .c {
+  display: block;
+  margin: 4px 0 0;
+}
+.items-list .mono {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.items-check {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--mute);
+}
+.items-check.match {
+  color: var(--ok);
+}
+.items-check.gap {
+  color: var(--warn);
+}
+.items-empty {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.items-empty .err {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+.items-empty .pill {
+  min-height: 36px;
+  padding: 4px 14px;
+}
+.items-scan svg {
+  width: 16px;
+  height: 16px;
+}
+.items-edit li {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.items-edit input,
+.items-edit .sel select {
+  width: 100%;
+  min-width: 0;
+  font-size: 16px;
+}
+.items-edit input,
+.items-edit .sel {
+  padding: 3px 0;
+  border-bottom: 1px solid var(--edge);
+  background: transparent;
+}
+.items-edit input.bad {
+  border-bottom-color: var(--err);
+}
+.ie-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ie-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.4fr;
+  gap: 14px;
+  margin-top: 8px;
+  align-items: end;
+}
+.ie-price {
+  text-align: right;
+}
+.items-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 0;
+  font-size: 14px;
+}
+.items-add svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ---------- /groceries ---------- */
+.gro-month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+.gro-month h2 {
+  font-family: var(--serif);
+  font-size: 24px;
+  font-weight: 400;
+}
+.gro-month h2::first-letter {
+  text-transform: uppercase;
+}
+.gro-prev svg {
+  transform: rotate(180deg);
+}
+.gro-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  color: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  text-decoration: none;
+}
+.gro-card b {
+  font-weight: 500;
+  white-space: nowrap;
+}
+.gro-total {
+  margin-top: 18px;
+  padding: 0 4px;
+}
+.gro-total .frac,
+.gro-total .cur {
+  color: var(--mute);
+}
+.gro-total .bar {
+  height: 5px;
+  margin: 14px 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.gro-total .bar i {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  transition: width 0.25s ease;
+}
+.gro-add {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 6px 8px 6px 18px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: var(--well);
+}
+.gro-add:focus-within {
+  border-color: var(--ink);
+}
+.gro-add input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 16px;
+}
+.gro-add .pill {
+  min-height: 34px;
+  padding: 4px 14px;
+}
+.gro-sec {
+  margin-top: 26px;
+}
+.gro-sec .sec-head {
+  align-items: center;
+}
+.gro-usual > .note {
+  padding: 0 4px;
+  margin-top: 4px;
+}
+.gro-rows li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--line);
+}
+.gro-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  padding: 8px 0;
+  text-align: left;
+  color: inherit;
+}
+.gro-main .row-text,
+.convert-head .row-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.gro-main .n,
+.convert-head .n {
+  font-size: 15px;
+  font-weight: 500;
+}
+.gro-main .c,
+.convert-head .c {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--mute);
+}
+.gro-main .mono {
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.gro-main .chev svg,
+.gro-plus svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  color: var(--mute);
+}
+.gro-rows li.done .n {
+  color: var(--mute);
+  text-decoration: line-through;
+  text-decoration-color: var(--faint);
+}
+.gro-rows li.done .mono {
+  color: var(--mute);
+}
+.groceries .owed-tick.on {
+  cursor: pointer;
+}
+.gro-empty {
+  margin-top: 24px;
+  padding: 0 4px;
+}
+.gro-empty .note,
+.gro-seen {
+  margin-top: 8px;
+}
+.gro-merge {
+  margin: 20px 4px 0;
+  font-size: 14px;
+}
+.kv .gro-qty input {
+  flex: 1;
+}
+.kv .gro-qty .sel {
+  flex: 0 0 76px;
+}
+
+/* ---------- Settings → Old receipts ---------- */
+.convert-start,
+.convert-none {
+  margin-top: 18px;
+}
+.convert-count {
+  margin-bottom: 12px;
+  font-size: 16px;
+  font-weight: 500;
+}
+.convert-start .btn,
+.convert-foot .btn {
+  width: 100%;
+}
+.convert-busy {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.convert-review {
+  margin-top: 26px;
+}
+.convert-rows > li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.convert-rows > li.off .convert-items,
+.convert-rows > li.off .row-text {
+  opacity: 0.45;
+}
+.convert-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.convert-head .mono,
+.convert-head .link {
+  font-size: 13px;
+}
+.convert-items,
+.convert-note,
+.convert-cut {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink2);
+  overflow-wrap: anywhere;
+}
+.convert-note {
+  color: var(--mute);
+  font-style: italic;
+}
+.convert-cut {
+  color: var(--warn);
+}
+.convert > .note {
+  margin-top: 12px;
+}
+.convert-foot {
+  margin-top: 18px;
+}
+.convert-foot .note {
+  margin-top: 10px;
+  text-align: center;
+}

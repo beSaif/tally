@@ -173,6 +173,7 @@ export function pendingEntryOf(item: WaitingEntry, home: string, names: Readonly
     source: e.source,
     bill_id: null,
     fixed: e.fixed ?? false,
+    ...(e.items ? { items: e.items } : {}),
     created_at: item.at,
     updated_at: item.at,
   };

@@ -28,6 +28,7 @@ export function reversePatch(before: Entry, patch: EntryPatch): EntryPatch {
   if (patch.occurred_at !== undefined) out.occurred_at = before.occurred_at;
   if (patch.note !== undefined) out.note = before.note;
   if (patch.fixed !== undefined) out.fixed = before.fixed;
+  if (patch.items !== undefined) out.items = before.items ?? [];
   return out;
 }
 
