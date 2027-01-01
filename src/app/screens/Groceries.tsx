@@ -7,7 +7,7 @@
  */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
-import type { GroceryPlan, NewPlanItem, PlanItem, PlanItemPatch, PlanSuggestion, Product } from '@shared/api';
+import type { GroceryPlan, Habit, NewPlanItem, PlanItem, PlanItemPatch, PlanSuggestion, Product } from '@shared/api';
 import { addMonths, formatQuantity, isPlanDone, planSummary, productKey } from '@shared/items';
 import { formatAmount, parseAmount } from '@shared/money';
 import { lang, t, type TKey } from '../i18n';
@@ -23,7 +23,7 @@ import { onAppVisible } from '../lib/visible';
 import { linkTo, route, setQuery } from '../router';
 import { Toggle } from '../components/Controls';
 import { IconChevronRight, IconClose, IconMore, IconPlus, IconTrash } from '../components/Icons';
-import { ProductOptions, UnitSelect } from '../components/ItemsBlock';
+import { HabitSelect, ProductOptions, UnitSelect } from '../components/ItemsBlock';
 import Sheet from '../components/Sheet';
 
 const WEEKS = 30.4 / 7;
@@ -116,7 +116,7 @@ export default function Groceries() {
     setOpenId(null);
     try {
       await api.deletePlanItem(item.id);
-      const { id: _id, bought: _bought, ...again } = item;
+      const { id: _id, bought: _bought, habit: _habit, ...again } = item;
       showToast({ text: t('plan.removed', { name: item.product }), actionLabel: t('entry.undo'), onAction: () => void add([again]), duration: 5000 });
     } catch {
       failed();
@@ -133,7 +133,12 @@ export default function Groceries() {
   const canMerge = products.value.length > 1;
   const desktop = isDesktop.value;
   const summary = items.length ? <Summary items={items} /> : null;
-  const usual = plan ? <Suggestions plan={plan} onAdd={add} /> : null;
+  const usual = plan ? (
+    <>
+      <Suggestions plan={plan} onAdd={add} />
+      <Sometimes items={plan.sometimes} onAdd={(i) => void add([i])} />
+    </>
+  ) : null;
 
   return (
     <main class="screen screen--list groceries">
@@ -233,12 +238,14 @@ export default function Groceries() {
           onSaved={() => {
             setOpenId(null);
             void load();
+            void loadProducts(true);
           }}
         />
       ) : null}
       {merging ? (
         <ProductsSheet
           onClose={() => setMerging(false)}
+          onChanged={() => void load()}
           onRenamed={() => {
             void load();
             // Entries on screen elsewhere still hold the old name.
@@ -412,7 +419,8 @@ function AddBar({ plan, onAdd }: { plan: GroceryPlan; onAdd: (i: NewPlanItem) =>
   const list = useId();
   const typed = productKey(name);
   // On an empty list they are all on the page already; typing still narrows them down.
-  const offers = focused && !isDesktop.value && (plan.items.length || typed) ? plan.suggestions.filter((s) => productKey(s.product).includes(typed)).slice(0, 12) : [];
+  const known = [...plan.suggestions, ...plan.sometimes];
+  const offers = focused && !isDesktop.value && (plan.items.length || typed) ? known.filter((s) => productKey(s.product).includes(typed)).slice(0, 12) : [];
   const onBlur = (e: FocusEvent) => {
     if (!wrap.current?.contains(e.relatedTarget as Node | null)) setFocused(false);
   };
@@ -423,7 +431,7 @@ function AddBar({ plan, onAdd }: { plan: GroceryPlan; onAdd: (i: NewPlanItem) =>
     setName('');
     // Typed again, it is not put back to one.
     if (plan.items.some((i) => productKey(i.product) === typed)) return showToast({ text: t('plan.duplicate') });
-    const usual = plan.suggestions.find((s) => productKey(s.product) === typed);
+    const usual = known.find((s) => productKey(s.product) === typed);
     onAdd(usual ? fromUsual(usual) : { product, quantity: 1, unit: 'pcs' });
   };
   return (
@@ -525,6 +533,20 @@ function Suggestions({ plan, onAdd }: { plan: GroceryPlan; onAdd: (items: NewPla
   );
 }
 
+/** Not for every month: kept to one line, each thing one tap away. */
+function Sometimes({ items, onAdd }: { items: PlanSuggestion[]; onAdd: (i: NewPlanItem) => void }) {
+  return items.length ? (
+    <Fold title="habit.sometimes" count={items.length} class="gro-usual">
+      <div class="gro-chips">
+        {items.map((s) => (
+          <UsualChip key={s.product} item={s} onAdd={() => onAdd(fromUsual(s))} />
+        ))}
+      </div>
+      <p class="note">{t('plan.sometimesHint')}</p>
+    </Fold>
+  ) : null;
+}
+
 function PlanSheet({ item, onClose, onSaved, onRemove }: { item: PlanItem; onClose: () => void; onSaved: () => void; onRemove: () => void }) {
   const id = useId();
   const [product, setProduct] = useState(item.product);
@@ -532,6 +554,7 @@ function PlanSheet({ item, onClose, onSaved, onRemove }: { item: PlanItem; onClo
   const [unit, setUnit] = useState(item.unit);
   const [price, setPrice] = useState(item.price_cents === null ? '' : formatAmount(item.price_cents));
   const [fresh, setFresh] = useState(item.fresh);
+  const [habit, setHabit] = useState<Habit | null>(item.habit);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<TKey | null>(null);
   const save = async () => {
@@ -544,6 +567,7 @@ function PlanSheet({ item, onClose, onSaved, onRemove }: { item: PlanItem; onClo
     const patch: PlanItemPatch = { product: product.trim(), quantity: q, unit, price_cents: cents, fresh };
     try {
       await api.patchPlanItem(item.id, patch);
+      if (habit !== item.habit) await api.setHabit(product.trim(), habit);
       onSaved();
     } catch (err) {
       setBusy(false);
@@ -579,6 +603,10 @@ function PlanSheet({ item, onClose, onSaved, onRemove }: { item: PlanItem; onClo
             <Toggle checked={fresh} label={t('plan.weekly')} onChange={setFresh} />
             <span class="note">{t('plan.weeklyHint')}</span>
           </div>
+          <div>{t('habit.label')}</div>
+          <div>
+            <HabitSelect value={habit} onChange={setHabit} />
+          </div>
         </div>
       </div>
       {error ? (
@@ -599,9 +627,10 @@ function PlanSheet({ item, onClose, onSaved, onRemove }: { item: PlanItem; onClo
 }
 
 /** Every product bought; a tap renames it everywhere, and a name that exists merges the two. */
-function ProductsSheet({ onClose, onRenamed }: { onClose: () => void; onRenamed: () => void }) {
+function ProductsSheet({ onClose, onRenamed, onChanged }: { onClose: () => void; onRenamed: () => void; onChanged: () => void }) {
   const [open, setOpen] = useState<Product | null>(null);
   const [name, setName] = useState('');
+  const [habit, setHabit] = useState<Habit | null>(null);
   const [busy, setBusy] = useState(false);
   const list = useId();
   const to = name.trim();
@@ -610,11 +639,14 @@ function ProductsSheet({ onClose, onRenamed }: { onClose: () => void; onRenamed:
     if (!open || !to) return;
     setBusy(true);
     try {
-      await api.renameProduct(open.product, target?.product ?? to);
+      const renamed = to !== open.product;
+      const final = target?.product ?? to;
+      if (renamed) await api.renameProduct(open.product, final);
+      if (habit !== (open.habit ?? null)) await api.setHabit(final, habit);
       await loadProducts(true);
       setOpen(null);
       showToast({ text: t('products.done') });
-      onRenamed();
+      (renamed ? onRenamed : onChanged)();
     } catch {
       failed();
     }
@@ -636,13 +668,17 @@ function ProductsSheet({ onClose, onRenamed }: { onClose: () => void; onRenamed:
             <div>
               <input id={`${list}-n`} type="text" autocomplete="off" maxLength={60} list={list} value={name} onInput={(e) => setName(e.currentTarget.value)} />
             </div>
+            <div>{t('habit.label')}</div>
+            <div>
+              <HabitSelect value={habit} onChange={setHabit} />
+            </div>
           </div>
           <p class="note gro-seen">{t('products.seen', { names: open.names.slice(0, 6).join(', ') })}</p>
           <div class="btns">
             <button type="button" class="btn" disabled={busy} onClick={() => setOpen(null)}>
               {t('common.cancel')}
             </button>
-            <button type="button" class="btn primary" disabled={busy || !to || to === open.product} onClick={() => void save()}>
+            <button type="button" class="btn primary" disabled={busy || !to || (to === open.product && habit === (open.habit ?? null))} onClick={() => void save()}>
               {target ? t('products.merge', { name: target.product }) : t('common.save')}
             </button>
           </div>
@@ -659,10 +695,12 @@ function ProductsSheet({ onClose, onRenamed }: { onClose: () => void; onRenamed:
                   onClick={() => {
                     setOpen(p);
                     setName(p.product);
+                    setHabit(p.habit ?? null);
                   }}
                 >
                   <span class="row-text">
                     <span class="n">{p.product}</span>
+                    {p.habit ? <span class="c">{t(`habit.${p.habit}`)}</span> : null}
                   </span>
                   <span class="chev" aria-hidden="true">
                     <IconChevronRight />

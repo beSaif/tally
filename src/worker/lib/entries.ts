@@ -34,7 +34,7 @@ export interface EntryRow {
  */
 export const ENTRY_SELECT = `SELECT e.id, e.amount_cents, e.currency, e.home_cents, e.description, e.category_id, c.name AS category_name,
        e.occurred_at, e.note, e.source, e.bill_id, e.fixed, e.split_with, e.owed_cents, e.settled_at,
-       (SELECT json_group_array(json_object('name', i.name, 'product', i.product, 'quantity', i.quantity, 'unit', i.unit, 'amount_cents', i.amount_cents, 'fresh', i.fresh) ORDER BY i.position)
+       (SELECT json_group_array(json_object('name', i.name, 'product', i.product, 'quantity', i.quantity, 'unit', i.unit, 'amount_cents', i.amount_cents, 'fresh', i.fresh, 'lasts_days', i.lasts_days) ORDER BY i.position)
           FROM entry_items i WHERE i.entry_id = e.id) AS items, e.created_at, e.updated_at
   FROM entries e LEFT JOIN categories c ON c.id = e.category_id AND c.user_id = e.user_id`;
 
@@ -61,7 +61,11 @@ export function entryFromRow(r: EntryRow): Entry {
     split_with: r.split_with,
     owed_cents: r.owed_cents,
     settled_at: r.settled_at,
-    items: (JSON.parse(r.items) as Array<Omit<EntryItem, 'fresh'> & { fresh: number }>).map((i) => ({ ...i, fresh: i.fresh === 1 })),
+    items: (JSON.parse(r.items) as Array<Omit<EntryItem, 'fresh' | 'lasts_days'> & { fresh: number; lasts_days: number | null }>).map(({ lasts_days, ...i }) => ({
+      ...i,
+      fresh: i.fresh === 1,
+      ...(lasts_days === null ? {} : { lasts_days }),
+    })),
     created_at: r.created_at,
     updated_at: r.updated_at,
   };
@@ -76,9 +80,9 @@ export function insertItems(db: D1Database, userId: string, entryId: string, ite
   const rows = items.map((i) => ({ ...i, fresh: i.fresh ? 1 : 0, key: productKey(i.product) }));
   return db
     .prepare(
-      `INSERT INTO entry_items (id, entry_id, position, name, product, product_key, quantity, unit, amount_cents, fresh)
+      `INSERT INTO entry_items (id, entry_id, position, name, product, product_key, quantity, unit, amount_cents, fresh, lasts_days)
        SELECT lower(hex(randomblob(16))), e.id, j.key, j.value ->> '$.name', j.value ->> '$.product', j.value ->> '$.key',
-              j.value ->> '$.quantity', j.value ->> '$.unit', j.value ->> '$.amount_cents', j.value ->> '$.fresh'
+              j.value ->> '$.quantity', j.value ->> '$.unit', j.value ->> '$.amount_cents', j.value ->> '$.fresh', j.value ->> '$.lasts_days'
          FROM entries e, json_each(?) j
         WHERE e.id = ? AND e.user_id = ?${onlyIfNone ? ' AND NOT EXISTS (SELECT 1 FROM entry_items x WHERE x.entry_id = e.id)' : ''}`,
     )

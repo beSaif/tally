@@ -109,9 +109,10 @@ export const ITEM_SCHEMA: JsonSchema = {
     unit: { type: 'string', enum: ['pcs', 'kg', 'l'] },
     price: { type: 'number', nullable: true },
     fresh: { type: 'boolean' },
+    lasts_days: { type: 'integer' },
   },
-  required: ['name', 'product', 'quantity', 'unit', 'price', 'fresh'],
-  propertyOrdering: ['name', 'product', 'quantity', 'unit', 'price', 'fresh'],
+  required: ['name', 'product', 'quantity', 'unit', 'price', 'fresh', 'lasts_days'],
+  propertyOrdering: ['name', 'product', 'quantity', 'unit', 'price', 'fresh', 'lasts_days'],
 };
 
 export const ITEM_RULES: readonly string[] = [
@@ -119,6 +120,7 @@ export const ITEM_RULES: readonly string[] = [
   '- product: what it is in plain words, without brand, shop or pack size, singular, the same for every shop: "M-Drink Milch 1L" and "Coop Vollmilch" are both "Milk". In the person\'s language.',
   '- quantity and unit: how many packs ("pcs"); "kg" only for goods weighed at the till (1.234 kg of bananas). A pack size is not a quantity: one 500 g pasta is 1 pcs.',
   '- fresh: true when it does not keep for a month (milk, bread, fruit, vegetables, fresh meat), false for what does (rice, pasta, frozen, cleaning, drinks).',
+  '- lasts_days: about how many days one person takes to use up the whole line before buying it again: 2 milk 8, toast 7, pasta 20, olive oil 90, shampoo 90, a spice 300, shoe polish 700. 0 for what is not used up (a lamp, scissors).',
 ];
 
 /** Products the person already has, for the model to reuse word for word. */

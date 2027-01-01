@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { isValidDay, isValidMinute } from './dates';
-import { MAX_ITEMS } from './items';
+import { MAX_ITEMS, MAX_LASTS_DAYS } from './items';
 
 export const emailSchema = z.string().trim().toLowerCase().email().max(254);
 export const resolvedLanguageSchema = z.enum(['en', 'fr']);
@@ -65,6 +65,7 @@ export const entryItemSchema = z.object({
   unit: itemUnitSchema,
   amount_cents: z.number().int().min(-1_000_000_000).max(1_000_000_000).nullable(),
   fresh: z.boolean(),
+  lasts_days: z.number().int().min(1).max(MAX_LASTS_DAYS).optional(),
 });
 export const entryItemsSchema = z.array(entryItemSchema).max(MAX_ITEMS);
 
@@ -178,6 +179,7 @@ export const convertSchema = z.object({ changes: z.array(z.object({ id: z.string
 export const idsSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(MAX_BULK) });
 const productSchema = z.string().trim().min(1).max(60);
 export const renameProductSchema = z.object({ from: productSchema, to: productSchema });
+export const habitSchema = z.object({ product: productSchema, habit: z.enum(['monthly', 'sometimes', 'never']).nullable() });
 export const planQuerySchema = z.object({ month: monthSchema, today: daySchema });
 export const newPlanItemSchema = z.object({
   product: productSchema,
@@ -213,6 +215,7 @@ export const rawItemSchema = z.object({
   // Not coerced: null (not known) must never turn into 0.
   price: z.union([z.number(), z.string()]).nullable().catch(null).default(null),
   fresh: z.boolean().catch(false).default(false),
+  lasts_days: z.number().optional().catch(undefined),
 });
 export type RawItem = z.infer<typeof rawItemSchema>;
 export const convertResponseSchema = z.object({

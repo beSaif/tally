@@ -54,6 +54,7 @@ const EXPECTED_INSTRUCTION = [
   '- items: product: what it is in plain words, without brand, shop or pack size, singular, the same for every shop: "M-Drink Milch 1L" and "Coop Vollmilch" are both "Milk". In the person\'s language.',
   '- items: quantity and unit: how many packs ("pcs"); "kg" only for goods weighed at the till (1.234 kg of bananas). A pack size is not a quantity: one 500 g pasta is 1 pcs.',
   '- items: fresh: true when it does not keep for a month (milk, bread, fruit, vegetables, fresh meat), false for what does (rice, pasta, frozen, cleaning, drinks).',
+  '- items: lasts_days: about how many days one person takes to use up the whole line before buying it again: 2 milk 8, toast 7, pasta 20, olive oil 90, shampoo 90, a spice 300, shoe polish 700. 0 for what is not used up (a lamp, scissors).',
   '- items: price is what the whole line costs (2 x 1.70 is 3.40), after a discount printed for that line; null when it cannot be read, never a guess. A discount on the whole receipt is its own line with a negative price. Totals, VAT, payment, change and loyalty points are not items.',
   '- confidence: 0..1 for the whole entry.',
   '- repeat: "weekly", "monthly", "quarterly" or "yearly" when the person says it comes back on that beat ("every month", "each year", "every 3 months", rent, a subscription they name as monthly); otherwise "none".',

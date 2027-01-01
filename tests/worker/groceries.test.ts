@@ -29,7 +29,7 @@ const rows = async (sql: string, ...b: unknown[]) => (await env.DB.prepare(sql).
 
 describe('items on entries', () => {
   it('stores a receipt in its order and lists, patches, clears and cascades it', async () => {
-    const items = [item('Milk', 340, { name: 'M-Drink 1L', quantity: 2, fresh: true }), item('Bananas', 310, { quantity: 1.234, unit: 'kg' }), item('Bag', null)];
+    const items = [item('Milk', 340, { name: 'M-Drink 1L', quantity: 2, fresh: true }), item('Bananas', 310, { quantity: 1.234, unit: 'kg' }), item('Bag', null, { lasts_days: 30 })];
     const [e] = await add(receipt('2026-10-03T11:00', items, { amount_cents: 700 }));
     expect(e!.items).toEqual(items);
     const list = (await (await api('/api/entries?from=2026-10-01&to=2026-10-31', { cookie: s.cookie })).json()) as { entries: Entry[] };
@@ -136,6 +136,65 @@ describe('the month plan', () => {
   });
 });
 
+describe('how often a product is wanted', () => {
+  const habit = (product: string, h: string | null, who = s) => api('/api/groceries/products/habit', { method: 'PUT', body: { product, habit: h }, cookie: who.cookie });
+  const names = (p: GroceryPlan) => ({ list: p.items.map((i) => i.product), usual: p.suggestions.map((i) => i.product), sometimes: p.sometimes.map((i) => i.product) });
+
+  it('puts "every month" on each new list once, and what is taken off stays off', async () => {
+    await add(receipt('2026-10-03T11:00', [item('Milk', 510, { quantity: 3, fresh: true }), item('Polish', 700)]));
+    expect(names(await plan('2026-11', '2026-11-01'))).toEqual({ list: [], usual: [], sometimes: [] });
+    expect((await habit('milk', 'monthly')).status).toBe(204);
+    const nov = await plan('2026-11', '2026-11-01');
+    expect(nov.items).toMatchObject([{ product: 'Milk', quantity: 3, price_cents: 170, fresh: true, checked: null, habit: 'monthly' }]);
+    await api(`/api/groceries/plan/${nov.items[0]!.id}`, { method: 'DELETE', cookie: s.cookie });
+    expect(names(await plan('2026-11', '2026-11-02'))).toEqual({ list: [], usual: ['Milk'], sometimes: [] });
+    // The next month may be planned ahead; later ones and past ones are left alone.
+    expect(names(await plan('2026-12', '2026-11-02')).list).toEqual(['Milk']);
+    expect(names(await plan('2027-01', '2026-11-02')).list).toEqual([]);
+    expect(names(await plan('2026-10', '2026-11-02')).list).toEqual([]);
+    // Two devices at once still list it once.
+    await habit('Milk', 'monthly');
+    await Promise.all([plan('2026-11', '2026-11-03'), plan('2026-11', '2026-11-03')]);
+    expect(names(await plan('2026-11', '2026-11-03')).list).toEqual(['Milk']);
+  });
+
+  it('takes a thing never on a receipt as it was last listed', async () => {
+    await api('/api/groceries/plan', { body: { month: '2026-10', items: [{ product: 'Market honey', quantity: 2, unit: 'pcs', price_cents: 900 }] }, cookie: s.cookie });
+    await habit('Market honey', 'monthly');
+    await habit('Salt', 'monthly');
+    expect((await plan('2026-11', '2026-11-01')).items.map((i) => [i.product, i.quantity, i.price_cents])).toEqual([['Market honey', 2, 900], ['Salt', 1, null]]);
+  });
+
+  it('keeps "now and then" apart until it is bought, hides "never", and can be left to Tally again', async () => {
+    await add(receipt('2026-09-03T11:00', [item('Milk', 170), item('Bag', 40)]), receipt('2026-10-03T11:00', [item('Milk', 170), item('Bag', 40)]));
+    await habit('Milk', 'sometimes');
+    await habit('Bag', 'never');
+    expect(names(await plan('2026-11', '2026-11-01'))).toEqual({ list: [], usual: [], sometimes: ['Milk'] });
+    const { products } = (await (await api('/api/groceries/products', { cookie: s.cookie })).json()) as { products: Product[] };
+    expect(products.map((p) => [p.product, p.habit])).toEqual([['Bag', 'never'], ['Milk', 'sometimes']]);
+    await add(receipt('2026-11-01T11:00', [item('Milk', 170)]));
+    expect(names(await plan('2026-11', '2026-11-01')).sometimes).toEqual([]);
+    await habit('Bag', null);
+    expect(names(await plan('2026-11', '2026-11-01')).usual).toEqual(['Bag']);
+    expect((await habit('Bag', 'weekly')).status).toBe(400);
+  });
+
+  it('follows a renamed product, keeps the choice of the name that stays, and is private', async () => {
+    await add(receipt('2026-09-03T11:00', [item('Vollmilch', 170), item('Milk', 180)]));
+    await habit('Vollmilch', 'monthly');
+    const rename = (from: string, to: string) => api('/api/groceries/products/rename', { body: { from, to }, cookie: s.cookie });
+    const chosen = () => rows('SELECT product, habit FROM product_habits WHERE user_id = ? ORDER BY product', s.userId);
+    await rename('Vollmilch', 'Whole milk');
+    expect(await chosen()).toEqual([{ product: 'Whole milk', habit: 'monthly' }]);
+    await habit('Milk', 'sometimes');
+    await rename('Whole milk', 'Milk');
+    expect(await chosen()).toEqual([{ product: 'Milk', habit: 'sometimes' }]);
+    const other = await signup();
+    await habit('Milk', 'never', other);
+    expect(await chosen()).toEqual([{ product: 'Milk', habit: 'sometimes' }]);
+  });
+});
+
 describe('converting old notes', () => {
   it('offers old receipts once, keeps the note, and never overwrites items', async () => {
     const old = (note: string | null, over: Partial<NewEntry> = {}): NewEntry => ({ amount_cents: 9640, description: 'Coop', category: 'Groceries', occurred_at: '2026-10-03T11:00', note, source: 'photo', ...over });
@@ -160,6 +219,8 @@ describe('migration 0012', () => {
     // Back to the schema as it is in production today, with data in it.
     await env.DB.exec('DROP TABLE entry_items');
     await env.DB.exec('DROP TABLE plan_items');
+    await env.DB.exec('DROP TABLE product_habits');
+    await env.DB.exec('DROP TABLE plan_seeded');
     await env.DB.exec('ALTER TABLE entries DROP COLUMN items_skipped');
     await env.DB.prepare("DELETE FROM d1_migrations WHERE name >= '0012'").run();
     for (let i = 0; i < 300; i++) {
@@ -174,5 +235,22 @@ describe('migration 0012', () => {
     expect(was.length).toBeGreaterThanOrEqual(300);
     expect(await rows('SELECT 1 FROM entries WHERE items_skipped <> 0')).toHaveLength(0);
     expect(await rows('PRAGMA foreign_key_check')).toHaveLength(0);
+  });
+});
+
+describe('migration 0013', () => {
+  it('leaves receipts and lists exactly as they were', async () => {
+    await add(receipt('2026-10-03T11:00', [item('Milk', 340, { quantity: 2, fresh: true }), item('Bag', null)]));
+    await api('/api/groceries/plan', { body: { month: '2026-10', items: [{ product: 'Milk', quantity: 4, unit: 'pcs', price_cents: 170 }] }, cookie: s.cookie });
+    await env.DB.exec('ALTER TABLE entry_items DROP COLUMN lasts_days');
+    await env.DB.exec('DROP TABLE product_habits');
+    await env.DB.exec('DROP TABLE plan_seeded');
+    await env.DB.prepare("DELETE FROM d1_migrations WHERE name >= '0013'").run();
+    const dump = async () => [await rows('SELECT id, entry_id, position, name, product, product_key, quantity, unit, amount_cents, fresh FROM entry_items ORDER BY id'), await rows('SELECT * FROM plan_items ORDER BY id'), await rows('SELECT * FROM entries ORDER BY id')];
+    const was = await dump();
+    await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+    expect(await dump()).toEqual(was);
+    expect(was[0]!.length).toBeGreaterThanOrEqual(2);
+    expect((await plan('2026-10', '2026-10-05')).items).toHaveLength(1);
   });
 });

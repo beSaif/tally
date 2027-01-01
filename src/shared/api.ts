@@ -130,6 +130,8 @@ export interface EntryItem {
   amount_cents: number | null;
   /** Does not keep for a month. */
   fresh: boolean;
+  /** About how many days the whole line lasts, as the AI estimated it; absent when not known. */
+  lasts_days?: number;
 }
 
 export interface Entry {
@@ -257,10 +259,15 @@ export interface ReopenInput {
 }
 
 // ---- groceries ----
+/** How often a product belongs on the list, as the person chose; it wins over what receipts suggest. */
+export type Habit = 'monthly' | 'sometimes' | 'never';
+
 /** `GET /api/groceries/products`: every product bought, with the printed names seen for it. */
 export interface Product {
   product: string;
   names: string[];
+  /** Absent or null: Tally decides. */
+  habit?: Habit | null;
 }
 
 export interface PlanSuggestion {
@@ -285,6 +292,7 @@ export interface PlanItem {
   checked: boolean | null;
   /** How much of it that month's receipts hold, in `unit`. */
   bought: number;
+  habit: Habit | null;
 }
 
 export interface NewPlanItem {
@@ -303,6 +311,8 @@ export interface GroceryPlan {
   items: PlanItem[];
   /** What is usually bought and not on the list yet. */
   suggestions: PlanSuggestion[];
+  /** Bought now and then: what lasts long and is probably running out, and what the person marked so. */
+  sometimes: PlanSuggestion[];
   /** The months the suggestions come from, oldest first. */
   based_on: string[];
 }
