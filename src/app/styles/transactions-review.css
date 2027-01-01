@@ -437,6 +437,7 @@
 @media print {
   .sidebar,
   .tabbar,
+  .chat-fab,
   .composer,
   .toast-region,
   .bulkbar {

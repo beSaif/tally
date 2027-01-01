@@ -300,7 +300,15 @@ Same `.sheet` as the confirm sheet, pre-filled in edit mode (Amount, What, Categ
 
 ### 3.7.1 Groceries (`/groceries?m=YYYY-MM`)
 
-The list for a month: its estimated cost, what is bought so far, then "For the month", "Buy weekly" (fresh) and "Bought". A row ticks itself once that month's receipts hold as much as planned; a tick by hand wins either way. "Usually bought" suggests products with their average quantity and last price, one by one or all at once. "Merge products" gives two names of one thing one name. Nothing here counts as spending.
+A phone tab. First use: standing in a shop, one hand, ticking things off; then planning the month; rarely, tidying up. The screen gives room in that order. Nothing here counts as spending.
+
+- **Top**: the title, the month (a native picker, a year back to three months ahead) and "More" (Merge products: gives two names of one thing one name; old receipts to convert, §3.7.2), shown only when there is something in it.
+- **Summary**: "26 to buy" and "about 142.30 CHF" for it, a bar, "10 of 36 bought", and the whole list's cost once something is bought ("210.00 in all"). An unknown cost is never shown as 0.00: with no price at all there is no amount and "No prices yet"; with some, "4 without a price" (`planSummary`).
+- **The list**: "Buy weekly" (fresh) first, then "For the month". The whole row ticks (56px high); the quantity is a chip after the name, left out for one piece; the right end (cost, chevron) opens the sheet to change or remove it. A row ticks itself once that month's receipts hold as much as planned; a tick by hand wins either way. A row ticked by hand stays where it is until 1.2 s after the last tick, so nothing moves under the finger, and a second tap takes it back.
+- **Bought**: folded to one line under the list; open it to put something back.
+- **Add something to buy**: on phones docked above the tabs, where the composer is on Home; while it has focus, the usual things are offered as chips that narrow as one types.
+- **Usually bought**: open while the list is empty (and on desktop), else folded to one line under "Bought": chips (ten, then "N more") with the average quantity; each adds one product at its last price, "Add all N" adds them all (the primary button while the list is empty).
+- **Desktop** (≥ 1024px): the list with the add field on top (two columns from 1240px), and a column beside it with the summary and the usual things.
 
 ### 3.7.2 Old receipts (`/settings/receipts`)
 
@@ -325,7 +333,8 @@ Receipts logged before items existed hold them as text in the note (at most 500 
 - Dates render via `Intl.DateTimeFormat` with locale `en-CH` / `fr-CH`; uppercase in labels via CSS.
 - Toasts: bottom-centred just above the composer, ink background, white 13px text, one line when it fits, 4–5s, one at a time. Moving to another screen hides a toast left from the one before (one shown in the last second, as the result of that move, stays; sticky ones stay).
 - Install offer: a one-time toast "Add Tally to your Home Screen · INSTALL", after the second entry logged on the device, once that save's "logged · Undo" toast has gone, at the top of the screen (not over the entry just saved), never pushing another toast aside.
-- Phone tab bar: each icon has its name under it (Home, Chat, Analytics, Bills); the full list of entries counts as Home.
+- Phone tab bar: each icon has its name under it (Home, Groceries, Analytics, Bills); the full list of entries counts as Home.
+- Chat on phones: a round outlined button floating at the right end of the tab bar's row, on every screen with tabs. It lies over nothing (list, composer, toasts), goes under sheets, and hides with the tab bar while the keyboard is up. Chat itself has no tab bar but a Back button. On desktop Chat is in the sidebar.
 - Offline: the shell loads from the service worker; API calls fail with a toast "You're offline." (dismissed when the connection is back). Captures never get lost (`lib/outbox.ts`, IndexedDB, per account):
   - A parse that fails for lack of a connection offers **Keep for later** (primary) next to **Discard** (voice, photo, or something kept) or **Close** (typed text, which stays in the composer). The raw text / voice note / photo is kept with its capture time.
   - A save that fails offline closes the sheet with "Saved here. Syncs when you're online."; the entries wait in the outbox with a client id and show in the list as **Pending** (counted in totals, not editable until synced). `POST /api/entries` is idempotent on `client_id`, so a retry never stores an entry twice.

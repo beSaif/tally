@@ -229,7 +229,7 @@ test('overview (A.3): month, week, year, previous periods, deltas, the month day
   await shot(page, 'screen-overview-year');
 
   await page.getByRole('tab', { name: 'Month' }).click();
-  // The month day by day: a column per day, the days still to come as stubs; no ask box (that is the Chat tab).
+  // The month day by day: a column per day, the days still to come as stubs; no ask box (that is Chat).
   await expect(page.locator('.ov-total .trend-col')).toHaveCount(31);
   await expect(page.locator('.ov-total .trend-col.ahead')).toHaveCount(26);
   await expect(page.getByRole('button', { name: 'Sat 3 Oct: 349.40' })).toBeVisible();

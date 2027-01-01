@@ -1,8 +1,7 @@
-import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { t } from '../i18n';
-import { linkTo, navigate } from '../router';
-import { IconChat, IconChevronRight, IconMenu } from './Icons';
+import { linkTo } from '../router';
+import { IconChevronRight, IconMenu } from './Icons';
 import Sheet from './Sheet';
 import Wordmark from './Wordmark';
 
@@ -18,26 +17,18 @@ export function analyticsUrl(): string {
 }
 
 /**
- * Top of a tab screen (round 02): the menu on the left, one round button on the right (Chat unless
- * the screen brings its own). The menu holds what the tab bar does not: every entry, the monthly
- * report and settings.
+ * Top of a tab screen (round 02): the menu, which holds what the tab bar and the Chat button do
+ * not: every entry, what is owed, the monthly report and settings.
  */
-export default function AppTopline({ right }: { right?: ComponentChildren }) {
+export default function AppTopline() {
   return (
     <header class="app-top">
       <MenuButton />
-      <span class="app-top-right">
-        {right ?? (
-          <button type="button" class="rbtn" aria-label={t('nav.chat')} onClick={() => navigate('/chat')}>
-            <IconChat />
-          </button>
-        )}
-      </span>
     </header>
   );
 }
 
-export function MenuButton() {
+function MenuButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -52,7 +43,6 @@ export function MenuButton() {
 function MenuSheet({ onClose }: { onClose: () => void }) {
   const items: Array<{ href: string; label: string }> = [
     { href: '/transactions', label: t('nav.transactions') },
-    { href: '/groceries', label: t('nav.groceries') },
     { href: '/owed', label: t('shared.page') },
     { href: '/report', label: t('nav.report') },
     { href: '/settings', label: t('common.settings') },

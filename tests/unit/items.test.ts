@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Entry, EntryItem } from '@shared/api';
-import { addMonths, checkItems, isPlanDone, normalizeItems, normalizeQuantity, planTotal, suggestPlan, type Purchase } from '@shared/items';
+import { addMonths, checkItems, isPlanDone, normalizeItems, normalizeQuantity, planSummary, planTotal, suggestPlan, type Purchase } from '@shared/items';
 import { geminiParseSchema, type RawItem } from '@shared/schemas';
 
 const generate = vi.hoisted(() => {
@@ -78,6 +78,25 @@ describe('the plan', () => {
     expect(planTotal([{ quantity: 8, price_cents: 170 }, { quantity: 1.2, price_cents: 258 }, { quantity: 1, price_cents: null }])).toEqual({ cents: 1670, unpriced: 1 });
     expect([isPlanDone({ checked: null, bought: 2, quantity: 2 }), isPlanDone({ checked: false, bought: 2, quantity: 2 }), isPlanDone({ checked: true, bought: 0, quantity: 2 })]).toEqual([true, false, true]);
     expect([addMonths('2027-01', -3), addMonths('2026-12', 1)]).toEqual(['2026-10', '2027-01']);
+  });
+});
+
+describe('a list at a glance', () => {
+  const thing = (quantity: number, price_cents: number | null, bought = 0, checked: boolean | null = null) => ({ quantity, price_cents, bought, checked });
+
+  it('has no amount, rather than zero, when nothing has a price', () => {
+    expect(planSummary([thing(1, null), thing(3, null)])).toEqual({ done: 0, left: 2, leftCents: null, allCents: null, unpriced: 2 });
+    expect(planSummary([])).toEqual({ done: 0, left: 0, leftCents: null, allCents: null, unpriced: 0 });
+  });
+
+  it('counts what is priced and says how much is not', () => {
+    expect(planSummary([thing(2, 300), thing(1, null)])).toEqual({ done: 0, left: 2, leftCents: 600, allCents: 600, unpriced: 1 });
+  });
+
+  it('takes off what is bought, in part or whole', () => {
+    expect(planSummary([thing(8, 180, 3), thing(2, 300, 2), thing(1, 960, 0, true)])).toEqual({ done: 2, left: 1, leftCents: 900, allCents: 3000, unpriced: 0 });
+    // Only unpriced things are left: what they cost is unknown, what the list costs is not.
+    expect(planSummary([thing(1, 500, 1), thing(1, null)])).toMatchObject({ leftCents: null, allCents: 500, unpriced: 1 });
   });
 });
 

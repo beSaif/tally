@@ -14,11 +14,10 @@ import { chat, deletePastChat, openPastChat, pastChats, resetChat, sendChat, typ
 import { clearVoiceError, sendPhoto, startVoice, stopVoice, voice } from '../lib/chat-input';
 import { formatDuration, weekdayDayMonth } from '../lib/format';
 import { categoryNames, hasAiKey } from '../lib/store';
-import { linkTo } from '../router';
+import { back, linkTo } from '../router';
 import ChatCards from '../components/ChatCards';
 import EntrySheet from '../components/EntrySheet';
-import { MenuButton } from '../components/AppTopline';
-import { IconClose, IconCompose, IconHistory, IconMic, IconPlus, IconSend, IconStop, IconTrash, ReceiptMark } from '../components/Icons';
+import { IconBack, IconClose, IconCompose, IconHistory, IconMic, IconPlus, IconSend, IconStop, IconTrash, ReceiptMark } from '../components/Icons';
 import Sheet from '../components/Sheet';
 
 const SUGGESTIONS: Array<{ key: 'chat.suggest.top' | 'chat.suggest.compare' | 'chat.suggest.save' | 'chat.suggest.log' | 'chat.suggest.chart'; depth: Depth | 'auto' }> = [
@@ -65,7 +64,9 @@ export default function Chat() {
   return (
     <main class="screen chat">
       <header class="chat-head">
-        <MenuButton />
+        <button type="button" class="rbtn" aria-label={t('nav.back')} onClick={() => back('/')}>
+          <IconBack />
+        </button>
         <h1 class="chat-title">{t('chat.title')}</h1>
         <span class="app-top-right">
           {turns.length ? (
