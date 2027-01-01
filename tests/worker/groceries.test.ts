@@ -64,11 +64,8 @@ describe('items on entries', () => {
     const [e] = await add(receipt('2026-10-03T11:00', [item('Milk', 170)]));
     const other = await signup();
     expect((await api(`/api/entries/${e!.id}`, { method: 'PATCH', body: { items: [] }, cookie: other.cookie })).status).toBe(404);
-    await api('/api/groceries/convert', { body: { changes: [{ id: e!.id, items: [item('Evil', 1)] }] }, cookie: other.cookie });
     await api('/api/groceries/products/rename', { body: { from: 'Milk', to: 'Evil' }, cookie: other.cookie });
-    await api('/api/groceries/convertible/skip', { body: { ids: [e!.id] }, cookie: other.cookie });
     expect(await rows('SELECT product FROM entry_items WHERE entry_id = ?', e!.id)).toEqual([{ product: 'Milk' }]);
-    expect(await rows('SELECT items_skipped FROM entries WHERE id = ?', e!.id)).toEqual([{ items_skipped: 0 }]);
   });
 
   it('finds an entry by what was on the receipt, and exports it', async () => {
@@ -192,22 +189,6 @@ describe('how often a product is wanted', () => {
     const other = await signup();
     await habit('Milk', 'never', other);
     expect(await chosen()).toEqual([{ product: 'Milk', habit: 'sometimes' }]);
-  });
-});
-
-describe('converting old notes', () => {
-  it('offers old receipts once, keeps the note, and never overwrites items', async () => {
-    const old = (note: string | null, over: Partial<NewEntry> = {}): NewEntry => ({ amount_cents: 9640, description: 'Coop', category: 'Groceries', occurred_at: '2026-10-03T11:00', note, source: 'photo', ...over });
-    const [a, b, , , e] = await add(old('Bread, fruit'), old('Milk'), old(null), old('with Léa', { source: 'text' }), old('Eggs, rice', { source: 'text' }));
-    const offered = async () => ((await (await api('/api/groceries/convertible', { cookie: s.cookie })).json()) as { entries: Entry[]; count: number });
-    expect((await offered()).entries.map((x) => x.id).sort()).toEqual([a!.id, b!.id, e!.id].sort());
-    const convert = (id: string, ...items: EntryItem[]) => api('/api/groceries/convert', { body: { changes: [{ id, items }] }, cookie: s.cookie });
-    await convert(a!.id, item('Bread', null), item('Fruit', null));
-    const res = (await (await convert(a!.id, item('Wrong', null))).json()) as { entries: Entry[] };
-    expect(res.entries[0]).toMatchObject({ note: 'Bread, fruit', amount_cents: 9640 });
-    expect(res.entries[0]!.items!.map((i) => i.product)).toEqual(['Bread', 'Fruit']);
-    await api('/api/groceries/convertible/skip', { body: { ids: [b!.id] }, cookie: s.cookie });
-    expect(await offered()).toMatchObject({ count: 1 });
   });
 });
 

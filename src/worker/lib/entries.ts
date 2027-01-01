@@ -76,7 +76,7 @@ export function entryFromRow(r: EntryRow): Entry {
  * what enforces ownership, and stores nothing when the entry was not inserted (a retry). One JSON
  * parameter, so a long receipt stays far from D1's bound-parameter limit.
  */
-export function insertItems(db: D1Database, userId: string, entryId: string, items: readonly EntryItem[], onlyIfNone = false): D1PreparedStatement {
+export function insertItems(db: D1Database, userId: string, entryId: string, items: readonly EntryItem[]): D1PreparedStatement {
   const rows = items.map((i) => ({ ...i, fresh: i.fresh ? 1 : 0, key: productKey(i.product) }));
   return db
     .prepare(
@@ -84,7 +84,7 @@ export function insertItems(db: D1Database, userId: string, entryId: string, ite
        SELECT lower(hex(randomblob(16))), e.id, j.key, j.value ->> '$.name', j.value ->> '$.product', j.value ->> '$.key',
               j.value ->> '$.quantity', j.value ->> '$.unit', j.value ->> '$.amount_cents', j.value ->> '$.fresh', j.value ->> '$.lasts_days'
          FROM entries e, json_each(?) j
-        WHERE e.id = ? AND e.user_id = ?${onlyIfNone ? ' AND NOT EXISTS (SELECT 1 FROM entry_items x WHERE x.entry_id = e.id)' : ''}`,
+        WHERE e.id = ? AND e.user_id = ?`,
     )
     .bind(JSON.stringify(rows), entryId, userId);
 }

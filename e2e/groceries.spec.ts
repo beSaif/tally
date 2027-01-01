@@ -1,6 +1,6 @@
 /**
  * Receipt items end to end: a receipt's lines are read, checked against the total, fixed and
- * stored; an old entry gets them from a photo; old notes are converted; and the month's list is
+ * stored; an old entry gets them from a photo; and the month's list is
  * made from them and ticks itself off.
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -83,35 +83,6 @@ test('an entry already logged gets its lines from a photo; its amount stays', as
   expect(now!.items).toHaveLength(5);
 });
 
-test('old notes become items, checked first; the note stays', async ({ page }) => {
-  const { gemini } = await prepare(page, { withKey: true });
-  await signUp(page, { settings: { setup_complete: true } });
-  const old = (day: string, note: string): NewEntry => ({ amount_cents: 9640, description: `Coop ${day}`, category: 'Groceries', occurred_at: `2026-09-${day}T11:00`, note, source: 'photo' });
-  await seedEntries(page, [old('20', 'Milk 2 x 1.70, bread, eggs'), old('12', 'Rice, pasta, oli…'), old('05', 'for the party')]);
-  await page.goto('/groceries');
-  await expect(page.getByRole('link', { name: '3 receipts to convert' })).toBeVisible(); // an empty list offers it
-  await page.getByRole('button', { name: 'More' }).click();
-  await page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: '3 receipts to convert' }).click();
-  await expect(page).toHaveURL(/settings\/receipts/);
-  await expect(page.getByText('3 receipts to convert')).toBeVisible();
-  // Newest first. The bread's price is not in the note: it must not survive.
-  gemini.answerNext(
-    JSON.stringify({ receipts: [{ id: '1', items: [line('Milk', 'Milk', 2, 3.4, true), line('bread', 'Bread', 1, 4.2, true), line('eggs', 'Eggs', 1, null, true)] }, { id: '2', items: [line('Rice', 'Rice', 1, null), line('pasta', 'Pasta', 1, null)] }, { id: '3', items: [] }] }),
-  );
-  await page.getByRole('button', { name: 'Read the notes' }).click();
-  await expect(page.getByText('2 × Milk 3.40, Bread, Eggs')).toBeVisible();
-  await expect(page.getByText('This note was cut off')).toHaveCount(1);
-  await expect(page.getByText('1 note names no items.')).toBeVisible();
-  expect((await listEntries(page, '2026-09-01', '2026-09-30')).every((e) => !e.items?.length)).toBe(true);
-  await noSideScroll(page);
-  await shot(page, '43-convert', { fullPage: true });
-  await page.getByRole('button', { name: 'Save 2 receipts' }).click();
-  await expect(page.locator('.toast')).toContainText('2 receipts converted');
-  await expect(page.getByText('Nothing left to convert.')).toBeVisible();
-  const after = await listEntries(page, '2026-09-01', '2026-09-30');
-  expect(after.map((e) => [e.note, e.amount_cents, e.items!.length])).toEqual([['Milk 2 x 1.70, bread, eggs', 9640, 3], ['Rice, pasta, oli…', 9640, 2], ['for the party', 9640, 0]]);
-});
-
 test('the month is planned from what is usually bought and ticks itself off', async ({ page }) => {
   await prepare(page, { withKey: true });
   await signUp(page, { settings: { setup_complete: true } });
@@ -169,8 +140,7 @@ test('the month is planned from what is usually bought and ticks itself off', as
   await expect(page.getByText('30.00 in all')).toBeVisible();
 
   // Two names for milk become one.
-  await page.getByRole('button', { name: 'More' }).click();
-  await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: 'Products' }).click();
+  await page.getByRole('button', { name: 'Products', exact: true }).click();
   const products = page.getByRole('dialog', { name: 'Products' });
   await products.getByRole('button', { name: 'Vollmilch' }).click();
   await products.getByLabel('Name').fill('milk');
@@ -238,8 +208,7 @@ test('how often a product is wanted is the person’s to say', async ({ page }) 
   await sheet.getByRole('button', { name: 'Save' }).click();
   await expect(sheet).toBeHidden();
 
-  await page.getByRole('button', { name: 'More' }).click();
-  await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: 'Products' }).click();
+  await page.getByRole('button', { name: 'Products', exact: true }).click();
   const products = page.getByRole('dialog', { name: 'Products' });
   for (const [name, habit] of [['Bag', 'Don’t suggest'], ['Pesto', 'Now and then']] as const) {
     await products.getByRole('button', { name }).click();

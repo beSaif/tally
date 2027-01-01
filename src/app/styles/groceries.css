@@ -1,4 +1,4 @@
-/* Receipt items (confirm and edit sheets), the grocery list, and converting old receipts. */
+/* Receipt items (confirm and edit sheets), and the grocery list. */
 .items-block {
   margin-top: 16px;
 }
@@ -19,8 +19,7 @@
 }
 .items-list,
 .items-edit,
-.gro-rows,
-.convert-rows {
+.gro-rows {
   list-style: none;
   margin: 8px 0 0;
   padding: 0;
@@ -623,20 +622,17 @@ html.kb-open .gro-dock {
   text-align: left;
   color: inherit;
 }
-.gro-main .row-text,
-.convert-head .row-text {
+.gro-main .row-text {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-width: 0;
 }
-.gro-main .n,
-.convert-head .n {
+.gro-main .n {
   font-size: 15px;
   font-weight: 500;
 }
-.gro-main .c,
-.convert-head .c {
+.gro-main .c {
   margin-top: 2px;
   font-size: 12.5px;
   color: var(--mute);
@@ -656,70 +652,4 @@ html.kb-open .gro-dock {
 }
 .kv .gro-qty .sel {
   flex: 0 0 76px;
-}
-
-/* ---------- Settings → Old receipts ---------- */
-.convert-start,
-.convert-none {
-  margin-top: 18px;
-}
-.convert-count {
-  margin-bottom: 12px;
-  font-size: 16px;
-  font-weight: 500;
-}
-.convert-start .btn,
-.convert-foot .btn {
-  width: 100%;
-}
-.convert-busy {
-  display: flex;
-  justify-content: space-between;
-  font-size: 14px;
-}
-.convert-review {
-  margin-top: 26px;
-}
-.convert-rows > li {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
-}
-.convert-rows > li.off .convert-items,
-.convert-rows > li.off .row-text {
-  opacity: 0.45;
-}
-.convert-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.convert-head .mono,
-.convert-head .link {
-  font-size: 13px;
-}
-.convert-items,
-.convert-note,
-.convert-cut {
-  margin: 8px 0 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--ink2);
-  overflow-wrap: anywhere;
-}
-.convert-note {
-  color: var(--mute);
-  font-style: italic;
-}
-.convert-cut {
-  color: var(--warn);
-}
-.convert > .note {
-  margin-top: 12px;
-}
-.convert-foot {
-  margin-top: 18px;
-}
-.convert-foot .note {
-  margin-top: 10px;
-  text-align: center;
 }

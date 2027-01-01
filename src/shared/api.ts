@@ -317,12 +317,6 @@ export interface GroceryPlan {
   based_on: string[];
 }
 
-/** `GET /api/groceries/convertible`: old receipts whose items are only in the note. */
-export interface ConvertibleEntries {
-  entries: Entry[];
-  count: number;
-}
-
 // ---- recurring bills ----
 export type Cadence = 'weekly' | 'monthly' | 'quarterly' | 'yearly';
 /** auto: logged by itself on the due day; ask: waits for "Paid it". */

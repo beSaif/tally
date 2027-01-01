@@ -1,16 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Entry, EntryItem } from '@shared/api';
+import { describe, expect, it, vi } from 'vitest';
+import type { EntryItem } from '@shared/api';
 import { addMonths, checkItems, isPlanDone, normalizeItems, normalizeQuantity, planSummary, planTotal, suggestPlan, type Purchase } from '@shared/items';
 import { geminiParseSchema, type RawItem } from '@shared/schemas';
 
-const generate = vi.hoisted(() => {
-  // The store sets the page's language as it loads.
-  vi.stubGlobal('document', { documentElement: {}, addEventListener() {} });
-  return vi.fn();
-});
-vi.mock('@app/lib/ai/client', async (orig) => ({ ...(await orig<object>()), generate }));
-const { dropInventedPrices, isCut, readNotes } = await import('@app/lib/convert');
-const { itemDrafts, itemsOf, itemsProblem, products, sameItems, withKnownProducts } = await import('@app/lib/items');
+// The store sets the page's language as it loads.
+vi.hoisted(() => vi.stubGlobal('document', { documentElement: {}, addEventListener() {} }));
+const { itemDrafts, itemsOf, itemsProblem, sameItems, withKnownProducts } = await import('@app/lib/items');
 
 const raw = (over: Partial<RawItem>): RawItem => ({ name: 'Milk', product: 'Milk', quantity: 1, unit: 'pcs', price: 1.7, fresh: false, ...over });
 const item = (over: Partial<EntryItem> = {}): EntryItem => ({ name: 'Milk', product: 'Milk', quantity: 1, unit: 'pcs', amount_cents: 170, fresh: false, ...over });
@@ -123,32 +118,5 @@ describe('a list at a glance', () => {
     expect(planSummary([thing(8, 180, 3), thing(2, 300, 2), thing(1, 960, 0, true)])).toEqual({ done: 2, left: 1, leftCents: 900, allCents: 3000, unpriced: 0 });
     // Only unpriced things are left: what they cost is unknown, what the list costs is not.
     expect(planSummary([thing(1, 500, 1), thing(1, null)])).toMatchObject({ leftCents: null, allCents: 500, unpriced: 1 });
-  });
-});
-
-describe('old notes', () => {
-  beforeEach(() => generate.mockReset());
-  const entry = (id: string, note: string): Entry => ({ id, note, amount_cents: 9640, currency: 'CHF', home_cents: 9640, description: 'Coop', category_id: null, category_name: null, occurred_at: '2026-10-03T11:00', source: 'photo', bill_id: null, fixed: false, created_at: 1, updated_at: 1 });
-
-  it('keeps only prices the note itself has', () => {
-    const items = [item({ amount_cents: 340, quantity: 2 }), item({ amount_cents: 495 }), item({ amount_cents: 280 })];
-    expect(dropInventedPrices(items, 'Milk 2 x 1.70, eggs 4,95, rice').map((i) => i.amount_cents)).toEqual([340, 495, null]);
-    expect(isCut('Milk, eg…')).toBe(true);
-    expect(isCut('Milk, eggs')).toBe(false);
-  });
-
-  it('matches answers to entries, and tells "no items" from "not answered"', async () => {
-    products.value = [];
-    generate.mockResolvedValue({ text: JSON.stringify({ receipts: [{ id: '1', items: [{ name: 'Bread', product: 'Bread', quantity: 1, unit: 'pcs', price: 4.2, fresh: true }] }, { id: 2, items: [] }, { id: '9', items: [] }] }) });
-    const model = { provider: 'gemini', model: 'm', apiKey: 'k' } as never;
-    const out = await readNotes(model, [entry('a', 'Bread, fruit'), entry('b', 'with Léa'), entry('c', 'Eggs')]);
-    expect([...out.keys()]).toEqual(['a', 'b']);
-    expect(out.get('a')).toEqual([item({ name: 'Bread', product: 'Bread', amount_cents: null, fresh: true })]);
-    expect(out.get('b')).toEqual([]);
-    const sent = JSON.stringify(generate.mock.calls[0]![1]);
-    expect(sent).toContain('Bread, fruit');
-    expect(sent).not.toContain('"a"');
-    generate.mockResolvedValue({ text: '{"receipts": 3}' });
-    await expect(readNotes(model, [entry('a', 'x')])).rejects.toMatchObject({ code: 'bad_response' });
   });
 });

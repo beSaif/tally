@@ -22,7 +22,6 @@ import { back, linkTo, navigate, previousPath, route, setQuery } from '../router
 import AddChip from '../components/AddChip';
 import { Section, Toggle } from '../components/Controls';
 import DefaultsFields from '../components/DefaultsFields';
-import ConvertReceipts from '../components/ConvertReceipts';
 import { CategorySettings } from '../components/CategorySheet';
 import { IconChevronRight, IconClose, IconTrash } from '../components/Icons';
 import Sheet from '../components/Sheet';
@@ -36,7 +35,7 @@ function saveFailed(): void {
 }
 
 /** The sub-pages of Settings, in the order of its list: `/settings/<id>`. */
-export const SETTINGS_PAGES = ['ai', 'general', 'categories', 'notifications', 'applepay', 'receipts', 'account'] as const;
+export const SETTINGS_PAGES = ['ai', 'general', 'categories', 'notifications', 'applepay', 'account'] as const;
 export type SettingsPage = (typeof SETTINGS_PAGES)[number];
 
 const PAGE_TITLES: Record<SettingsPage, TKey> = {
@@ -45,7 +44,6 @@ const PAGE_TITLES: Record<SettingsPage, TKey> = {
   categories: 'settings.categories',
   notifications: 'settings.notifications',
   applepay: 'pay.title',
-  receipts: 'convert.title',
   account: 'settings.account',
 };
 
@@ -71,8 +69,6 @@ function PageBody({ page }: { page: SettingsPage }) {
       return <NotificationsSection />;
     case 'applepay':
       return <ApplePaySection />;
-    case 'receipts':
-      return <ConvertReceipts />;
     case 'account':
       return <AccountSection />;
   }
@@ -215,7 +211,6 @@ function SettingsList({ current }: { current: SettingsPage | null }) {
     { id: 'categories', summary: t('settings.categoriesCount', { count: categories.value.length }) },
     { id: 'notifications', summary: notifSummary },
     { id: 'applepay', summary: paySummary },
-    { id: 'receipts', summary: t('convert.summary') },
     { id: 'account', summary: u.email },
   ];
   return (

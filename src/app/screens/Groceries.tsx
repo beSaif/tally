@@ -3,7 +3,7 @@
  * usually bought (receipts of the last months), is edited freely, and ticks itself off as that
  * month's receipts come in. It is a list: nothing on it counts as spending.
  * What is still to buy gets the room; what is bought folds away, and the rare things (another
- * month, merging products, old receipts) are behind the two buttons at the top.
+ * month, the products) are behind the two buttons at the top.
  */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
@@ -39,10 +39,8 @@ export default function Groceries() {
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) ? asked : today.slice(0, 7);
   const [plan, setPlan] = useState<GroceryPlan | null>(null);
   const [broken, setBroken] = useState(false);
-  const [oldReceipts, setOldReceipts] = useState(0);
   const [openId, setOpenId] = useState<string | null>(null);
   const [merging, setMerging] = useState(false);
-  const [tools, setTools] = useState(false);
   /** Rows ticked a moment ago, and whether they were bought before that. */
   const [held, setHeld] = useState<ReadonlyMap<string, boolean>>(new Map());
   const settle = useRef(0);
@@ -74,10 +72,6 @@ export default function Groceries() {
   }, [month, today]);
   useEffect(() => {
     void loadProducts();
-    void api
-      .convertible({ quietOffline: true })
-      .then((r) => setOldReceipts(r.count))
-      .catch(() => undefined);
   }, []);
 
   const add = async (items: NewPlanItem[]) => {
@@ -130,7 +124,6 @@ export default function Groceries() {
   const todo = items.filter((i) => !isDone(i));
   const done = items.filter(isDone);
   const open = items.find((i) => i.id === openId) ?? null;
-  const canMerge = products.value.length > 1;
   const desktop = isDesktop.value;
   const summary = items.length ? <Summary items={items} /> : null;
   const usual = plan ? (
@@ -145,8 +138,8 @@ export default function Groceries() {
       <header class="gro-top">
         <h1>{t('nav.groceries')}</h1>
         <MonthPicker month={month} today={today} />
-        {canMerge || oldReceipts > 0 ? (
-          <button type="button" class="ibtn ghost gro-more" aria-label={t('plan.more')} aria-haspopup="dialog" onClick={() => setTools(true)}>
+        {products.value.length ? (
+          <button type="button" class="ibtn ghost gro-more" aria-label={t('products.title')} aria-haspopup="dialog" onClick={() => setMerging(true)}>
             <IconMore />
           </button>
         ) : null}
@@ -181,11 +174,6 @@ export default function Groceries() {
               <div class="gro-empty">
                 <p class="gro-empty-title">{t('plan.empty')}</p>
                 {plan.suggestions.length ? null : <p class="note">{t('plan.emptyHow')}</p>}
-                {oldReceipts > 0 && !plan.suggestions.length ? (
-                  <a class="btn" href="/settings/receipts" onClick={linkTo('/settings/receipts')}>
-                    {t('convert.found', { count: oldReceipts })}
-                  </a>
-                ) : null}
               </div>
             ) : null}
             <Bought items={done} onTick={tick} onOpen={setOpenId} />
@@ -199,36 +187,6 @@ export default function Groceries() {
           ) : null}
         </div>
       )}
-      {tools ? (
-        <Sheet label={t('plan.more')} onClose={() => setTools(false)} class="menu-sheet">
-          <div class="menu-list">
-            {canMerge ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setTools(false);
-                  setMerging(true);
-                }}
-              >
-                <span>{t('products.link')}</span>
-                <IconChevronRight />
-              </button>
-            ) : null}
-            {oldReceipts > 0 ? (
-              <a
-                href="/settings/receipts"
-                onClick={(e) => {
-                  setTools(false);
-                  linkTo('/settings/receipts')(e);
-                }}
-              >
-                <span>{t('convert.found', { count: oldReceipts })}</span>
-                <IconChevronRight />
-              </a>
-            ) : null}
-          </div>
-        </Sheet>
-      ) : null}
       {open ? (
         <PlanSheet
           key={open.id}
