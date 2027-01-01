@@ -272,6 +272,7 @@ function ActionCardView({ card }: { card: ActionCard }) {
                   <b>{e.description}</b>
                   <small>
                     {e.category_name ?? t('common.other')} · {when(e.occurred_at)}
+                    {e.items?.length ? ` · ${t('items.count', { count: e.items.length })}` : ''}
                     {e.note ? ` · ${e.note}` : ''}
                   </small>
                 </span>

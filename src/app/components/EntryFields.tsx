@@ -12,6 +12,7 @@ import { lang, t } from '../i18n';
 import type { FixField } from '../lib/capture';
 import { cadenceLabel, dayOf, todayLocal, weekdayDayMonthYear, whenLabel } from '../lib/format';
 import { halfSplit, owedSplit, recentNames, toggleSplit, type SplitDraft } from '../lib/shared-costs';
+import type { ItemDraft } from '../lib/items';
 import { categories } from '../lib/store';
 import { CadenceChips, RepeatMark } from './BillBits';
 import { Toggle } from './Controls';
@@ -32,6 +33,8 @@ export interface EntryDraft {
   fixed?: boolean;
   /** Shared with someone who owes the rest (undefined: not offered). `amount` is the person's share. */
   split?: SplitDraft;
+  /** What the receipt lists (ItemsBlock). */
+  items?: ItemDraft[];
 }
 
 export type DraftPatch = Partial<EntryDraft>;

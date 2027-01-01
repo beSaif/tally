@@ -296,6 +296,16 @@ A two-minute look back at a finished Monday–Sunday week; without `?w=` (or wit
 
 Same `.sheet` as the confirm sheet, pre-filled in edit mode (Amount, What, Category, When, Note, and, except on a bill's payment, **Fixed cost**: a toggle with "Shared by every week, not just this one.", on and locked with "Its category is a fixed cost." in a fixed category; it sends `fixed` and the weekly allowance sets the entry aside like a bill's payment), header `.lbl` "Edit entry" + a `trash` ghost icon on the right (one tap deletes, as Undo is there: `DELETE /api/entries/:id`). `.btns`: **Cancel** · **Save** → `PATCH /api/entries/:id`. Deleted entries get a 5s toast naming them, "Migros lunch deleted · UNDO" (undo re-creates it via POST with the same fields). Deleting a bill's latest payment makes the occurrence it paid due again (see `DELETE /entries/:id`); undo then pays that occurrence again (`POST /bills/:id/pay`). A bill's page opens this sheet from its "Paid through Tally" rows.
 
+**Items.** Under the fields, what the receipt lists: product, quantity, the printed name when it differs, the line's price, and whether the lines add up to the total (plus what others owe; 2 cents of cash rounding pass). "Edit items" opens rows to fix, add or remove. An entry without items offers "Scan receipt" (reads a photo for its lines only; the amount stays) and "Add item". The confirm sheet shows the same block for a receipt.
+
+### 3.7.1 Groceries (`/groceries?m=YYYY-MM`)
+
+The list for a month: its estimated cost, what is bought so far, then "For the month", "Buy weekly" (fresh) and "Bought". A row ticks itself once that month's receipts hold as much as planned; a tick by hand wins either way. "Usually bought" suggests products with their average quantity and last price, one by one or all at once. "Merge products" gives two names of one thing one name. Nothing here counts as spending.
+
+### 3.7.2 Old receipts (`/settings/receipts`)
+
+Receipts logged before items existed hold them as text in the note (at most 500 characters; the photo was never kept). With the person's own key the app reads the notes, 10 at a time, and shows the result to check; only what stays ticked is stored. A price is kept only if the note itself has it. Notes that were cut off say so. The note is never changed.
+
 ### 3.8 Settings
 
 `/settings` is a short list, one row per page with what it is set to now and a chevron: **AI** (the fast model in effect, or "No key yet"), **General** (currency · budget a month · language), **Categories** (count), **Notifications** (on/off on this device), **Apple Pay** (which switches are on), **Account** (email); then Install (when not installed) and the About links. Each row opens `/settings/<ai|general|categories|notifications|applepay|account>` (an unknown one redirects to the list) with a big title and its controls; its back button reads "← Settings" when the list was the page before, else "← Back" (history back, falling back to the list). On desktop the list stays in a left column and the page shows beside it (`/settings` shows AI). Deep links: the budget prompt → `/settings/general?focus=budget`, AI key errors → `/settings/ai`, the test notification → `/settings/notifications`. Rows inside pages use `.kv` (label left, value/control right).
@@ -375,6 +385,9 @@ bills(id PK, user_id FK CASCADE, amount_cents INT ≥ 0, currency, description, 
   INDEX bills(user_id, next_due)
 entries.bill_id FK→bills ON DELETE SET NULL (the bill an entry paid), entries.fixed 0/1 (0007: a fixed cost on its own, set aside from the month's budget like a bill's payment or an entry in a fixed category), entries.bill_due 'YYYY-MM-DD' NULL (the occurrence it paid; NULL before 0005)
 entries.split_with TEXT NULL, entries.owed_cents INT ≥ 0 DEFAULT 0, entries.settled_at INT NULL (0010: a shared cost; amount_cents is only the person's share, owed_cents what split_with owes them; settled_at stamps "Settled")
+entry_items(id PK, entry_id FK→entries CASCADE, position, name (as printed), product, product_key (case and accents folded), quantity REAL > 0, unit 'pcs'|'kg'|'l', amount_cents INT NULL (whole line; NULL unknown, < 0 a discount), fresh 0/1) INDEX(entry_id, position) (0012: what a receipt lists; never counted in totals)
+entries.items_skipped 0/1 (0012: an old note that names no items, not offered for converting again)
+plan_items(id PK, user_id FK CASCADE, month 'YYYY-MM', product, product_key, quantity REAL > 0, unit, price_cents INT NULL (one unit, home currency), fresh 0/1, checked NULL|0|1 (NULL follows what was bought), created_at, UNIQUE(user_id, month, product_key, unit)) (0012)
 bill_dismissals(user_id FK CASCADE, key (folded description '|' amount), created_at, PRIMARY KEY(user_id, key))
 push_subscriptions(id PK, user_id FK CASCADE, endpoint UNIQUE, p256dh, auth, user_agent, lang 'en', tz 'UTC', created_at, last_seen_at, failures 0)
 notification_log(user_id FK CASCADE, kind, period_key, sent_at, PRIMARY KEY(user_id, kind, period_key)) INDEX(sent_at)
@@ -436,6 +449,10 @@ request origin (else 403). `requireUser` middleware puts `{ id, email }` on `c.v
 | `GET /payments` | → `{ payments: [{ id, merchant, amount, card, occurred_at, created_at }] }`, newest first. |
 | `DELETE /payments/:id` | → 204 (logged or dismissed); 404 if not the user's. |
 | `GET /payments/link` · `POST /payments/link` · `DELETE /payments/link` | → `{ url, created_at, last_used_at }`; POST makes a new key (201), replacing the old; DELETE removes it (204). The key is stored as is so the link can be copied again: it can only hand over payments, never read data. |
+| `GET /groceries/plan?month&today` | → `GroceryPlan`: the month's list, each with `bought` (from that month's receipts, same product and unit), and `suggestions`: the average of the finished months among the 3 before (a running month only when there is nothing else), at the last price, without one-offs. |
+| `POST /groceries/plan` · `PATCH` / `DELETE /groceries/plan/:id` | `{ month, items: NewPlanItem[] }` (1..300; a product already listed takes the new values) → 201; patch and delete → 204. |
+| `GET /groceries/products` · `POST /groceries/products/rename` | Every product with the printed names seen for it; `{ from, to }` renames it on all receipts and lists, merging into `to` when that exists. |
+| `GET /groceries/convertible` · `POST /groceries/convert` · `POST /groceries/convertible/skip` | Old receipts with items only in the note (≤ 200 and the full count); `{ changes: [{ id, items }] }` (≤ 50) stores items where there are none and leaves the note; `{ ids }` stops offering them. |
 | `GET /push/vapid-public-key` | → `{ key }` (base64url of the 65-byte uncompressed P-256 public key). |
 | `GET /push/subscriptions` | → `{ subscriptions: [{ id, endpoint, user_agent, lang, tz, created_at, last_seen_at }] }`. |
 | `POST /push/subscribe` | `{ subscription: { endpoint, keys: { p256dh, auth } }, user_agent?, lang, tz }` → 200 `{ id }` (upsert on endpoint; re-subscribing updates keys/lang/tz/`last_seen_at`; an account keeps at most 10 devices, the least recently seen are dropped). |
@@ -481,7 +498,14 @@ Rules:
 - description: short, specific, Title Case for names ("Migros lunch", "TPG ticket", "Dinner, Bains des Pâquis"); no amounts, no dates.
 - occurred_at: ISO local "YYYY-MM-DDTHH:MM". Resolve "yesterday", "this morning", "Saturday". Default to now. Receipts: use the printed date/time if legible.
 - category: the best match from the list; otherwise "Other".
-- note: only useful extras (split, who with, half fare, items on a receipt); else null.
+- note: only useful extras (split, who with, half fare); else null. What a receipt lists goes in items, not here.
+- A receipt is one entry with its lines in items, in the printed order: every line, none left out. Without a receipt, items is [] (unless they name what they bought in one shop: "Coop 12: milk 3.40, bread 4").
+- items: name: the item as printed ("M-Drink Milch 1L").
+- items: product: what it is in plain words, without brand, shop or pack size, singular, the same for every shop: "M-Drink Milch 1L" and "Coop Vollmilch" are both "Milk". In the person's language.
+- items: quantity and unit: how many packs ("pcs"); "kg" only for goods weighed at the till (1.234 kg of bananas). A pack size is not a quantity: one 500 g pasta is 1 pcs.
+- items: fresh: true when it does not keep for a month (milk, bread, fruit, vegetables, fresh meat), false for what does (rice, pasta, frozen, cleaning, drinks).
+- items: price is what the whole line costs (2 x 1.70 is 3.40), after a discount printed for that line; null when it cannot be read, never a guess. A discount on the whole receipt is its own line with a negative price. Totals, VAT, payment, change and loyalty points are not items.
+- items: Products bought before; when an item is one of these, use exactly that product name: {list}. (only when there are any)
 - confidence: 0..1 for the whole entry.
 - repeat: "weekly", "monthly", "quarterly" or "yearly" when the person says it comes back on that beat ("every month", "each year", "every 3 months", rent, a subscription they name as monthly); otherwise "none".
 - For a repeating bill, occurred_at is the day it is due next: "Netflix 18.90 every month on the 15th" said before the 15th is due on the 15th of this month, after it on the 15th of next month. Without a day, now.
@@ -500,9 +524,11 @@ Response schema (OpenAPI subset, `responseSchema`):
     "amount":{"type":"number"},"currency":{"type":"string"},"description":{"type":"string"},
     "category":{"type":"string"},"occurred_at":{"type":"string"},
     "note":{"type":"string","nullable":true},"confidence":{"type":"number"},
-    "repeat":{"type":"string","enum":["none","weekly","monthly","quarterly","yearly"]}},
+    "repeat":{"type":"string","enum":["none","weekly","monthly","quarterly","yearly"]},
+    "items":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"product":{"type":"string"},"quantity":{"type":"number"},
+      "unit":{"type":"string","enum":["pcs","kg","l"]},"price":{"type":"number","nullable":true},"fresh":{"type":"boolean"}}}}},
     "required":["amount","currency","description","category","occurred_at","confidence"],
-    "propertyOrdering":["amount","currency","description","category","occurred_at","note","confidence","repeat"]}},
+    "propertyOrdering":["amount","currency","description","category","occurred_at","note","confidence","repeat","items"]}},
   "reply":{"type":"string","nullable":true}},
  "required":["transcript","entries"],"propertyOrdering":["transcript","entries","reply"]}
 ```

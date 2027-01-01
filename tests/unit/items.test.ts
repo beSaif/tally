@@ -1,0 +1,109 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Entry, EntryItem } from '@shared/api';
+import { addMonths, checkItems, isPlanDone, normalizeItems, normalizeQuantity, planTotal, suggestPlan, type Purchase } from '@shared/items';
+import { geminiParseSchema, type RawItem } from '@shared/schemas';
+
+const generate = vi.hoisted(() => {
+  // The store sets the page's language as it loads.
+  vi.stubGlobal('document', { documentElement: {}, addEventListener() {} });
+  return vi.fn();
+});
+vi.mock('@app/lib/ai/client', async (orig) => ({ ...(await orig<object>()), generate }));
+const { dropInventedPrices, isCut, readNotes } = await import('@app/lib/convert');
+const { itemDrafts, itemsOf, itemsProblem, products, sameItems, withKnownProducts } = await import('@app/lib/items');
+
+const raw = (over: Partial<RawItem>): RawItem => ({ name: 'Milk', product: 'Milk', quantity: 1, unit: 'pcs', price: 1.7, fresh: false, ...over });
+const item = (over: Partial<EntryItem> = {}): EntryItem => ({ name: 'Milk', product: 'Milk', quantity: 1, unit: 'pcs', amount_cents: 170, fresh: false, ...over });
+
+describe('reading lines', () => {
+  it('turns what the model wrote into whole cents and three units', () => {
+    expect(
+      normalizeItems([raw({ name: ' M-Drink   1L ', quantity: 2, price: 3.4, fresh: true }), raw({ name: 'Bananen', product: 'Bananas', quantity: 850, unit: 'g', price: '2,20' }), raw({ name: 'Rabatt', product: '', price: -1.5 }), raw({ name: '', product: '' }), raw({ price: null, quantity: 0 })]),
+    ).toEqual([
+      item({ name: 'M-Drink 1L', quantity: 2, amount_cents: 340, fresh: true }),
+      item({ name: 'Bananen', product: 'Bananas', quantity: 0.85, unit: 'kg', amount_cents: 220 }),
+      item({ name: 'Rabatt', product: 'Rabatt', amount_cents: -150 }),
+      item({ amount_cents: null }),
+    ]);
+    expect(normalizeQuantity(5, 'dl')).toEqual({ quantity: 0.5, unit: 'l' });
+  });
+
+  it('never loses a receipt to one odd line, nor an unknown price to 0', () => {
+    const parsed = geminiParseSchema.parse({ entries: [{ amount: 5, items: [{ name: 'Milk', price: null }, { name: 'Eggs', quantity: 'x', price: {}, fresh: 'yes' }] }, { amount: 5, items: 'none' }, { amount: 5 }] });
+    expect(normalizeItems(parsed.entries[0]!.items).map((i) => [i.name, i.quantity, i.amount_cents])).toEqual([['Milk', 1, null], ['Eggs', 1, null]]);
+    expect(parsed.entries[1]!.items).toBeNull();
+    expect(parsed.entries[2]!.items).toBeNull();
+  });
+
+  it('checks the lines against the whole receipt, not just the person’s share', () => {
+    const lines = [item({ amount_cents: 1000 }), item({ amount_cents: -100 })];
+    expect(checkItems(lines, 900).state).toBe('match');
+    expect(checkItems(lines, 450, 450).state).toBe('match');
+    expect(checkItems(lines, 902).state).toBe('match'); // cash rounding
+    expect(checkItems(lines, 950)).toMatchObject({ state: 'gap', gapCents: 50 });
+    expect(checkItems([...lines, item({ amount_cents: null })], 950)).toMatchObject({ state: 'unpriced', unpriced: 1 });
+  });
+});
+
+describe('editable rows', () => {
+  it('round-trips, discounts and unknown prices included', () => {
+    const items = [item({ quantity: 1.234, unit: 'kg', amount_cents: 123456 }), item({ amount_cents: -150 }), item({ amount_cents: null })];
+    expect(sameItems(itemsOf(itemDrafts(items)), items)).toBe(true);
+  });
+  it('drops unnamed rows and says what is wrong with the others', () => {
+    const [row] = itemDrafts([item()]);
+    expect(itemsOf([{ ...row!, product: ' ' }])).toEqual([]);
+    expect(itemsProblem([{ ...row!, product: '', quantity: 'x' }])).toBeNull();
+    expect(itemsProblem([{ ...row!, quantity: '0' }])).toBe('items.badQuantity');
+    expect(itemsProblem([{ ...row!, price: 'abc' }])).toBe('items.badPrice');
+  });
+  it('keeps one product one name: by what is printed first, then by the name given', () => {
+    const known = [{ product: 'Milk', names: ['Vollmilch 1L'] }];
+    expect(withKnownProducts([item({ name: 'VOLLMILCH 1L', product: 'Whole milk' }), item({ name: 'x', product: 'milk' }), item({ name: 'Eggs', product: 'Eggs' })], known).map((i) => i.product)).toEqual(['Milk', 'Milk', 'Eggs']);
+  });
+});
+
+describe('the plan', () => {
+  const buy = (day: string, product: string, quantity: number, price: number | null, over: Partial<Purchase> = {}): Purchase => ({ month: day.slice(0, 7), day, product, product_key: product.toLowerCase(), quantity, unit: 'pcs', price_cents: price, fresh: false, ...over });
+  it('averages over the months with receipts and takes the last known price', () => {
+    const s = suggestPlan([buy('2026-10-01', 'Milk', 8, 1360), buy('2026-11-01', 'Milk', 7, 1260), buy('2026-11-09', 'Milk', 1, null), buy('2026-11-09', 'Voucher', 1, -500), buy('2026-11-09', 'Lamp', 1, 4000)]);
+    expect(s).toEqual([{ product: 'Milk', quantity: 8, unit: 'pcs', price_cents: 180, fresh: false, times: 3 }]);
+  });
+  it('with a single month, takes it as it is; kilos to a tenth; never zero', () => {
+    expect(suggestPlan([buy('2026-10-01', 'Rice', 1, 280), buy('2026-10-02', 'Bananas', 1.234, 310, { unit: 'kg' })]).map((x) => x.quantity)).toEqual([1.2, 1]);
+    expect(suggestPlan([buy('2026-10-01', 'Oil', 1, 1), buy('2026-11-01', 'A', 1, 1), buy('2026-12-01', 'Oil', 0.2, 1)])[0]!.quantity).toBe(1);
+    expect(suggestPlan([])).toEqual([]);
+  });
+  it('adds up, ticks and steps months', () => {
+    expect(planTotal([{ quantity: 8, price_cents: 170 }, { quantity: 1.2, price_cents: 258 }, { quantity: 1, price_cents: null }])).toEqual({ cents: 1670, unpriced: 1 });
+    expect([isPlanDone({ checked: null, bought: 2, quantity: 2 }), isPlanDone({ checked: false, bought: 2, quantity: 2 }), isPlanDone({ checked: true, bought: 0, quantity: 2 })]).toEqual([true, false, true]);
+    expect([addMonths('2027-01', -3), addMonths('2026-12', 1)]).toEqual(['2026-10', '2027-01']);
+  });
+});
+
+describe('old notes', () => {
+  beforeEach(() => generate.mockReset());
+  const entry = (id: string, note: string): Entry => ({ id, note, amount_cents: 9640, currency: 'CHF', home_cents: 9640, description: 'Coop', category_id: null, category_name: null, occurred_at: '2026-10-03T11:00', source: 'photo', bill_id: null, fixed: false, created_at: 1, updated_at: 1 });
+
+  it('keeps only prices the note itself has', () => {
+    const items = [item({ amount_cents: 340, quantity: 2 }), item({ amount_cents: 495 }), item({ amount_cents: 280 })];
+    expect(dropInventedPrices(items, 'Milk 2 x 1.70, eggs 4,95, rice').map((i) => i.amount_cents)).toEqual([340, 495, null]);
+    expect(isCut('Milk, eg…')).toBe(true);
+    expect(isCut('Milk, eggs')).toBe(false);
+  });
+
+  it('matches answers to entries, and tells "no items" from "not answered"', async () => {
+    products.value = [];
+    generate.mockResolvedValue({ text: JSON.stringify({ receipts: [{ id: '1', items: [{ name: 'Bread', product: 'Bread', quantity: 1, unit: 'pcs', price: 4.2, fresh: true }] }, { id: 2, items: [] }, { id: '9', items: [] }] }) });
+    const model = { provider: 'gemini', model: 'm', apiKey: 'k' } as never;
+    const out = await readNotes(model, [entry('a', 'Bread, fruit'), entry('b', 'with Léa'), entry('c', 'Eggs')]);
+    expect([...out.keys()]).toEqual(['a', 'b']);
+    expect(out.get('a')).toEqual([item({ name: 'Bread', product: 'Bread', amount_cents: null, fresh: true })]);
+    expect(out.get('b')).toEqual([]);
+    const sent = JSON.stringify(generate.mock.calls[0]![1]);
+    expect(sent).toContain('Bread, fruit');
+    expect(sent).not.toContain('"a"');
+    generate.mockResolvedValue({ text: '{"receipts": 3}' });
+    await expect(readNotes(model, [entry('a', 'x')])).rejects.toMatchObject({ code: 'bad_response' });
+  });
+});

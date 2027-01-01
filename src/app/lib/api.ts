@@ -25,6 +25,12 @@ import type {
   MemoryInput,
   MonthsSummary,
   ErrorCode,
+  ConvertibleEntries,
+  EntryItem,
+  GroceryPlan,
+  NewPlanItem,
+  PlanItemPatch,
+  Product,
   NewBill,
   NewEntry,
   Payment,
@@ -168,6 +174,17 @@ export const api = {
   shared: () => request<SharedOverview>('GET', '/shared'),
   settleShared: (body: SettleInput) => request<SettleResult>('POST', '/shared/settle', body),
   reopenShared: (body: ReopenInput) => request<{ reopened: number }>('POST', '/shared/reopen', body),
+
+  // ---- groceries ----
+  products: (opts?: RequestOptions) => request<{ products: Product[] }>('GET', '/groceries/products', undefined, opts),
+  renameProduct: (from: string, to: string) => request<{ renamed: number }>('POST', '/groceries/products/rename', { from, to }),
+  groceryPlan: (month: string, today: string, opts?: RequestOptions) => request<GroceryPlan>('GET', `/groceries/plan${q({ month, today })}`, undefined, opts),
+  addToPlan: (month: string, items: NewPlanItem[]) => request<{ added: number }>('POST', '/groceries/plan', { month, items }),
+  patchPlanItem: (id: string, patch: PlanItemPatch) => request<void>('PATCH', `/groceries/plan/${encodeURIComponent(id)}`, patch),
+  deletePlanItem: (id: string) => request<void>('DELETE', `/groceries/plan/${encodeURIComponent(id)}`),
+  convertible: (opts?: RequestOptions) => request<ConvertibleEntries>('GET', '/groceries/convertible', undefined, opts),
+  convertEntries: (changes: Array<{ id: string; items: EntryItem[] }>) => request<{ entries: Entry[] }>('POST', '/groceries/convert', { changes }),
+  skipConvertible: (ids: string[]) => request<{ skipped: number }>('POST', '/groceries/convertible/skip', { ids }),
 
   // ---- bills ----
   bills: () => request<{ bills: Bill[] }>('GET', '/bills'),

@@ -13,9 +13,11 @@ import { deletePayment, recreate } from '../lib/bills';
 import { amountInputValue, clipName } from '../lib/format';
 import { addEntries, removeEntry, replaceEntry } from '../lib/ledger';
 import { loadBalances, splitFields, splitOfEntry, splitProblem } from '../lib/shared-costs';
+import { itemDrafts, itemsOf, itemsProblem, loadProducts, sameItems } from '../lib/items';
 import { showToast } from '../lib/toast';
 import { EntryFields, type EntryDraft } from './EntryFields';
 import { IconTrash } from './Icons';
+import ItemsBlock from './ItemsBlock';
 import Sheet from './Sheet';
 
 function draftOf(e: Entry): EntryDraft {
@@ -30,6 +32,7 @@ function draftOf(e: Entry): EntryDraft {
     fixed: e.bill_id ? undefined : e.fixed,
     // A bill's payment is never shared.
     split: e.bill_id ? undefined : splitOfEntry(e),
+    items: itemDrafts(e.items),
   };
 }
 
@@ -48,6 +51,8 @@ function diff(e: Entry, d: EntryDraft): EntryPatch {
     const split = splitFields(d.split);
     if (split.split_with !== (e.split_with ?? null) || split.owed_cents !== (e.owed_cents ?? 0)) Object.assign(patch, split);
   }
+  const items = itemsOf(d.items ?? []);
+  if (!sameItems(items, e.items ?? [])) patch.items = items;
   return patch;
 }
 
@@ -68,7 +73,7 @@ export default function EntrySheet({ entry, onClose }: { entry: Entry; onClose: 
     if (cents === null) return setError('capture.invalidAmount');
     if (!draft.description.trim()) return setError('capture.invalidWhat');
     if (!isValidMinute(draft.occurredAt)) return setError('capture.invalidWhen');
-    const splitError = splitProblem(draft.split);
+    const splitError = splitProblem(draft.split) ?? itemsProblem(draft.items ?? []);
     if (splitError) return setError(splitError);
     const patch = diff(entry, draft);
     if (Object.keys(patch).length === 0) return onClose();
@@ -77,6 +82,7 @@ export default function EntrySheet({ entry, onClose }: { entry: Entry; onClose: 
     try {
       const res = await api.patchEntry(entry.id, patch);
       replaceEntry(res.entry);
+      if (patch.items) void loadProducts(true);
       if (patch.split_with !== undefined || entry.split_with) void loadBalances();
       onClose();
     } catch {
@@ -119,6 +125,17 @@ export default function EntrySheet({ entry, onClose }: { entry: Entry; onClose: 
             setDraft((d) => ({ ...d, ...p }));
           }}
         />
+        {entry.bill_id ? null : (
+          <ItemsBlock
+            draft={draft}
+            items={draft.items ?? []}
+            scan
+            onChange={(items) => {
+              setError(null);
+              setDraft((d) => ({ ...d, items }));
+            }}
+          />
+        )}
       </div>
       {error ? <p class="err line">{t(error)}</p> : null}
       <div class="btns">

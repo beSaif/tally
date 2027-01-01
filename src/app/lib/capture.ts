@@ -18,6 +18,7 @@ import { BAR_COUNT, LevelMeter, loudness, voiceprint } from './bars';
 import { createBill, deleteBill, nextLabel } from './bills';
 import { amountInputValue, clipName, todayLocal } from './format';
 import { addEntries, months, removeEntry } from './ledger';
+import { itemDrafts, itemsOf, itemsProblem, loadProducts, products, productsSoon, withKnownProducts, type ItemDraft } from './items';
 import { dropFromOutbox, keepCapture, keptCaptures, newClientId, queueEntries, type KeptCapture, type KeptInput, type WaitingNewEntry } from './outbox';
 import { guessCategory, pastSpelling, quickParse, type PastEntry, type Repeat } from './quickparse';
 import { clearPayment, paymentText, type PaymentCapture } from './payments';
@@ -66,6 +67,8 @@ export interface Draft {
   fixed?: boolean;
   /** Shared with someone who owes the rest; `amount` is then only the person's share. */
   split: SplitDraft;
+  /** What the receipt lists. */
+  items: ItemDraft[];
 }
 
 export type CaptureErrorCode = AiErrorCode | 'mic' | 'micDenied' | 'tooShort';
@@ -256,6 +259,7 @@ function toDraft(p: ParsedEntry): Draft {
     repeat: p.repeat,
     mode: 'auto',
     split: splitDraftOf(p.amount_cents, p.split_with, p.owed_cents),
+    items: itemDrafts(withKnownProducts(p.items ?? [])),
   };
 }
 
@@ -284,6 +288,7 @@ function localDraft(p: { amountCents: number | null; description: string; catego
     checked: true,
     mode: 'auto',
     split: NO_SPLIT,
+    items: [],
     ...localWhen(),
   };
 }
@@ -431,6 +436,7 @@ async function run(input: CaptureInput, opts: RunOptions = {}): Promise<void> {
       const text = (await transcribe(transcriber.provider, transcriber.key, wav.data, { language: lang.value, signal: ctrl.signal })).trim();
       parseInput = { kind: 'text', text };
     }
+    if (input.mode === 'photo') await productsSoon();
     const result = await parseExpenses(
       fast,
       parseInput,
@@ -441,6 +447,7 @@ async function run(input: CaptureInput, opts: RunOptions = {}): Promise<void> {
         currency: currency.value,
         language: lang.value,
         categories: categoryNames.value,
+        products: products.value.map((p) => p.product),
         ...(billDay.value ? { billDay: billDay.value } : {}),
       },
       { signal: ctrl.signal },
@@ -495,6 +502,26 @@ async function run(input: CaptureInput, opts: RunOptions = {}): Promise<void> {
     }
     capture.value = { kind: 'error', input, code };
   }
+}
+
+/** A receipt photographed for an entry already logged: only what it lists. Throws AiError. */
+export async function readReceiptItems(photo: Blob): Promise<ItemDraft[]> {
+  const fast = resolveModel('fast');
+  if (!fast) throw new AiError('invalid_key', 'No AI key on this device.');
+  await productsSoon();
+  const result = await parseExpenses(
+    fast,
+    { kind: 'image', blob: photo },
+    {
+      now: new Date(),
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      currency: currency.value,
+      language: lang.value,
+      categories: categoryNames.value,
+      products: products.value.map((p) => p.product),
+    },
+  );
+  return itemDrafts(withKnownProducts(result.entries.flatMap((e) => e.items ?? [])));
 }
 
 // ---------------------------------------------------------------- result editing
@@ -571,8 +598,8 @@ function draftProblem(d: Draft): TKey | null {
   if (cents === null || cents > 1_000_000_000) return 'capture.invalidAmount';
   if (!d.description.trim()) return 'capture.invalidWhat';
   if (!isValidMinute(d.occurredAt)) return 'capture.invalidWhen';
-  // A bill is never split (the control is not offered for one).
-  return d.repeat ? null : splitProblem(d.split);
+  // A bill is never split and has no receipt (neither is offered for one).
+  return d.repeat ? null : (splitProblem(d.split) ?? itemsProblem(d.items));
 }
 
 export async function saveCapture(): Promise<boolean> {
@@ -617,11 +644,14 @@ export async function saveCapture(): Promise<boolean> {
         raw_input: rawInput,
         ...(d.fixed ? { fixed: true } : {}),
         ...splitFields(d.split),
+        ...(itemsOf(d.items).length ? { items: itemsOf(d.items) } : {}),
       }));
       try {
         const res = await api.createEntries(entries);
         if (plain.some((d) => d.split.on)) void loadBalances();
         addEntries(res.entries, { fresh: true });
+        // New names for the next receipt.
+        if (plain.some((d) => d.items.length)) void loadProducts(true);
         for (const e of res.entries) {
           entryIds.push(e.id);
           logged.entries.push({ description: e.description, amount_cents: e.amount_cents, currency: e.currency });

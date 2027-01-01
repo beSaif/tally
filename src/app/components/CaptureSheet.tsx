@@ -42,6 +42,7 @@ import { navigate } from '../router';
 import { cadenceName, ModeSwitch, RepeatMark } from './BillBits';
 import { CompactFields, EntryFields, EntryReadout } from './EntryFields';
 import { IconCam, IconClose, IconMic, IconOk } from './Icons';
+import ItemsBlock from './ItemsBlock';
 import Sheet from './Sheet';
 import Wave from './Wave';
 
@@ -297,6 +298,7 @@ function Single({ state }: { state: ResultState }) {
           }}
         />
       )}
+      {!draft.repeat && draft.items.length > 0 ? <ItemsBlock draft={draft} items={draft.items} onChange={(items) => updateDraft(draft.key, { items })} /> : null}
       {draft.repeat ? <ModeSwitch value={draft.mode} onChange={(mode) => updateDraft(draft.key, { mode })} /> : null}
       {nudging ? (
         <FixedNudge
@@ -450,6 +452,7 @@ function BatchRow({ draft, editing }: { draft: Draft; editing: boolean }) {
             {category}
             {draft.currency !== currency.value ? ` · ${draft.currency}` : ''}
             {draft.split.on && draft.split.name.trim() ? ` · ${t('split.entryRow', { name: draft.split.name.trim(), amount: draft.split.owed })}` : ''}
+            {draft.items.length && !draft.repeat ? ` · ${t('items.count', { count: draft.items.length })}` : ''}
             {draft.note ? ` · ${draft.note}` : ''}
           </span>
         </span>

@@ -7,6 +7,7 @@ import './styles/dashboard.css';
 import './styles/desktop-screens.css';
 import './styles/chat.css';
 import './styles/transactions-review.css';
+import './styles/groceries.css';
 import App from './app';
 import { t } from './i18n';
 import { setApiHandlers } from './lib/api';

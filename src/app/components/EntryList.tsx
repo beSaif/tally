@@ -172,6 +172,7 @@ function EntryRow({ entry, currency, fresh, onOpen, showCategory, selection }: {
             ) : null}
             {entry.bill_id ? <RepeatMark /> : null}
             {showCategory ? category : entry.bill_id ? t('bills.fromBill') : ''}
+            {entry.items?.length ? ` · ${t('items.count', { count: entry.items.length })}` : null}
             {selection && entry.fixed && !entry.bill_id ? ` · ${t('entry.fixed')}` : null}
             {isOpenShare(entry) ? ` · ${t('split.entryRow', { name: entry.split_with ?? '', amount: formatAmount(entry.owed_cents ?? 0) })}` : ''}
           </span>

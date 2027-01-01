@@ -41,6 +41,9 @@ straight from your browser, and nobody but you ever sees your receipts.
 - A monthly report for every month (total vs budget and the month before, categories, biggest
   expenses, six-month history, an optional two-sentence Gemini summary) that saves as a PDF; the
   first-of-month notification opens it.
+- Receipts keep their items: each line with quantity and price, checked against the total, and
+  searchable ("milk"). Groceries turns them into a list for the month from what you usually buy, at the
+  last price you paid, and ticks it off as new receipts come in.
 - Recurring bills: say "Netflix 18.90 every month on the 15th" and it becomes a bill. Tally spots
   the same price on a steady beat in your past entries and offers to keep it, a calendar shows
   what is paid and still to pay (tap a day and say a bill to put it there), and each bill either
