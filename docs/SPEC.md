@@ -302,7 +302,7 @@ Same `.sheet` as the confirm sheet, pre-filled in edit mode (Amount, What, Categ
 
 A phone tab. First use: standing in a shop, one hand, ticking things off; then planning the month; rarely, tidying up. The screen gives room in that order. Nothing here counts as spending.
 
-- **Top**: the title, the month (a native picker, a year back to three months ahead) and "More" (Products: how often each is wanted, and one name for two names of one thing; old receipts to convert, §3.7.2), shown only when there is something in it.
+- **Top**: the title, the month (a native picker, a year back to three months ahead) and "⋯", the products (how often each is wanted, and one name for two names of one thing), shown once there are any.
 - **Summary**: "26 to buy" and "about 142.30 CHF" for it, a bar, "10 of 36 bought", and the whole list's cost once something is bought ("210.00 in all"). An unknown cost is never shown as 0.00: with no price at all there is no amount and "No prices yet"; with some, "4 without a price" (`planSummary`).
 - **The list**: "Buy weekly" (fresh) first, then "For the month". The whole row ticks (56px high); the quantity is a chip after the name, left out for one piece; the right end (cost, chevron) opens the sheet to change or remove it. A row ticks itself once that month's receipts hold as much as planned; a tick by hand wins either way. A row ticked by hand stays where it is until 1.2 s after the last tick, so nothing moves under the finger, and a second tap takes it back.
 - **Bought**: folded to one line under the list; open it to put something back.
@@ -312,10 +312,6 @@ A phone tab. First use: standing in a shop, one hand, ticking things off; then p
 - **How often**, per product, in both the list's sheet and Products: "Let Tally decide" (the default), "Every month", "Now and then", "Don't suggest". The choice always wins. "Every month" puts the product on each new list by itself (this month's and the next one's), once: taken off by hand, it stays off.
 - **Now and then**: folded to one line under "Usually bought"; not offered again in a month it was bought in.
 - **Desktop** (≥ 1024px): the list with the add field on top (two columns from 1240px), and a column beside it with the summary and the usual things.
-
-### 3.7.2 Old receipts (`/settings/receipts`)
-
-Receipts logged before items existed hold them as text in the note (at most 500 characters; the photo was never kept). With the person's own key the app reads the notes, 10 at a time, and shows the result to check; only what stays ticked is stored. A price is kept only if the note itself has it. Notes that were cut off say so. The note is never changed.
 
 ### 3.8 Settings
 
@@ -398,7 +394,7 @@ bills(id PK, user_id FK CASCADE, amount_cents INT ≥ 0, currency, description, 
 entries.bill_id FK→bills ON DELETE SET NULL (the bill an entry paid), entries.fixed 0/1 (0007: a fixed cost on its own, set aside from the month's budget like a bill's payment or an entry in a fixed category), entries.bill_due 'YYYY-MM-DD' NULL (the occurrence it paid; NULL before 0005)
 entries.split_with TEXT NULL, entries.owed_cents INT ≥ 0 DEFAULT 0, entries.settled_at INT NULL (0010: a shared cost; amount_cents is only the person's share, owed_cents what split_with owes them; settled_at stamps "Settled")
 entry_items(id PK, entry_id FK→entries CASCADE, position, name (as printed), product, product_key (case and accents folded), quantity REAL > 0, unit 'pcs'|'kg'|'l', amount_cents INT NULL (whole line; NULL unknown, < 0 a discount), fresh 0/1, lasts_days INT NULL (0013: the AI's estimate of how long the line lasts)) INDEX(entry_id, position) (0012: what a receipt lists; never counted in totals)
-entries.items_skipped 0/1 (0012: an old note that names no items, not offered for converting again)
+entries.items_skipped 0/1 (0012: no longer used; it marked old notes the former converter was to leave alone)
 plan_items(id PK, user_id FK CASCADE, month 'YYYY-MM', product, product_key, quantity REAL > 0, unit, price_cents INT NULL (one unit, home currency), fresh 0/1, checked NULL|0|1 (NULL follows what was bought), created_at, UNIQUE(user_id, month, product_key, unit)) (0012)
 product_habits(user_id FK CASCADE, product_key, product, habit 'monthly'|'sometimes'|'never', PRIMARY KEY(user_id, product_key)) (0013: no row, Tally decides)
 plan_seeded(user_id FK CASCADE, month, product_key, PRIMARY KEY(user_id, month, product_key)) (0013: "every month" products already put on that list)
@@ -467,7 +463,6 @@ request origin (else 403). `requireUser` middleware puts `{ id, email }` on `c.v
 | `POST /groceries/plan` · `PATCH` / `DELETE /groceries/plan/:id` | `{ month, items: NewPlanItem[] }` (1..300; a product already listed takes the new values) → 201; patch and delete → 204. |
 | `GET /groceries/products` · `POST /groceries/products/rename` | Every product with the printed names seen for it; `{ from, to }` renames it on all receipts and lists, merging into `to` when that exists. |
 | `PUT /groceries/products/habit` | `{ product, habit: 'monthly'\|'sometimes'\|'never'\|null }` → 204; null leaves it to Tally. |
-| `GET /groceries/convertible` · `POST /groceries/convert` · `POST /groceries/convertible/skip` | Old receipts with items only in the note (≤ 200 and the full count); `{ changes: [{ id, items }] }` (≤ 50) stores items where there are none and leaves the note; `{ ids }` stops offering them. |
 | `GET /push/vapid-public-key` | → `{ key }` (base64url of the 65-byte uncompressed P-256 public key). |
 | `GET /push/subscriptions` | → `{ subscriptions: [{ id, endpoint, user_agent, lang, tz, created_at, last_seen_at }] }`. |
 | `POST /push/subscribe` | `{ subscription: { endpoint, keys: { p256dh, auth } }, user_agent?, lang, tz }` → 200 `{ id }` (upsert on endpoint; re-subscribing updates keys/lang/tz/`last_seen_at`; an account keeps at most 10 devices, the least recently seen are dropped). |

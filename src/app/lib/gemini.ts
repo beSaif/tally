@@ -99,7 +99,7 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 const LANGUAGE_NAMES: Record<Lang, string> = { en: 'English', fr: 'French' };
 const WAV_TYPES = new Set(['audio/wav', 'audio/x-wav', 'audio/wave', 'audio/vnd.wave']);
 
-/** One receipt line (shared with the conversion of old notes, convert.ts). */
+/** One receipt line. */
 export const ITEM_SCHEMA: JsonSchema = {
   type: 'object',
   properties: {

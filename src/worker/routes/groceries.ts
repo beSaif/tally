@@ -3,14 +3,12 @@
  * here touches spending: the plan is a list, and items belong to entries already counted.
  */
 import { Hono } from 'hono';
-import type { ConvertibleEntries, GroceryPlan, Habit, ItemUnit, PlanItem, PlanSuggestion, Product } from '@shared/api';
-import { DEFAULT_CATEGORIES } from '@shared/constants';
+import type { GroceryPlan, Habit, ItemUnit, PlanItem, PlanSuggestion, Product } from '@shared/api';
 import { addMonths, productKey, suggestPlan, type Purchase } from '@shared/items';
-import { convertSchema, habitSchema, idsSchema, planAddSchema, planPatchSchema, planQuerySchema, renameProductSchema } from '@shared/schemas';
+import { habitSchema, planAddSchema, planPatchSchema, planQuerySchema, renameProductSchema } from '@shared/schemas';
 import type { AppEnv } from '../env';
 import { requireUser } from '../lib/auth';
 import { nowMs, uuid } from '../lib/db';
-import { ENTRY_SELECT, type EntryRow, entryFromRow, insertItems } from '../lib/entries';
 import { notFound, readJson, readQuery, validation } from '../lib/http';
 
 export const groceriesRoutes = new Hono<AppEnv>();
@@ -19,8 +17,6 @@ export const groceriesRoutes = new Hono<AppEnv>();
 const LOOK_BACK = 3;
 /** How far back things that last long are looked for. */
 const HISTORY = 12;
-/** Old receipts offered for converting in one go. */
-const CONVERT_LIMIT = 200;
 const MAX_PLAN_ITEMS = 300;
 
 interface PlanRow {
@@ -268,42 +264,4 @@ groceriesRoutes.post('/products/rename', requireUser, async (c) => {
   );
   const [items] = await db.batch(writes);
   return c.json({ renamed: items?.meta.changes ?? 0 });
-});
-
-const GROCERY_NAMES = [DEFAULT_CATEGORIES.en[0], DEFAULT_CATEGORIES.fr[0]];
-/** A receipt photo, or groceries with a list in the note, whose items were never stored. */
-const CONVERTIBLE = `e.user_id = ? AND e.items_skipped = 0 AND e.note IS NOT NULL AND trim(e.note) <> ''
-  AND (e.source = 'photo' OR (c.name COLLATE NOCASE IN (?, ?) AND e.note LIKE '%,%'))
-  AND NOT EXISTS (SELECT 1 FROM entry_items i WHERE i.entry_id = e.id)`;
-
-groceriesRoutes.get('/convertible', requireUser, async (c) => {
-  const binds = [c.var.user.id, ...GROCERY_NAMES];
-  const [rows, total] = await c.env.DB.batch<unknown>([
-    c.env.DB.prepare(`${ENTRY_SELECT} WHERE ${CONVERTIBLE} ORDER BY e.occurred_at DESC LIMIT ?`).bind(...binds, CONVERT_LIMIT),
-    c.env.DB.prepare(`SELECT COUNT(*) AS n FROM entries e LEFT JOIN categories c ON c.id = e.category_id AND c.user_id = e.user_id WHERE ${CONVERTIBLE}`).bind(...binds),
-  ]);
-  const body: ConvertibleEntries = { entries: ((rows?.results ?? []) as EntryRow[]).map(entryFromRow), count: ((total?.results[0] ?? { n: 0 }) as { n: number }).n };
-  return c.json(body);
-});
-
-/** Stores items read from old notes. The note stays as it is; an entry that has items by now keeps them. */
-groceriesRoutes.post('/convert', requireUser, async (c) => {
-  const { changes } = await readJson(c, convertSchema);
-  const userId = c.var.user.id;
-  const db = c.env.DB;
-  const ids = JSON.stringify(changes.map((x) => x.id));
-  const results = await db.batch<EntryRow>([
-    ...changes.map((x) => insertItems(db, userId, x.id, x.items, true)),
-    db.prepare('UPDATE entries SET updated_at = MAX(?, updated_at + 1) WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))').bind(nowMs(), userId, ids),
-    db.prepare(`${ENTRY_SELECT} WHERE e.user_id = ? AND e.id IN (SELECT value FROM json_each(?))`).bind(userId, ids),
-  ]);
-  return c.json({ entries: (results[results.length - 1]?.results ?? []).map(entryFromRow) });
-});
-
-groceriesRoutes.post('/convertible/skip', requireUser, async (c) => {
-  const { ids } = await readJson(c, idsSchema);
-  const res = await c.env.DB.prepare('UPDATE entries SET items_skipped = 1 WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))')
-    .bind(c.var.user.id, JSON.stringify(ids))
-    .run();
-  return c.json({ skipped: res.meta.changes ?? 0 });
 });

@@ -174,9 +174,6 @@ export const summaryQuerySchema = z.object({
   prev_to: daySchema.optional(),
 });
 export const monthSchema = z.string().refine((s) => /^\d{4}-\d{2}$/.test(s) && isValidDay(`${s}-01`), 'expected YYYY-MM');
-/** POST /api/groceries/convert: items read from old notes; an entry that has some already is left alone. */
-export const convertSchema = z.object({ changes: z.array(z.object({ id: z.string().uuid(), items: entryItemsSchema.min(1) })).min(1).max(50) });
-export const idsSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(MAX_BULK) });
 const productSchema = z.string().trim().min(1).max(60);
 export const renameProductSchema = z.object({ from: productSchema, to: productSchema });
 export const habitSchema = z.object({ product: productSchema, habit: z.enum(['monthly', 'sometimes', 'never']).nullable() });
@@ -218,9 +215,6 @@ export const rawItemSchema = z.object({
   lasts_days: z.number().optional().catch(undefined),
 });
 export type RawItem = z.infer<typeof rawItemSchema>;
-export const convertResponseSchema = z.object({
-  receipts: z.array(z.object({ id: z.coerce.string(), items: z.array(rawItemSchema).nullable().catch(null).default(null) })).default([]),
-});
 
 /** What Gemini must return for a parse request (validated client-side before anything is shown). */
 export const geminiParseSchema = z.object({

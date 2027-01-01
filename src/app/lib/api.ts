@@ -25,7 +25,6 @@ import type {
   MemoryInput,
   MonthsSummary,
   ErrorCode,
-  ConvertibleEntries,
   EntryItem,
   GroceryPlan,
   Habit,
@@ -184,9 +183,6 @@ export const api = {
   addToPlan: (month: string, items: NewPlanItem[]) => request<{ added: number }>('POST', '/groceries/plan', { month, items }),
   patchPlanItem: (id: string, patch: PlanItemPatch) => request<void>('PATCH', `/groceries/plan/${encodeURIComponent(id)}`, patch),
   deletePlanItem: (id: string) => request<void>('DELETE', `/groceries/plan/${encodeURIComponent(id)}`),
-  convertible: (opts?: RequestOptions) => request<ConvertibleEntries>('GET', '/groceries/convertible', undefined, opts),
-  convertEntries: (changes: Array<{ id: string; items: EntryItem[] }>) => request<{ entries: Entry[] }>('POST', '/groceries/convert', { changes }),
-  skipConvertible: (ids: string[]) => request<{ skipped: number }>('POST', '/groceries/convertible/skip', { ids }),
 
   // ---- bills ----
   bills: () => request<{ bills: Bill[] }>('GET', '/bills'),
