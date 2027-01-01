@@ -89,7 +89,9 @@ test('old notes become items, checked first; the note stays', async ({ page }) =
   const old = (day: string, note: string): NewEntry => ({ amount_cents: 9640, description: `Coop ${day}`, category: 'Groceries', occurred_at: `2026-09-${day}T11:00`, note, source: 'photo' });
   await seedEntries(page, [old('20', 'Milk 2 x 1.70, bread, eggs'), old('12', 'Rice, pasta, oli…'), old('05', 'for the party')]);
   await page.goto('/groceries');
-  await page.getByRole('link', { name: /3 old receipts/ }).click();
+  await expect(page.getByRole('link', { name: '3 receipts to convert' })).toBeVisible(); // an empty list offers it
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: '3 receipts to convert' }).click();
   await expect(page).toHaveURL(/settings\/receipts/);
   await expect(page.getByText('3 receipts to convert')).toBeVisible();
   // Newest first. The bread's price is not in the note: it must not survive.
@@ -117,45 +119,58 @@ test('the month is planned from what is usually bought and ticks itself off', as
     past('2026-08-04', [item('Milk', 7, 1190, true), item('Rice', 2, 560), item('Vollmilch', 1, 170, true)]),
     past('2026-09-04', [item('Milk', 9, 1620, true), item('Rice', 2, 600), item('Lamp', 1, 4000)]),
   ]);
+  const cost = page.locator('.gro-cost b');
   await page.goto('/');
-  await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('link', { name: 'Groceries' }).click();
-  await expect(page.getByText('October 2026')).toBeVisible();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Groceries' }).click();
+  await expect(page.getByLabel('Month')).toHaveValue('2026-10');
+  await expect(page.getByText('Nothing on this list yet.')).toBeVisible();
   await expect(page.getByText('Monthly average from Aug, Sept, at the last price you paid.').or(page.getByText('Monthly average from Aug, Sep, at the last price you paid.'))).toBeVisible();
   await shot(page, '44-plan-suggestions', { fullPage: true });
   await page.getByRole('button', { name: 'Add all 2' }).click();
   // 8 × 1.80 + 2 × 3.00
-  await expect(page.locator('.gro-total .big')).toHaveText('20.40');
+  await expect(page.getByText('2 to buy')).toBeVisible();
+  await expect(cost).toHaveText('20.40');
   await page.getByLabel('Add something to buy').fill('Olive oil');
   await page.getByLabel('Add something to buy').press('Enter');
-  await expect(page.getByText('1 without a price, not counted.')).toBeVisible();
-  await page.getByRole('button', { name: /Olive oil/ }).last().click();
+  await expect(page.getByText('1 without a price')).toBeVisible();
+  await page.getByRole('button', { name: 'Edit Olive oil' }).click();
   const sheet = page.getByRole('dialog', { name: 'On the list' });
   await sheet.getByLabel('Price of one').fill('9.60');
   await shot(page, '45-plan-edit');
   await sheet.getByRole('button', { name: 'Save' }).click();
-  await expect(page.locator('.gro-total .big')).toHaveText('30.00');
+  await expect(cost).toHaveText('30.00');
+  await expect(page.getByText('without a price')).toHaveCount(0);
 
   await seedEntries(page, [past('2026-10-05', [item('Milk', 3, 540, true), item('Rice', 2, 600)])]);
   await page.reload();
-  await expect(page.getByRole('checkbox', { name: 'Bought: Rice' })).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByText(/3 of 8 bought/)).toBeVisible();
+  // What is bought folds away under the rest.
+  const rice = page.getByRole('checkbox', { name: 'Bought: Rice' });
+  await expect(page.getByText('3 of 8 bought')).toBeVisible();
+  await expect(rice).toHaveCount(0);
+  const bought = page.getByRole('button', { name: /^Bought/ });
+  await bought.click();
+  await expect(bought).toHaveAttribute('aria-expanded', 'true');
+  await expect(rice).toHaveAttribute('aria-checked', 'true');
   await page.getByRole('checkbox', { name: 'Bought: Olive oil' }).click();
-  await expect(page.getByText('2 of 3 bought · 9.00 still to buy')).toBeVisible();
+  await expect(page.getByText('2 of 3 bought')).toBeVisible();
+  await expect(page.getByText('1 to buy')).toBeVisible();
+  await expect(cost).toHaveText('9.00');
+  await expect(page.getByText('30.00 in all')).toBeVisible();
   await noSideScroll(page);
   await shot(page, '46-plan', { fullPage: true });
   await page.getByRole('checkbox', { name: 'Bought: Olive oil' }).click();
   await expect(page.getByText(/1 of 3 bought/)).toBeVisible();
 
   // Removed and taken back.
-  await page.getByRole('button', { name: /Olive oil/ }).last().click();
+  await page.getByRole('button', { name: 'Edit Olive oil' }).click();
   await sheet.getByRole('button', { name: 'Remove from the list' }).click();
   await expect(page.getByText(/1 of 2 bought/)).toBeVisible();
   await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
-  await expect(page.locator('.gro-total .big')).toHaveText('30.00');
+  await expect(page.getByText('30.00 in all')).toBeVisible();
 
   // Two names for milk become one.
-  await page.getByRole('button', { name: 'Merge products' }).click();
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: 'Merge products' }).click();
   const products = page.getByRole('dialog', { name: 'Products' });
   await products.getByRole('button', { name: 'Vollmilch' }).click();
   await products.getByLabel('Name').fill('milk');
@@ -163,9 +178,127 @@ test('the month is planned from what is usually bought and ticks itself off', as
   await expect(products.getByRole('button', { name: 'Vollmilch' })).toHaveCount(0);
   await products.getByRole('button', { name: 'Close' }).click();
 
-  await page.getByRole('button', { name: 'Next month' }).click();
-  await expect(page.getByText('November 2026')).toBeVisible();
+  await page.getByLabel('Month').selectOption({ label: 'November 2026' });
+  await expect(page).toHaveURL(/m=2026-11/);
   await expect(page.getByText('Nothing on this list yet.')).toBeVisible();
+});
+
+const planned = async (page: Page, items: object[]) => expect((await page.request.post('/api/groceries/plan', { data: { month: '2026-10', items } })).ok()).toBe(true);
+
+test('in the shop: a row ticks anywhere, holds its place for a moment, and can be put back', async ({ page }) => {
+  await prepare(page);
+  await signUp(page, { settings: { setup_complete: true } });
+  await planned(page, ['Pasta', 'Flour', 'Sugar'].map((product) => ({ product, quantity: 1, unit: 'pcs' })));
+  await page.goto('/groceries');
+  // Nothing has a price: no amount, rather than 0.00.
+  await expect(page.getByText('No prices yet')).toBeVisible();
+  await expect(page.locator('.gro-cost')).toHaveCount(0);
+  await expect(page.locator('.groceries')).not.toContainText('0.00');
+
+  const row = (name: string) => page.getByRole('checkbox', { name: `Bought: ${name}` });
+  const flour = (await row('Flour').boundingBox())!;
+  expect(flour.height).toBeGreaterThanOrEqual(44);
+  expect(flour.width).toBeGreaterThan(250);
+  await page.getByText('Pasta', { exact: true }).click();
+  // Ticked and counted at once, yet the row below has not moved under the finger.
+  await expect(row('Pasta')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByText('2 to buy')).toBeVisible();
+  expect((await row('Flour').boundingBox())!.y).toBe(flour.y);
+  const bought = page.getByRole('button', { name: /^Bought/ });
+  await expect(bought).toContainText('1');
+  await expect(row('Pasta')).toHaveCount(0);
+  // The keyboard goes on from the next row.
+  await expect(row('Flour')).toBeFocused();
+  await bought.click();
+  await row('Pasta').click();
+  await expect(page.getByText('3 to buy')).toBeVisible();
+  await expect(bought).toHaveCount(0);
+
+  await row('Pasta').click();
+  await row('Flour').click();
+  await row('Sugar').click();
+  await expect(page.getByText('All bought')).toBeVisible();
+});
+
+test('usual things are offered where one types', async ({ page }) => {
+  await prepare(page);
+  await signUp(page, { settings: { setup_complete: true } });
+  await seedEntries(page, [past('2026-09-04', [item('Milk', 8, 1360, true), item('Rice', 2, 560), item('Oats', 1, 300)])]);
+  await planned(page, [{ product: 'Salt', quantity: 1, unit: 'pcs' }]);
+  await page.goto('/groceries');
+  // The list has begun: the whole section is one folded line under it.
+  const usual = page.getByRole('button', { name: 'Usually bought 3' });
+  await expect(usual).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('button', { name: 'Add all 3' })).toHaveCount(0);
+  await usual.click();
+  await expect(page.getByRole('button', { name: 'Add all 3' })).toBeVisible();
+  await usual.click();
+  const field = page.getByLabel('Add something to buy');
+  await field.click();
+  const offers = page.getByRole('group', { name: 'Usually bought' });
+  await expect(offers.getByRole('button')).toHaveCount(3);
+  await field.fill('ri');
+  await expect(offers.getByRole('button')).toHaveCount(1);
+  await offers.getByRole('button', { name: 'Add Rice × 2' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Bought: Rice × 2' })).toBeVisible();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('');
+});
+
+test('Chat floats beside the tabs on phones, over nothing else', async ({ page }) => {
+  await prepare(page, { withKey: true });
+  await designAccount(page);
+  await planned(page, Array.from({ length: 20 }, (_, i) => ({ product: `Thing ${i}`, quantity: 1, unit: 'pcs' })));
+  const chat = page.getByRole('link', { name: 'Chat' });
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const path of ['/', '/transactions', '/groceries', '/overview', '/bills']) {
+      await page.goto(path);
+      await expect(chat, path).toHaveCount(1);
+      const fab = (await chat.boundingBox())!;
+      expect(Math.min(fab.width, fab.height)).toBeGreaterThanOrEqual(44);
+      // In the bar's own row, clear of the tabs; whatever is docked above ends above it.
+      const bar = (await page.locator('.tabbar').boundingBox())!;
+      expect(fab.y).toBeGreaterThanOrEqual(bar.y);
+      expect(fab.y + fab.height).toBeLessThanOrEqual(844);
+      for (const tab of await page.locator('.tabbar .tab').all()) {
+        const b = (await tab.boundingBox())!;
+        expect(b.x + b.width, path).toBeLessThanOrEqual(fab.x);
+      }
+      const dock = page.locator('.composer .cbox, .gro-add');
+      if (await dock.count()) {
+        const b = (await dock.boundingBox())!;
+        expect(b.y + b.height, path).toBeLessThanOrEqual(fab.y);
+      }
+      await noSideScroll(page);
+    }
+  }
+  // A toast stays above the add field; the last row can be scrolled clear of it.
+  await page.goto('/groceries');
+  const field = page.getByLabel('Add something to buy');
+  await field.fill('Thing 1');
+  await field.press('Enter');
+  const toast = (await page.locator('.toast').boundingBox())!;
+  const add = (await page.locator('.gro-add').boundingBox())!;
+  expect(toast.y + toast.height).toBeLessThanOrEqual(add.y);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const last = (await page.locator('.gro-items li').last().boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual(add.y);
+  // Under a sheet, and gone with the tab bar while the keyboard is up.
+  await page.getByRole('button', { name: 'Edit Thing 19' }).click();
+  await expect(page.getByRole('dialog', { name: 'On the list' })).toBeVisible();
+  expect(await chat.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })).toBe(false);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => document.documentElement.classList.add('kb-open'));
+  await expect(chat).toBeHidden();
+  await page.evaluate(() => document.documentElement.classList.remove('kb-open'));
+
+  await chat.click();
+  await expect(page).toHaveURL(/\/chat$/);
+  await expect(page.getByRole('heading', { name: 'Chat' })).toBeVisible();
+  await expect(chat).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page).toHaveURL(/\/groceries$/);
 });
 
 test('the same screens in French, in the dark, and on a desktop', async ({ page }) => {

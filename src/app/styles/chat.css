@@ -2,11 +2,7 @@
 .chat {
   padding-bottom: calc(var(--composer-h) + 16px + var(--safe-b));
 }
-.has-tabbar .chat {
-  padding-bottom: calc(var(--composer-h) + var(--tab-h) + 16px + var(--safe-b));
-}
-/* Round 02: the menu on the left, new chat and history on the right; the title is for screen
-   readers on phones (the tab bar says where you are) and shows on desktop. */
+/* Back on the left, the title, then new chat and history on the right. */
 .chat-head {
   display: flex;
   align-items: center;
@@ -16,12 +12,11 @@
   margin: 0 -2px;
 }
 .chat-title {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
+  flex: 1;
+  margin-left: 4px;
+  font-family: var(--serif);
+  font-size: 24px;
+  font-weight: 400;
 }
 .chat-nokey {
   margin-top: 24px;
@@ -216,20 +211,13 @@
     padding-bottom: 0;
     max-width: 760px;
   }
-  /* the sidebar replaces the menu; the title shows */
+  /* the sidebar replaces Back */
   .shell .chat-head > .rbtn:first-child {
     display: none;
   }
   .shell .chat-title {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip: auto;
-    flex: 1;
-    font-family: var(--serif);
+    margin-left: 0;
     font-size: 32px;
-    font-weight: 400;
   }
   .shell .chat-log {
     flex: 1;

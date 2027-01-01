@@ -134,71 +134,275 @@
 }
 
 /* ---------- /groceries ---------- */
-.gro-month {
+.gro-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-top: 14px;
+  gap: 4px;
+  min-height: 56px;
 }
-.gro-month h2 {
+.gro-top h1 {
+  flex: 1;
+  min-width: 0;
   font-family: var(--serif);
-  font-size: 24px;
+  font-size: 30px;
   font-weight: 400;
+  letter-spacing: -0.01em;
 }
-.gro-month h2::first-letter {
+/* What is seen is the label; the native picker lies over it, invisible. */
+.gro-pick {
+  flex: 0 0 auto;
+  width: auto;
+  height: 44px;
+  padding: 0 8px;
+  font-size: 15px;
+  color: var(--ink2);
+}
+.gro-pick:last-child {
+  margin-right: -8px;
+}
+.gro-pick > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.gro-pick > span::first-letter {
   text-transform: uppercase;
 }
-.gro-prev svg {
-  transform: rotate(180deg);
+.gro-pick svg {
+  width: 14px;
+  height: 14px;
+  color: var(--mute);
+  transform: rotate(90deg);
 }
-.gro-card {
+.gro-pick select {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+}
+.gro-pick:focus-within {
+  border-radius: 12px;
+  outline: 2px solid var(--ink);
+}
+.gro-pick:focus-within:not(:has(:focus-visible)) {
+  outline: none;
+}
+.gro-more {
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+}
+.menu-list button {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
-  margin-top: 14px;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--surface);
-  color: inherit;
-  font-size: 14px;
-  line-height: 1.4;
-  text-decoration: none;
-}
-.gro-card b {
+  padding: 15px 16px;
+  font-size: 16px;
   font-weight: 500;
-  white-space: nowrap;
 }
-.gro-total {
-  margin-top: 18px;
-  padding: 0 4px;
+.menu-list button + a {
+  border-top: 1px solid var(--line);
 }
-.gro-total .frac,
-.gro-total .cur {
+
+/* How much is left, and about how much money. */
+.gro-sum {
+  margin-top: 6px;
+}
+.gro-sum-top,
+.gro-sum-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  column-gap: 12px;
+}
+.gro-left {
+  font-size: 17px;
+  font-weight: 600;
+}
+.gro-cost {
+  font-size: 14px;
   color: var(--mute);
 }
-.gro-total .bar {
+.gro-cost b {
+  font-size: 17px;
+  font-weight: 600;
+  font-feature-settings: 'tnum' 1;
+  color: var(--ink);
+}
+.gro-sum .bar {
   height: 5px;
-  margin: 14px 0 8px;
+  margin: 9px 0 7px;
   border: 0;
   border-radius: 999px;
   background: var(--line);
   overflow: hidden;
 }
-.gro-total .bar i {
+.gro-sum .bar i {
   display: block;
   height: 100%;
+  border-radius: 999px;
   background: var(--ink);
   transition: width 0.25s ease;
+}
+.gro-sum-foot {
+  font-size: 13px;
+  color: var(--mute);
+}
+
+/* The list. */
+.gro-sec {
+  margin-top: 20px;
+}
+.gro-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink2);
+}
+.gro-head span {
+  font-weight: 500;
+  color: var(--mute);
+}
+.gro-items li {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+}
+.gro-check {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1;
+  min-width: 0;
+  min-height: 56px;
+  padding: 8px 0;
+}
+.gro-check .owed-tick {
+  flex-basis: 26px;
+  width: 26px;
+  height: 26px;
+  border-color: var(--faint);
+  border-radius: 50%;
+  cursor: inherit;
+}
+.gro-check .owed-tick.on {
+  border-color: var(--ink);
+}
+.gro-check .row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.gro-check .n {
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.gro-check .c {
+  margin-top: 1px;
+  font-size: 13px;
+  color: var(--mute);
+}
+.gro-amt {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface2);
+  font-size: 14px;
+  font-weight: 600;
+  font-feature-settings: 'tnum' 1;
+  white-space: nowrap;
+}
+.gro-edit {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex: 0 0 auto;
+  min-width: 48px;
+  padding-left: 12px;
+  color: var(--mute);
+}
+.gro-edit .mono {
+  font-size: 13.5px;
+}
+.gro-edit svg {
+  width: 16px;
+  height: 16px;
+  color: var(--faint);
+}
+.gro-items li.done .n {
+  color: var(--mute);
+  text-decoration: line-through;
+  text-decoration-color: var(--faint);
+}
+.gro-items li.done .gro-amt {
+  background: none;
+  padding: 0;
+  font-weight: 500;
+}
+/* Sections folded to a line: what is bought, what is usually bought. */
+.gro-fold {
+  margin-top: 8px;
+}
+.gro-fold + .gro-fold {
+  margin-top: 0;
+}
+.gro-fold-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.gro-fold-head h2 {
+  flex: 1;
+  min-width: 0;
+}
+button.gro-head {
+  width: 100%;
+  min-height: 48px;
+  font-size: 15px;
+}
+.gro-fold .gro-head svg {
+  width: 16px;
+  height: 16px;
+  color: var(--mute);
+  transition: transform 0.15s ease;
+}
+.gro-fold .gro-head[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+/* Adding: docked above the tabs, where the composer is on Home; less tall, so the list keeps the room. */
+.gro-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--kb, 0px) + var(--tab-h) + var(--safe-b));
+  z-index: 20;
+  padding: 18px 16px 6px;
+  background: linear-gradient(to bottom, transparent, var(--bg) 18px);
+  pointer-events: none;
+}
+.gro-dock > * {
+  max-width: calc(var(--col) - 2 * var(--pad-x) + 8px);
+  margin: 0 auto;
+  pointer-events: auto;
+}
+html.kb-open .gro-dock {
+  bottom: var(--kb, 0px);
+  padding-bottom: 10px;
 }
 .gro-add {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 18px;
-  padding: 6px 8px 6px 18px;
-  border: 1px solid var(--edge);
+  gap: 8px;
+  height: 54px;
+  padding: 0 4px 0 20px;
+  border: 1.5px solid var(--edge);
   border-radius: 999px;
   background: var(--well);
 }
@@ -208,25 +412,199 @@
 .gro-add input {
   flex: 1;
   min-width: 0;
+  height: 100%;
   border: 0;
   outline: 0;
   background: transparent;
   font-size: 16px;
 }
-.gro-add .pill {
+.gro-add input::placeholder {
+  color: var(--mute);
+}
+/* The usual things are offered as chips; the browser's own list needs no arrow. */
+.gro-add input::-webkit-calendar-picker-indicator {
+  display: none !important;
+}
+.gro-add .ibtn {
+  width: 44px;
+  height: 44px;
+}
+.gro-add .ibtn:not(:disabled) {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.has-tabbar .screen--list.groceries {
+  padding-bottom: calc(var(--tab-h) + 60px + 28px + var(--safe-b));
+}
+.has-tabbar:has(.gro-dock) .toast.bare {
+  bottom: calc(var(--tab-h) + 60px + 10px + var(--safe-b));
+}
+
+/* Usually bought: chips, so forty of them do not read as a second list. */
+.gro-fold-head .pill {
+  position: relative;
   min-height: 34px;
   padding: 4px 14px;
 }
-.gro-sec {
-  margin-top: 26px;
+.gro-fold-head .pill::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
 }
-.gro-sec .sec-head {
-  align-items: center;
-}
-.gro-usual > .note {
-  padding: 0 4px;
+.gro-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: 4px;
 }
+.gro-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 4px 14px 4px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 15px;
+}
+.gro-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gro-chip small {
+  font-size: 13px;
+  color: var(--mute);
+  white-space: nowrap;
+}
+.gro-chip svg {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  color: var(--mute);
+}
+.gro-chip-more {
+  padding: 4px 14px;
+  border-color: transparent;
+  background: none;
+  color: var(--ink2);
+}
+.gro-usual .note {
+  margin-top: 12px;
+}
+.gro-dock .gro-offers {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.gro-offers::-webkit-scrollbar {
+  display: none;
+}
+.gro-offers .gro-chip {
+  border-color: var(--edge);
+}
+.gro-empty {
+  margin-top: 28px;
+}
+.gro-empty-title {
+  font-family: var(--serif);
+  font-size: 22px;
+}
+.gro-empty .btn {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 16px;
+  padding: 0 20px;
+  text-decoration: none;
+}
+
+/* Desktop is for planning: the list beside what it costs and what is usually bought. */
+@media (min-width: 1024px) {
+  .shell .gro-top h1 {
+    font-size: 32px;
+  }
+  .gro-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 48px;
+    align-items: start;
+    margin-top: 12px;
+  }
+  .gro-side {
+    position: sticky;
+    top: 24px;
+  }
+  .gro-sum {
+    margin-top: 4px;
+  }
+  .gro-side > .gro-usual:first-child {
+    margin-top: 2px;
+  }
+  .gro-dock,
+  html.kb-open .gro-dock {
+    position: static;
+    padding: 0;
+    background: none;
+  }
+  .gro-dock > * {
+    max-width: none;
+  }
+  .gro-add {
+    height: 48px;
+  }
+  .gro-add .ibtn {
+    width: 38px;
+    height: 38px;
+  }
+  .gro-check {
+    min-height: 46px;
+    padding: 5px 0;
+  }
+  .gro-check .n {
+    font-size: 15px;
+  }
+  .gro-check .owed-tick {
+    flex-basis: 22px;
+    width: 22px;
+    height: 22px;
+  }
+  .gro-chip {
+    min-height: 34px;
+    font-size: 13.5px;
+  }
+}
+@media (min-width: 1240px) {
+  .gro-items {
+    columns: 2;
+    column-gap: 40px;
+  }
+  .gro-items li {
+    break-inside: avoid;
+  }
+}
+@media (min-width: 1024px) and (hover: hover) {
+  .gro-check:hover .owed-tick:not(.on),
+  .gro-chip:hover {
+    border-color: var(--ink);
+  }
+  .gro-edit:hover,
+  .gro-edit:hover svg {
+    color: var(--ink);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gro-sum .bar i,
+  .gro-fold .gro-head svg {
+    transition: none;
+  }
+}
+
+/* The products sheet. */
 .gro-rows li {
   display: flex;
   align-items: center;
@@ -263,39 +641,15 @@
   font-size: 12.5px;
   color: var(--mute);
 }
-.gro-main .mono {
-  font-size: 13.5px;
-  white-space: nowrap;
-}
-.gro-main .chev svg,
-.gro-plus svg {
+.gro-main .chev svg {
   display: block;
   width: 16px;
   height: 16px;
   color: var(--mute);
 }
-.gro-rows li.done .n {
-  color: var(--mute);
-  text-decoration: line-through;
-  text-decoration-color: var(--faint);
-}
-.gro-rows li.done .mono {
-  color: var(--mute);
-}
-.groceries .owed-tick.on {
-  cursor: pointer;
-}
-.gro-empty {
-  margin-top: 24px;
-  padding: 0 4px;
-}
 .gro-empty .note,
 .gro-seen {
   margin-top: 8px;
-}
-.gro-merge {
-  margin: 20px 4px 0;
-  font-size: 14px;
 }
 .kv .gro-qty input {
   flex: 1;

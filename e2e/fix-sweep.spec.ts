@@ -55,7 +55,7 @@ test.describe('phone', () => {
   test('home: the week bottles say what their numbers are; the tabs carry names', async ({ page }) => {
     await designHome(page);
     await expect(page.locator('.bottles-key')).toHaveText(/Spent \/ budget, CHF\s*Details ›/);
-    for (const name of ['Home', 'Chat', 'Analytics', 'Bills']) await expect(tabs(page).getByRole('link', { name })).toContainText(name);
+    for (const name of ['Home', 'Groceries', 'Analytics', 'Bills']) await expect(tabs(page).getByRole('link', { name })).toContainText(name);
     await expect(tabs(page).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
     await snap(page, '01-home-bottles');
   });

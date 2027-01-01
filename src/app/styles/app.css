@@ -1354,11 +1354,13 @@ button.link {
   justify-content: space-around;
   align-items: center;
   height: calc(var(--tab-h) + var(--safe-b));
-  padding: 4px 16px calc(12px + var(--safe-b));
+  /* The right end is the Chat button's. */
+  padding: 4px 76px calc(12px + var(--safe-b)) 10px;
   background: var(--bg);
 }
 .tabbar .tab {
-  width: 88px;
+  flex: 0 1 88px;
+  min-width: 0;
   height: 52px;
   border-radius: 26px;
   display: flex;
@@ -1389,6 +1391,20 @@ button.link {
   background: var(--surface2);
   color: var(--ink);
 }
+/* Chat, floating at the right end of the tab bar's row (components/ChatButton.tsx). */
+.chat-fab {
+  position: fixed;
+  right: 16px;
+  bottom: calc(14px + var(--safe-b));
+  z-index: 22;
+  border-color: var(--edge);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+  color: var(--ink2);
+  text-decoration: none;
+}
+.chat-fab:focus-visible {
+  border-radius: 50%;
+}
 /* With the tab bar, the composer, the list's end and the toasts sit above it; while the composer is
    keyboard is up (html.kb-open, src/app/lib/native-feel.ts) the bar steps aside and the composer
    drops to its place. Focus alone does not move anything: a tap that moves focus would miss. */
@@ -1406,7 +1422,8 @@ button.link {
 .has-tabbar .toast.bare {
   bottom: calc(var(--tab-h) + 12px + var(--safe-b));
 }
-html.kb-open .tabbar {
+html.kb-open .tabbar,
+html.kb-open .chat-fab {
   display: none;
 }
 html.kb-open body.has-tabbar .composer {

@@ -295,6 +295,15 @@ export function IconMenu() {
   );
 }
 
+/** Three dots: what is rarely needed. */
+export function IconMore() {
+  return (
+    <Line>
+      <path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.6" />
+    </Line>
+  );
+}
+
 export function IconHistory() {
   return (
     <Line>
@@ -329,10 +338,11 @@ export function TabHome() {
   );
 }
 
-export function TabChat() {
+/** Groceries: the basket, filled, its two slots cut out. */
+export function TabBasket() {
   return (
     <Fill>
-      <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-5 3.8V17A2.5 2.5 0 0 1 4 14.5z" />
+      <path fill-rule="evenodd" d="M10.3 3.7a1 1 0 0 1 1.7.3 1 1 0 0 1 1.7-.3L17 9h3.2a1.2 1.2 0 0 1 1.2 1.4l-1.6 8.3a1.8 1.8 0 0 1-1.8 1.5H6a1.8 1.8 0 0 1-1.8-1.5L2.6 10.4A1.2 1.2 0 0 1 3.8 9H7zM9.3 9h5.4L12 4.9zM8.6 12.4v4.2h1.6v-4.2zM13.8 12.4v4.2h1.6v-4.2z" />
     </Fill>
   );
 }

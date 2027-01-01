@@ -170,7 +170,7 @@ test('sign in, log, edit, delete, overview, export, ask, notifications, log out 
   expect(lines).toHaveLength(4);
   expect(csv).toContain('2026-10-05,20:14,25.00,CHF,Coop,Home,Weekly shop,text,');
 
-  // ---- questions go to the Chat tab: Analytics has no ask box
+  // ---- questions go to Chat: Analytics has no ask box
   await expect(page.getByLabel('Ask your data')).toHaveCount(0);
   await shot(page, 'flow-overview', { fullPage: true });
 

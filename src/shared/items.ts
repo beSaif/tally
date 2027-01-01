@@ -151,6 +151,31 @@ export function planTotal(items: ReadonlyArray<{ quantity: number; price_cents: 
 /** Ticked by hand, or bought as much as planned. */
 export const isPlanDone = (i: { checked: boolean | null; bought: number; quantity: number }): boolean => i.checked ?? i.bought + 1e-6 >= i.quantity;
 
+export interface PlanSummary {
+  done: number;
+  left: number;
+  /** What is still to buy should cost (less what is already bought of it); null when none of it has a price. */
+  leftCents: number | null;
+  /** The whole list, bought or not; null when nothing on it has a price. */
+  allCents: number | null;
+  /** Things on the whole list without a price: in neither amount. */
+  unpriced: number;
+}
+
+/** A list at a glance. An unknown cost is null, never zero. */
+export function planSummary(items: ReadonlyArray<{ quantity: number; price_cents: number | null; checked: boolean | null; bought: number }>): PlanSummary {
+  const todo = items.filter((i) => !isPlanDone(i)).map((i) => ({ ...i, quantity: Math.max(0, i.quantity - i.bought) }));
+  const left = planTotal(todo);
+  const all = planTotal(items);
+  return {
+    done: items.length - todo.length,
+    left: todo.length,
+    leftCents: left.unpriced === todo.length ? null : left.cents,
+    allCents: all.unpriced === items.length ? null : all.cents,
+    unpriced: all.unpriced,
+  };
+}
+
 /** 'YYYY-MM' moved by whole months. */
 export function addMonths(month: string, n: number): string {
   const [y, m] = month.split('-').map(Number) as [number, number];
