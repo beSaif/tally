@@ -11,7 +11,6 @@ import { bottles, monthUsedUp, wholeDown } from '../lib/allowance-view';
 import { dayShortMonth, weekSpanLabel } from '../lib/format';
 import { currency } from '../lib/store';
 import { linkTo } from '../router';
-import { IconChevronRight } from './Icons';
 
 /** Settings, scrolled to the budget field with it focused. */
 export const BUDGET_URL = '/settings/general?focus=budget';
@@ -41,7 +40,7 @@ export function WeekBottles({ a, onExplain }: { a: Allowance; onExplain: () => v
   return (
     <section class="bottles-sec">
       <button type="button" class="bottles-btn" aria-haspopup="dialog" aria-label={`${t('week.bottles')}: ${spoken}. ${t('week.explain')}`} onClick={onExplain}>
-        {/* The hero is the month's total, so what is left this week reads here. Over: the plan card says it. */}
+        {/* The hero is the month's total, so what is left this week reads here. Over: its column says it. */}
         {usedUp || a.weekLeftCents < 0 ? null : (
           <span class="bottles-head" aria-hidden="true">
             {t('week.leftNow', { amount: formatBudget(wholeDown(a.weekLeftCents)) })}
@@ -103,22 +102,6 @@ export function planLines(a: Allowance): { over: string; next: string; perDay: s
     next: plan.weeks === 1 ? t(same ? 'plan.nextWeekSame' : 'plan.nextWeek', vars) : t(same ? 'plan.nextWeeksSame' : 'plan.nextWeeks', vars),
     perDay: t('plan.perDay', { amount: formatBudget(wholeDown(plan.perDayCents)) }),
   };
-}
-
-/** Home, when this week is over its share: a short card with the plan; tap it for the whole sum. */
-export function RecoveryCard({ a, onExplain }: { a: Allowance; onExplain: () => void }) {
-  const lines = planLines(a);
-  if (!lines) return null;
-  return (
-    <button type="button" class="plan-card" aria-haspopup="dialog" onClick={onExplain}>
-      <span class="plan-text">
-        <span class="plan-over">{lines.over}</span> <span class="plan-next">{lines.next}</span>
-      </span>
-      <span class="plan-chev" aria-hidden="true">
-        <IconChevronRight />
-      </span>
-    </button>
-  );
 }
 
 /** While the month or the bills are still loading (or the bills could not sync): the space the week will take. */

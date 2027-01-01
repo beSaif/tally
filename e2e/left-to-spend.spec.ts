@@ -89,8 +89,6 @@ test('home on track: the month total leads, what is left this week is on the bot
   await expect(hero(page).locator('h1')).toHaveText('Spent this month');
   await expect(hero(page).locator('.hero-num')).toHaveText('563.00');
   await expect(hero(page).locator('.meta-row')).toHaveText(/63% of 900\s*26 days left/);
-  // On track: no recovery card.
-  await expect(page.locator('.plan-card')).toHaveCount(0);
   await expect(page.locator('.bottles-head')).toHaveText('71 left this week');
   await snap(page, '01-home-on-track');
 });
@@ -120,18 +118,18 @@ test('confirm sheet: what is left after this one, in the accent when it goes ove
   await snap(page, '03-confirm-pushes-over');
 });
 
-test('week over: a recovery plan on Home and in the sheet, with no double negative', async ({ page }) => {
+test('week over: its column says so on Home, the recovery plan is in the sheet, with no double negative', async ({ page }) => {
   await marc(page, NIGHT_OUT);
   await page.goto('/');
   await expect(page.locator('.bottle')).toHaveCount(5);
   await expect(hero(page).locator('.hero-num')).toHaveText('666.00');
   await expect(page.locator('.bottles-head')).toHaveCount(0);
-  // 358.30 − 124.30 = 234 for the 20 days from the 12th: 81.90 a full week; 92.89 without the 31.41.
-  const card = page.locator('.plan-card');
-  await expect(card).toHaveText('Over by 32 this week. Keep next weeks to 81, not 92.');
+  await expect(page.locator('.bottle.current .spill')).toContainText('+32');
+  await expect(page.getByText('Over by 32 this week.')).toHaveCount(0);
   await snap(page, '04-home-week-over');
 
-  await card.click();
+  // 358.30 − 124.30 = 234 for the 20 days from the 12th: 81.90 a full week; 92.89 without the 31.41.
+  await page.locator('.bottles-btn').click();
   const sheet = page.getByRole('dialog', { name: 'This week' });
   await expect(sheet.locator('.calc li').last()).toHaveText(/Over this week\s*31\.41/);
   await expect(sheet.locator('.calc-plan')).toHaveText(/Over by 32 this week\. Keep next weeks to 81, not 92\.\s*About 11 a day\./);
@@ -192,8 +190,9 @@ test('French: the month total leads, and the plan reads in French', async ({ pag
   await expect(page.locator('.bottle')).toHaveCount(5);
   await expect(hero(page).locator('h1')).toHaveText('Dépensé ce mois-ci');
   await expect(hero(page).locator('.meta-row')).toHaveText(/74\s% de 900\s*26 jours restants/);
-  await expect(page.locator('.plan-card')).toHaveText('32 de trop cette semaine. Semaines suivantes : 81 max, au lieu de 92.');
   await snap(page, '08-home-week-over-fr');
+  await page.locator('.bottles-btn').click();
+  await expect(page.locator('.calc-plan')).toContainText('32 de trop cette semaine. Semaines suivantes : 81 max, au lieu de 92.');
 });
 
 test('bills cannot sync (offline): the month total still shows, with no bottles', async ({ page }) => {
@@ -234,11 +233,12 @@ test.describe('desktop', () => {
     await snap(page, '09-desktop-dashboard');
   });
 
-  test('dashboard: an overspent week shows the plan under the hero', async ({ page }) => {
+  test('dashboard: an overspent week shows in its column', async ({ page }) => {
     await marc(page, NIGHT_OUT);
     await page.goto('/');
     await expect(page.locator('.dash-week .bottle')).toHaveCount(5);
-    await expect(page.locator('.dash-hero .plan-card')).toHaveText(/Over by 32 this week\./);
+    await expect(page.locator('.dash-week .bottle.current .spill')).toContainText('+32');
+    await expect(page.getByText('Over by 32 this week.')).toHaveCount(0);
     await snap(page, '10-desktop-week-over');
   });
 });

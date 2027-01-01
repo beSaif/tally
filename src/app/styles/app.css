@@ -778,40 +778,6 @@ button.link {
   color: var(--acc);
 }
 
-/* This week went over: the plan, one tap from the whole sum. */
-.plan-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  margin-top: 18px;
-  padding: 14px 14px 14px 16px;
-  text-align: left;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  font-size: 14px;
-  line-height: 1.45;
-  color: var(--ink);
-  cursor: pointer;
-}
-.plan-card .plan-text {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.plan-card .plan-chev {
-  flex: none;
-  display: grid;
-  color: var(--faint);
-}
-.plan-card .plan-chev svg {
-  width: 18px;
-  height: 18px;
-}
-.plan-card + .bottles-sec {
-  margin-top: 10px;
-}
-
 /* ---------- capture: after this, and the fixed-cost question ---------- */
 .after-row {
   display: flex;
