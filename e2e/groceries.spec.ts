@@ -90,7 +90,7 @@ test('the month is planned from what is usually bought and ticks itself off', as
     past('2026-08-04', [item('Milk', 7, 1190, true), item('Rice', 2, 560), item('Vollmilch', 1, 170, true)]),
     past('2026-09-04', [item('Milk', 9, 1620, true), item('Rice', 2, 600), item('Lamp', 1, 4000)]),
   ]);
-  const cost = page.locator('.gro-cost b');
+  const summary = page.locator('.gro-sum');
   await page.goto('/');
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Groceries' }).click();
   await expect(page.getByLabel('Month')).toHaveValue('2026-10');
@@ -99,8 +99,7 @@ test('the month is planned from what is usually bought and ticks itself off', as
   await shot(page, '44-plan-suggestions', { fullPage: true });
   await page.getByRole('button', { name: 'Add all 2' }).click();
   // 8 × 1.80 + 2 × 3.00
-  await expect(page.getByText('2 to buy')).toBeVisible();
-  await expect(cost).toHaveText('20.40');
+  await expect(summary).toContainText('Still on your list: about 20.40');
   await page.getByLabel('Add something to buy').fill('Olive oil');
   await page.getByLabel('Add something to buy').press('Enter');
   await expect(page.getByText('1 without a price')).toBeVisible();
@@ -109,7 +108,7 @@ test('the month is planned from what is usually bought and ticks itself off', as
   await sheet.getByLabel('Price of one').fill('9.60');
   await shot(page, '45-plan-edit');
   await sheet.getByRole('button', { name: 'Save' }).click();
-  await expect(cost).toHaveText('30.00');
+  await expect(summary).toContainText('Still on your list: about 30.00');
   await expect(page.getByText('without a price')).toHaveCount(0);
 
   await seedEntries(page, [past('2026-10-05', [item('Milk', 3, 540, true), item('Rice', 2, 600)])]);
@@ -123,21 +122,23 @@ test('the month is planned from what is usually bought and ticks itself off', as
   await expect(bought).toHaveAttribute('aria-expanded', 'true');
   await expect(rice).toHaveAttribute('aria-checked', 'true');
   await page.getByRole('checkbox', { name: 'Bought: Olive oil' }).click();
-  await expect(page.getByText('2 of 3 bought')).toBeVisible();
-  await expect(page.getByText('1 to buy')).toBeVisible();
-  await expect(cost).toHaveText('9.00');
-  await expect(page.getByText('30.00 in all')).toBeVisible();
+  await expect(summary).toContainText('Still on your list: about 9.00');
+  // What was spent, beside the average of August (19.20) and September (62.20).
+  await expect(summary).toContainText('Spent on groceries in October');
+  await expect(summary).toContainText('11.40 of your usual 41 CHF');
+  await expect(summary).toContainText('29.60 left');
+  await expect(summary).toContainText('September 62.20');
   await noSideScroll(page);
   await shot(page, '46-plan', { fullPage: true });
   await page.getByRole('checkbox', { name: 'Bought: Olive oil' }).click();
-  await expect(page.getByText(/1 of 3 bought/)).toBeVisible();
+  await expect(summary).toContainText('about 18.60');
 
   // Removed and taken back.
   await page.getByRole('button', { name: 'Edit Olive oil' }).click();
   await sheet.getByRole('button', { name: 'Remove from the list' }).click();
-  await expect(page.getByText(/1 of 2 bought/)).toBeVisible();
+  await expect(summary).toContainText('about 9.00');
   await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
-  await expect(page.getByText('30.00 in all')).toBeVisible();
+  await expect(summary).toContainText('about 18.60');
 
   // Two names for milk become one.
   await page.getByRole('button', { name: 'Products', exact: true }).click();
@@ -161,18 +162,16 @@ test('in the shop: a row ticks anywhere, holds its place for a moment, and can b
   await planned(page, ['Pasta', 'Flour', 'Sugar'].map((product) => ({ product, quantity: 1, unit: 'pcs' })));
   await page.goto('/groceries');
   // Nothing has a price: no amount, rather than 0.00.
-  await expect(page.getByText('No prices yet')).toBeVisible();
-  await expect(page.locator('.gro-cost')).toHaveCount(0);
-  await expect(page.locator('.groceries')).not.toContainText('0.00');
+  await expect(page.getByText('No prices on your list yet')).toBeVisible();
+  await expect(page.locator('.gro-sum-list')).toHaveText('No prices on your list yet');
 
   const row = (name: string) => page.getByRole('checkbox', { name: `Bought: ${name}` });
   const flour = (await row('Flour').boundingBox())!;
   expect(flour.height).toBeGreaterThanOrEqual(44);
   expect(flour.width).toBeGreaterThan(250);
   await page.getByText('Pasta', { exact: true }).click();
-  // Ticked and counted at once, yet the row below has not moved under the finger.
+  // Ticked at once, yet the row below has not moved under the finger.
   await expect(row('Pasta')).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByText('2 to buy')).toBeVisible();
   expect((await row('Flour').boundingBox())!.y).toBe(flour.y);
   const bought = page.getByRole('button', { name: /^Bought/ });
   await expect(bought).toContainText('1');
@@ -181,7 +180,7 @@ test('in the shop: a row ticks anywhere, holds its place for a moment, and can b
   await expect(row('Flour')).toBeFocused();
   await bought.click();
   await row('Pasta').click();
-  await expect(page.getByText('3 to buy')).toBeVisible();
+  await expect(row('Pasta')).toHaveAttribute('aria-checked', 'false');
   await expect(bought).toHaveCount(0);
 
   await row('Pasta').click();
@@ -231,6 +230,26 @@ test('how often a product is wanted is the person’s to say', async ({ page }) 
   await expect(page.getByRole('checkbox', { name: 'Bought: Milk × 8' })).toBeVisible();
   await expect(page.getByRole('checkbox')).toHaveCount(1);
   await noSideScroll(page);
+});
+
+test('what groceries cost shows beside a usual month, and chicken needs no receipt', async ({ page }) => {
+  await prepare(page);
+  await signUp(page, { settings: { setup_complete: true } });
+  const chicken = (day: string): NewEntry => ({ amount_cents: 2100, description: 'Chicken', category: 'Groceries', occurred_at: `${day}T12:00`, source: 'text' });
+  await seedEntries(page, [chicken('2026-08-12'), chicken('2026-09-12'), past('2026-08-04', [item('Milk', 4, 7900, true)]), past('2026-09-04', [item('Milk', 4, 7900, true)])]);
+  await planned(page, [{ product: 'Salt', quantity: 1, unit: 'pcs' }]);
+  await page.goto('/groceries');
+  const summary = page.locator('.gro-sum');
+  await expect(summary).toContainText('0.00 of your usual 100 CHF');
+  await page.getByRole('button', { name: 'Usually bought 2' }).click();
+  await page.getByRole('button', { name: 'Add Chicken' }).click();
+  await expect(summary).toContainText('Still on your list: about 21.00 · 1 without a price');
+  await seedEntries(page, [past('2026-10-03', [item('Rice', 1, 9950)]), chicken('2026-10-04')]);
+  await page.reload();
+  await expect(summary).toContainText('20.50 over');
+  await expect(page.getByRole('button', { name: 'Bought 1', exact: true })).toBeVisible();
+  await noSideScroll(page);
+  await shot(page, '52-plan-over');
 });
 
 test('usual things are offered where one types', async ({ page }) => {

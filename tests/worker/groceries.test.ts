@@ -91,6 +91,33 @@ describe('the month plan', () => {
     expect(q.suggestions).toEqual([{ product: 'Milk', quantity: 4, unit: 'pcs', price_cents: 180, fresh: true, times: 2 }]);
   });
 
+  const spent = (day: string, description: string, amount_cents: number, category = 'Groceries'): NewEntry => ({ amount_cents, description, category, occurred_at: `${day}T12:00`, source: 'text' });
+
+  it('counts what an expense without a receipt is named after, and ticks it off', async () => {
+    await add(spent('2026-10-15', 'Chicken', 2800), spent('2026-10-28', 'chicken', 3000), spent('2026-11-09', 'Chicken', 2000), spent('2026-11-10', 'Chicken', 900, 'Dining'));
+    // A shop's name, known from a list of them or from a receipt with items.
+    await add(...['2026-10-02', '2026-11-02'].flatMap((d) => [spent(d, 'Migros', 900), spent(d, 'Corner shop', 500)]), receipt('2026-11-20T11:00', [item('Candles', 700)], { description: 'Corner Shop' }));
+    const p = await plan('2026-12', '2026-12-01');
+    expect(p.suggestions).toEqual([{ product: 'Chicken', quantity: 2, unit: 'pcs', price_cents: 2000, fresh: false, times: 3 }]);
+    await api('/api/groceries/plan', { body: { month: '2026-12', items: [{ product: 'Chicken', quantity: 2, unit: 'pcs' }] }, cookie: s.cookie });
+    await add(spent('2026-12-03', 'Chicken', 2100));
+    expect((await plan('2026-12', '2026-12-04')).items[0]!.bought).toBe(1);
+  });
+
+  it('says what groceries cost, receipts or not, and what is usual', async () => {
+    expect((await plan('2026-12', '2026-12-10')).spend).toEqual({ cents: 0, usual_cents: null, last_cents: null });
+    await add(spent('2026-08-10', 'Groceries', 99900), two('10'), spent('2026-10-20', 'Chicken', 9490), spent('2026-11-05', 'Migros', 30000), spent('2026-11-05', 'Cinema', 5000, 'Fun'), spent('2026-12-02', 'Migros', 4000));
+    // September had nothing and August is too far back: October and November count.
+    expect((await plan('2026-12', '2026-12-10')).spend).toEqual({ cents: 4000, usual_cents: 20000, last_cents: 30000 });
+    // December still runs: it is neither usual nor "last month" yet.
+    expect((await plan('2027-01', '2026-12-10')).spend).toEqual({ cents: 0, usual_cents: 20000, last_cents: null });
+    const cats = (await rows("SELECT id FROM categories WHERE user_id = ? AND name = 'Groceries'", s.userId)) as { id: string }[];
+    await env.DB.prepare("UPDATE categories SET name = 'Food' WHERE id = ?").bind(cats[0]!.id).run();
+    expect((await plan('2026-12', '2026-12-10')).spend!.cents).toBe(4000);
+    await env.DB.prepare('DELETE FROM categories WHERE user_id = ?').bind(s.userId).run();
+    expect((await plan('2026-12', '2026-12-10')).spend).toBeNull();
+  });
+
   it('uses the running month when there is nothing else, and looks back three months across a new year', async () => {
     await add(receipt('2026-09-03T11:00', [item('Old', 100)]), two('12'));
     expect((await plan('2027-01', '2026-12-20')).based_on).toEqual(['2026-12']);

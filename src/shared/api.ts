@@ -305,6 +305,16 @@ export interface NewPlanItem {
 }
 export type PlanItemPatch = Partial<NewPlanItem>;
 
+/** What the groceries category cost, in the person's currency, receipts with items or not. */
+export interface GrocerySpend {
+  /** In the month asked for. */
+  cents: number;
+  /** The average of the finished months among the three before it that had any; null without one. */
+  usual_cents: number | null;
+  /** In the month before; null when it had none or still runs. */
+  last_cents: number | null;
+}
+
 /** `GET /api/groceries/plan?month=YYYY-MM&today=YYYY-MM-DD`. */
 export interface GroceryPlan {
   month: string;
@@ -315,6 +325,8 @@ export interface GroceryPlan {
   sometimes: PlanSuggestion[];
   /** The months the suggestions come from, oldest first. */
   based_on: string[];
+  /** Null without a groceries category. */
+  spend: GrocerySpend | null;
 }
 
 // ---- recurring bills ----
