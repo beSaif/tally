@@ -37,7 +37,7 @@ import HomeBills from '../components/HomeBills';
 import HomePayments, { usePaymentLink } from '../components/HomePayments';
 import ReviewCard from '../components/ReviewCard';
 import SpendChart from '../components/SpendChart';
-import { BudgetPrompt, RecoveryCard, WeekBottles, WeekPending } from '../components/WeekHero';
+import { BudgetPrompt, WeekBottles, WeekPending } from '../components/WeekHero';
 
 const TOP_CATEGORIES = 6;
 const UPCOMING = 5;
@@ -150,7 +150,6 @@ export default function Dashboard() {
             waiting={current?.status !== 'error' && !current?.loaded && entries.length === 0}
           />
           {hasBudget ? null : <BudgetPrompt />}
-          {a ? <RecoveryCard a={a} onExplain={() => setExplaining(true)} /> : null}
         </div>
         {hasBudget ? (
           <div class="dash-week-side">

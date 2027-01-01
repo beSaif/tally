@@ -30,7 +30,7 @@ import HomeBills from '../components/HomeBills';
 import HomePayments, { usePaymentLink } from '../components/HomePayments';
 import ReviewCard from '../components/ReviewCard';
 import SyncStatus, { useResumeOutbox } from '../components/SyncStatus';
-import { BudgetPrompt, RecoveryCard, WeekBottles, WeekPending } from '../components/WeekHero';
+import { BudgetPrompt, WeekBottles, WeekPending } from '../components/WeekHero';
 
 /** Entries shown on Home; the rest are on /transactions. */
 const LATEST = 3;
@@ -94,10 +94,7 @@ export default function Home() {
       />
       {hasBudget ? (
         a ? (
-          <>
-            <RecoveryCard a={a} onExplain={() => setExplaining(true)} />
-            <WeekBottles a={a} onExplain={() => setExplaining(true)} />
-          </>
+          <WeekBottles a={a} onExplain={() => setExplaining(true)} />
         ) : failed ? null : (
           // The month or the bills are not in yet (offline, the bills cannot sync): no bottles rather than wrong ones.
           <WeekPending busy={!current?.loaded} />

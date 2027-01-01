@@ -120,9 +120,8 @@ test('home: a week overspent shows the overspend inside its column and lowers th
   await page.goto('/');
   // 300 left over 27 days: 77.77 for this week, and 200 spent; 100 left for the 20 days after it.
   await expect(page.locator('.hero .hero-num')).toHaveText('900.00');
-  // The plan card says the week is over: the bottles' head does not repeat it.
+  // The week's column says it is over: the bottles' head does not repeat it.
   await expect(page.locator('.bottles-head')).toHaveCount(0);
-  await expect(page.locator('.plan-card')).toContainText('Over by 123 this week.');
   await expect(page.locator('.bottle.current')).toHaveClass(/over/);
   await expect(page.locator('.bottle .b-amt')).toHaveText(['700', '200', '35', '35', '30']);
   await expect(page.locator('.bottle .b-of')).toHaveText(['/129', '/77']);
