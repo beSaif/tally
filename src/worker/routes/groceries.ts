@@ -1,10 +1,12 @@
 /**
- * Groceries: what receipts list, as products, and the list of things to buy in a month. Nothing
- * here touches spending: the plan is a list, and items belong to entries already counted.
+ * Groceries: what receipts list, as products, the list of things to buy in a month, and what
+ * groceries cost. Nothing here adds to spending: the plan is a list, and items belong to entries
+ * already counted.
  */
 import { Hono } from 'hono';
-import type { GroceryPlan, Habit, ItemUnit, PlanItem, PlanSuggestion, Product } from '@shared/api';
-import { addMonths, productKey, suggestPlan, type Purchase } from '@shared/items';
+import type { GroceryPlan, GrocerySpend, Habit, ItemUnit, PlanItem, PlanSuggestion, Product } from '@shared/api';
+import { DEFAULT_CATEGORIES } from '@shared/constants';
+import { addMonths, namesProduct, productKey, suggestPlan, type Purchase } from '@shared/items';
 import { habitSchema, planAddSchema, planPatchSchema, planQuerySchema, renameProductSchema } from '@shared/schemas';
 import type { AppEnv } from '../env';
 import { requireUser } from '../lib/auth';
@@ -30,8 +32,8 @@ interface PlanRow {
   checked: number | null;
 }
 
-/** Lines bought from one month to another (inclusive), oldest first, priced in the person's currency. */
-async function purchases(db: D1Database, userId: string, from: string, to: string): Promise<Purchase[]> {
+/** Receipt lines from one month to another (inclusive), oldest first, priced in the person's currency. */
+async function receiptLines(db: D1Database, userId: string, from: string, to: string): Promise<Purchase[]> {
   const { results } = await db
     .prepare(
       `SELECT substr(e.occurred_at, 1, 7) AS month, substr(e.occurred_at, 1, 10) AS day, i.product, i.product_key, i.quantity, i.unit, i.fresh, i.lasts_days,
@@ -44,6 +46,69 @@ async function purchases(db: D1Database, userId: string, from: string, to: strin
     .bind(userId, `${from}-01T00:00`, `${addMonths(to, 1)}-01T00:00`)
     .all<Omit<Purchase, 'fresh'> & { fresh: number }>();
   return results.map((r) => ({ ...r, fresh: r.fresh === 1 }));
+}
+
+/**
+ * Grocery expenses without items that are named after what they bought ("Chicken" at the butcher's):
+ * one of it each. A name that receipts with items carry too is a shop's or a trip's, not a product's.
+ */
+async function namedPurchases(db: D1Database, userId: string, categoryId: string, from: string, to: string): Promise<Purchase[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT substr(e.occurred_at, 1, 10) AS day, e.description, COALESCE(e.home_cents, e.amount_cents) AS price_cents
+         FROM entries e
+        WHERE e.user_id = ?1 AND e.category_id = ?2 AND e.occurred_at >= ?3 AND e.occurred_at < ?4
+          AND NOT EXISTS (SELECT 1 FROM entry_items i WHERE i.entry_id = e.id)
+          AND NOT EXISTS (SELECT 1 FROM entries o JOIN entry_items i ON i.entry_id = o.id WHERE o.user_id = ?1 AND lower(o.description) = lower(e.description))
+        ORDER BY e.occurred_at, e.created_at`,
+    )
+    .bind(userId, categoryId, `${from}-01T00:00`, `${addMonths(to, 1)}-01T00:00`)
+    .all<{ day: string; description: string; price_cents: number }>();
+  return results
+    .filter((r) => namesProduct(r.description))
+    .map((r) => ({ month: r.day.slice(0, 7), day: r.day, product: r.description.trim(), product_key: productKey(r.description), quantity: 1, unit: 'pcs', fresh: false, lasts_days: null, price_cents: r.price_cents }));
+}
+
+/** Everything bought, from receipts and from expenses named after one thing, oldest first. */
+async function purchases(db: D1Database, userId: string, categoryId: string | null, from: string, to: string): Promise<Purchase[]> {
+  const [lines, named] = await Promise.all([receiptLines(db, userId, from, to), categoryId ? namedPurchases(db, userId, categoryId, from, to) : []]);
+  return [...lines, ...named].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+}
+
+/**
+ * The groceries category: the one named so when Tally made it; renamed, the one most receipts
+ * with items are filed under.
+ */
+async function groceryCategory(db: D1Database, userId: string): Promise<string | null> {
+  const row = await db
+    .prepare(
+      `SELECT id FROM (
+         SELECT c.id, c.position, lower(c.name) IN (?2, ?3) AS named,
+                (SELECT COUNT(*) FROM entries e WHERE e.user_id = ?1 AND e.category_id = c.id AND EXISTS (SELECT 1 FROM entry_items i WHERE i.entry_id = e.id)) AS receipts
+           FROM categories c WHERE c.user_id = ?1)
+        WHERE named OR receipts > 0 ORDER BY named DESC, receipts DESC, position LIMIT 1`,
+    )
+    .bind(userId, DEFAULT_CATEGORIES.en[0]!.toLowerCase(), DEFAULT_CATEGORIES.fr[0]!.toLowerCase())
+    .first<{ id: string }>();
+  return row?.id ?? null;
+}
+
+/** What groceries cost in a month, and usually. */
+async function grocerySpend(db: D1Database, userId: string, categoryId: string, month: string, now: string): Promise<GrocerySpend> {
+  const { results } = await db
+    .prepare(
+      `SELECT substr(occurred_at, 1, 7) AS month, SUM(COALESCE(home_cents, amount_cents)) AS cents FROM entries
+        WHERE user_id = ? AND category_id = ? AND occurred_at >= ? AND occurred_at < ? GROUP BY 1`,
+    )
+    .bind(userId, categoryId, `${addMonths(month, -LOOK_BACK)}-01T00:00`, `${addMonths(month, 1)}-01T00:00`)
+    .all<{ month: string; cents: number }>();
+  // A month still running would make the usual one look cheaper than it is.
+  const before = results.filter((r) => r.month < month && r.month < now && r.cents > 0);
+  return {
+    cents: results.find((r) => r.month === month)?.cents ?? 0,
+    usual_cents: before.length ? Math.round(before.reduce((n, r) => n + r.cents, 0) / before.length) : null,
+    last_cents: before.find((r) => r.month === addMonths(month, -1))?.cents ?? null,
+  };
 }
 
 const planRows = (db: D1Database, userId: string, month: string) =>
@@ -83,13 +148,15 @@ groceriesRoutes.get('/plan', requireUser, async (c) => {
   const db = c.env.DB;
   const userId = c.var.user.id;
   const now = today.slice(0, 7);
-  const [all, listRes, { results: chosen }] = await Promise.all([
-    purchases(db, userId, addMonths(month, -HISTORY), month),
+  const categoryId = await groceryCategory(db, userId);
+  const [all, listRes, { results: chosen }, spend] = await Promise.all([
+    purchases(db, userId, categoryId, addMonths(month, -HISTORY), month),
     planRows(db, userId, month).all<PlanRow>(),
     db
       .prepare('SELECT h.product_key, h.product, h.habit, EXISTS (SELECT 1 FROM plan_seeded s WHERE s.user_id = h.user_id AND s.month = ? AND s.product_key = h.product_key) AS seeded FROM product_habits h WHERE h.user_id = ? ORDER BY h.product_key')
       .bind(month, userId)
       .all<{ product_key: string; product: string; habit: Habit; seeded: number }>(),
+    categoryId ? grocerySpend(db, userId, categoryId, month, now) : null,
   ]);
   let rows = listRes.results;
   const habits = new Map(chosen.map((h) => [h.product_key, h.habit]));
@@ -128,7 +195,7 @@ groceriesRoutes.get('/plan', requireUser, async (c) => {
   }));
   const listed = new Set(rows.map((r) => r.product_key));
   const unlisted = (s: PlanSuggestion) => !listed.has(productKey(s.product));
-  const body: GroceryPlan = { month, items, suggestions: usual.filter(unlisted), sometimes: sometimes.filter((s) => unlisted(s) && !got.has(productKey(s.product))), based_on: basis };
+  const body: GroceryPlan = { month, items, suggestions: usual.filter(unlisted), sometimes: sometimes.filter((s) => unlisted(s) && !got.has(productKey(s.product))), based_on: basis, spend };
   return c.json(body);
 });
 

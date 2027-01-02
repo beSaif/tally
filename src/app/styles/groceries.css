@@ -207,25 +207,21 @@
 .gro-sum {
   margin-top: 6px;
 }
-.gro-sum-top,
-.gro-sum-foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  column-gap: 12px;
+.gro-sum-label,
+.gro-sum-list {
+  font-size: 13px;
+  color: var(--mute);
 }
-.gro-left {
-  font-size: 17px;
-  font-weight: 600;
-}
-.gro-cost {
+.gro-spent {
+  margin-top: 2px;
   font-size: 14px;
   color: var(--mute);
 }
-.gro-cost b {
-  font-size: 17px;
-  font-weight: 600;
+.gro-spent b {
+  margin-right: 2px;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   font-feature-settings: 'tnum' 1;
   color: var(--ink);
 }
@@ -244,9 +240,20 @@
   background: var(--ink);
   transition: width 0.25s ease;
 }
+.gro-sum .bar.over i {
+  background: var(--acc);
+}
 .gro-sum-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 12px;
   font-size: 13px;
   color: var(--mute);
+}
+
+.gro-sum-foot + .gro-sum-list {
+  margin-top: 2px;
 }
 
 /* The list. */

@@ -1,7 +1,8 @@
 /**
  * Groceries (/groceries?m=YYYY-MM): the list of things to buy in a month. It starts from what is
  * usually bought (receipts of the last months), is edited freely, and ticks itself off as that
- * month's receipts come in. It is a list: nothing on it counts as spending.
+ * month's receipts come in. It is a list: nothing on it counts as spending. Above it, what
+ * groceries cost this month beside a usual one.
  * What is still to buy gets the room; what is bought folds away, and the rare things (another
  * month, the products) are behind the two buttons at the top.
  */
@@ -9,7 +10,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import type { GroceryPlan, Habit, NewPlanItem, PlanItem, PlanItemPatch, PlanSuggestion, Product } from '@shared/api';
 import { addMonths, formatQuantity, isPlanDone, planSummary, productKey } from '@shared/items';
-import { formatAmount, parseAmount } from '@shared/money';
+import { formatAmount, formatBudget, parseAmount, percentOf } from '@shared/money';
 import { lang, t, type TKey } from '../i18n';
 import { api, isAbortError, isApiError } from '../lib/api';
 import { monthLong, monthLongYear, monthShort } from '../lib/format';
@@ -125,7 +126,7 @@ export default function Groceries() {
   const done = items.filter(isDone);
   const open = items.find((i) => i.id === openId) ?? null;
   const desktop = isDesktop.value;
-  const summary = items.length ? <Summary items={items} /> : null;
+  const summary = plan ? <Summary plan={plan} /> : null;
   const usual = plan ? (
     <>
       <Suggestions plan={plan} onAdd={add} />
@@ -244,33 +245,44 @@ function MonthPicker({ month, today }: { month: string; today: string }) {
   );
 }
 
-/** How much is left and what it should cost. Without any price there is no amount, rather than 0.00. */
-function Summary({ items }: { items: PlanItem[] }) {
+/**
+ * What groceries cost this month beside a usual one, which is the budget here (an average, so in
+ * whole units). Under it, what the rest of the list should add: without any price no amount, never 0.00.
+ */
+function Summary({ plan }: { plan: GroceryPlan }) {
+  const { spend, month, items } = plan;
   const s = planSummary(items);
-  const cost = s.left ? s.leftCents : s.allCents;
-  const notes = [
-    // The whole list's cost, once it says something else than the amount above.
-    s.done && s.left && s.allCents !== null ? t('plan.inAll', { amount: formatAmount(s.allCents) }) : '',
-    s.unpriced === items.length ? t('plan.noPrices') : s.unpriced ? t('plan.noPrice', { count: s.unpriced }) : '',
-  ].filter(Boolean);
+  const usual = spend?.usual_cents ? Math.max(100, Math.round(spend.usual_cents / 100) * 100) : null;
+  const rest = usual === null ? 0 : usual - spend!.cents;
+  const name = (m: string) => monthLong(`${m}-01`, lang.value);
+  const list = !items.length
+    ? ''
+    : !s.left
+      ? t('plan.allBought')
+      : [s.leftCents === null ? t('plan.noPrices') : t('plan.listCost', { amount: formatAmount(s.leftCents) }), s.leftCents !== null && s.unpriced ? t('plan.noPrice', { count: s.unpriced }) : ''].filter(Boolean).join(' · ');
+  if (!spend && !list) return null;
   return (
     <section class="gro-sum">
-      <div class="gro-sum-top">
-        <p class="gro-left">{s.left ? t('plan.toBuy', { count: s.left }) : t('plan.allBought')}</p>
-        {cost === null ? null : (
-          <p class="gro-cost">
-            {s.left ? `${t('plan.about')} ` : ''}
-            <b>{formatAmount(cost)}</b> {currency.value}
+      {spend ? (
+        <>
+          <p class="gro-sum-label">{t('plan.spentIn', { month: name(month) })}</p>
+          <p class="gro-spent">
+            <b>{formatAmount(spend.cents)}</b> {usual === null ? currency.value : t('plan.ofUsual', { amount: formatBudget(usual), currency: currency.value })}
           </p>
-        )}
-      </div>
-      <div class="bar" aria-hidden="true">
-        <i style={{ width: `${Math.round((s.done / items.length) * 100)}%` }} />
-      </div>
-      <div class="gro-sum-foot">
-        <span>{t('plan.progress', { done: s.done, total: items.length })}</span>
-        <span>{notes.join(' · ')}</span>
-      </div>
+          {usual === null ? null : (
+            <div class={`bar${rest < 0 ? ' over' : ''}`} aria-hidden="true">
+              <i style={{ width: `${Math.min(100, percentOf(spend.cents, usual))}%` }} />
+            </div>
+          )}
+          {usual === null && spend.last_cents === null ? null : (
+            <div class="gro-sum-foot">
+              <span>{usual === null ? '' : t(rest < 0 ? 'plan.overUsual' : 'plan.leftUsual', { amount: formatAmount(Math.abs(rest)) })}</span>
+              <span>{spend.last_cents === null ? '' : `${name(addMonths(month, -1))} ${formatAmount(spend.last_cents)}`}</span>
+            </div>
+          )}
+        </>
+      ) : null}
+      {list ? <p class="gro-sum-list">{list}</p> : null}
     </section>
   );
 }

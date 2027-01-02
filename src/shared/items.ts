@@ -197,28 +197,29 @@ export function planTotal(items: ReadonlyArray<{ quantity: number; price_cents: 
 export const isPlanDone = (i: { checked: boolean | null; bought: number; quantity: number }): boolean => i.checked ?? i.bought + 1e-6 >= i.quantity;
 
 export interface PlanSummary {
-  done: number;
   left: number;
   /** What is still to buy should cost (less what is already bought of it); null when none of it has a price. */
   leftCents: number | null;
-  /** The whole list, bought or not; null when nothing on it has a price. */
-  allCents: number | null;
-  /** Things on the whole list without a price: in neither amount. */
+  /** Things still to buy without a price: not in the amount. */
   unpriced: number;
 }
 
-/** A list at a glance. An unknown cost is null, never zero. */
+/** What is left on a list. An unknown cost is null, never zero. */
 export function planSummary(items: ReadonlyArray<{ quantity: number; price_cents: number | null; checked: boolean | null; bought: number }>): PlanSummary {
   const todo = items.filter((i) => !isPlanDone(i)).map((i) => ({ ...i, quantity: Math.max(0, i.quantity - i.bought) }));
-  const left = planTotal(todo);
-  const all = planTotal(items);
-  return {
-    done: items.length - todo.length,
-    left: todo.length,
-    leftCents: left.unpriced === todo.length ? null : left.cents,
-    allCents: all.unpriced === items.length ? null : all.cents,
-    unpriced: all.unpriced,
-  };
+  const { cents, unpriced } = planTotal(todo);
+  return { left: todo.length, leftCents: unpriced === todo.length ? null : cents, unpriced };
+}
+
+/** Shops, meals and words for the whole trip: an expense called so does not say what was bought. */
+const NOT_PRODUCTS = new Set(
+  'groceries grocery courses supermarket supermarche food nourriture shopping snacks snack breakfast lunch dinner petit-dejeuner dejeuner diner market marche butcher boucherie bakery boulangerie migros coop denner aldi lidl volg spar manor globus carrefour leclerc auchan intermarche monoprix franprix picard tesco sainsburys rewe edeka kaufland selecta'.split(' '),
+);
+
+/** Whether an expense without items is named after the one thing it bought ("Chicken"), not a shop, a trip or several things. */
+export function namesProduct(description: string): boolean {
+  const words = productKey(description).split(/\s+/).filter(Boolean);
+  return words.length > 0 && words.length <= 3 && description.length <= 60 && !/[,;&+/\d]/.test(description) && !words.some((w) => NOT_PRODUCTS.has(w) || w === 'and' || w === 'et');
 }
 
 /** 'YYYY-MM' moved by whole months. */
